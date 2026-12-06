@@ -20,10 +20,10 @@ func build() -> void:
 			tiles.append(ImageTexture.create_from_image(cell))
 
 static func room_seed(sid: String, floor_index: int, room: int) -> int:
-	return int(("%s:%d:%d" % [sid,floor_index,room]).hash())
+	return int(("%s:%d:%d" % [sid,floor_index,room]).sha256_buffer().decode_u32(0))
 
 static func tile_index(seed: int, x: int, y: int) -> int:
-	return posmod(int(("%d:%d:%d" % [seed,x,y]).hash()),VARIANTS)
+	return int(("%d:%d:%d" % [seed,x,y]).sha256_buffer().decode_u32(0))%VARIANTS
 
 func compose(floor_index: int, seed: int) -> Image:
 	var image := Image.create(SIZE*12,SIZE*6,false,Image.FORMAT_RGB8)
