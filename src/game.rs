@@ -10,7 +10,7 @@ impl V {
     fn add(self,b:Self,k:f32)->Self { Self::new(self.x+b.x*k,self.y+b.y*k) }
 }
 #[derive(Clone, Serialize)]
-pub struct Enemy { pub p:V, pub hp:f32, pub max:f32, pub kind:u8, pub cd:f32, pub slow:f32 }
+pub struct Enemy { pub id:u32, pub p:V, pub hp:f32, pub max:f32, pub kind:u8, pub cd:f32, pub slow:f32 }
 #[derive(Clone, Serialize)]
 pub struct Shot { pub p:V, pub v:V, pub life:f32, pub damage:f32, pub hostile:bool, pub slow:bool }
 #[derive(Clone, Serialize)]
@@ -22,7 +22,7 @@ pub struct Game {
     pub passive:u8, pub active:u8, pub ammo:u8, pub reload:f32, pub attack:f32, pub invuln:f32,
     pub enemies:Vec<Enemy>, pub shots:Vec<Shot>, pub crates:Vec<CrateObj>, pub traps:Vec<V>,
     pub cleared:[bool;5], pub reward:[bool;5], pub irreversible:bool, pub time:f32, pub message:String,
-    pub aim:V, pub swing:f32, pub boost:f32, pub dash:f32, pub seed:u64,
+    pub next_enemy_id:u32, pub aim:V, pub swing:f32, pub boost:f32, pub dash:f32, pub seed:u64,
 }
 impl Default for Game {
     fn default()->Self {
@@ -30,14 +30,15 @@ impl Default for Game {
             bank:0,loot:0,rank:0,keys:0,weapon:0,tier:[1;3],passive:0,active:0,ammo:6,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],cleared:[false;5],reward:[false;5],
             irreversible:false,time:0.,message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),
-            aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed:29381429 }
+            next_enemy_id:0,aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed:29381429 }
     }
 }
 impl Game {
     fn random(&mut self)->f32 { self.seed=self.seed.wrapping_mul(6364136223846793005).wrapping_add(1); ((self.seed>>40) as f32)/16777216. }
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>280.,2=>100.,1=>36.,_=>26.} + self.floor as f32*9.;
-        self.enemies.push(Enemy{p,hp,max:hp,kind,cd:0.6,slow:0.});
+        let id=self.next_enemy_id; self.next_enemy_id+=1;
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.6,slow:0.});
     }
     fn enter(&mut self,room:u8) {
         self.room=room; self.player=V::new(480.,400.); self.shots.clear();self.enemies.clear();self.crates.clear();self.traps.clear();
@@ -159,6 +160,13 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn enemy_visual_ids_are_unique_across_rooms() {
+        let mut g=Game::default();g.command("start");
+        let ids:Vec<u32>=g.enemies.iter().map(|e|e.id).collect();
+        assert_eq!(ids.len(),ids.iter().collect::<std::collections::HashSet<_>>().len());
+        g.enemies.clear();g.step(0.,0.,0.,0.,0.,false);g.command("forward");
+        assert!(g.enemies.iter().all(|e|!ids.contains(&e.id)));
+    }
     #[test] fn lock_and_backtracking() {
         let mut g=Game::default();g.command("start");g.command("right");assert_eq!(g.room,0);
         g.enemies.clear();g.step(0.,0.,0.,0.,0.,false);assert_eq!(g.keys,1);

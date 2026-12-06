@@ -66,7 +66,9 @@ jobs:
             chmod +x "$engine"
           fi
           "$engine" --headless --path godot --editor --import
-          "$engine" --headless --path godot --quit-after 120 -- --smoke-test
+          "$engine" --headless --path godot --script res://tests/art_test.gd
+          "$engine" --headless --path godot --quit-after 120 -- --smoke-test 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid atlas" "$RUNNER_TEMP/smoke.log"; then exit 1; fi
           "$engine" --headless --path godot --export-release "${{ matrix.preset }}" "../dist/${{ matrix.platform }}/${{ matrix.executable }}"
           test -f "dist/${{ matrix.platform }}/${{ matrix.executable }}"
           find "dist/${{ matrix.platform }}" -name "${{ matrix.library }}" | grep .
