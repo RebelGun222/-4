@@ -9,6 +9,7 @@ var can_skip: bool = false
 var skipped: bool = false
 var active_request: HTTPRequest
 var expected_bytes: int = 0
+var installed: bool = false
 
 func progress() -> float:
 	if expected_bytes<=0 or not is_instance_valid(active_request): return 0.0
@@ -59,6 +60,13 @@ static func safe_entry(name: String) -> bool:
 		if part.is_empty() or part=="." or part=="..": return false
 	return true
 
+static func archive_size(path: String) -> int:
+	var file := FileAccess.open(path,FileAccess.READ)
+	if file==null: return -1
+	var length := file.get_length()
+	file.close()
+	return length
+
 static func build_number(directory: String) -> int:
 	var path := directory.path_join("build-number.txt")
 	if not FileAccess.file_exists(path): return 0
@@ -90,7 +98,7 @@ func finish(message: String) -> void:
 	can_skip=false
 	expected_bytes=0
 
-func launch(path: String) -> bool:
+func launch(path: String, test_mode: bool = false) -> bool:
 	can_skip=false
 	status="Проверка запуска новой версии..."
 	if OS.get_name()=="Linux":
@@ -98,7 +106,9 @@ func launch(path: String) -> bool:
 	var ticket := Crypto.new().generate_random_bytes(16).hex_encode()
 	var ready := ticket_path(ticket)
 	if ready.is_empty(): return false
-	var pid := OS.create_process(path,PackedStringArray(["--","--updated","--update-ticket="+ticket]),false)
+	var args := PackedStringArray(["--","--updated","--update-ticket="+ticket])
+	if test_mode: args.insert(0,"--headless")
+	var pid := OS.create_process(path,args,false)
 	if pid<=0: return false
 	var deadline := Time.get_ticks_msec()+20000
 	while Time.get_ticks_msec()<deadline:
@@ -106,7 +116,10 @@ func launch(path: String) -> bool:
 		if not OS.is_process_running(pid): break
 		if FileAccess.file_exists(ready) and FileAccess.get_file_as_string(ready)==ticket:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(ready))
-			get_tree().quit()
+			if test_mode:
+				OS.kill(pid)
+			else:
+				get_tree().quit()
 			return true
 	if OS.is_process_running(pid): OS.kill(pid)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ready))
@@ -122,12 +135,17 @@ func check() -> void:
 	var platform := platform_name()
 	if platform.is_empty() or OS.has_feature("editor") or OS.has_feature("debug") or DisplayServer.get_name()=="headless" or "--updated" in OS.get_cmdline_user_args():
 		return
+	await perform_update(platform,build_number(OS.get_executable_path().get_base_dir()),API,DOWNLOAD_PREFIX,ProjectSettings.globalize_path("user://updates"))
+
+# The headless integration test supplies a local fixture server; the game always uses
+# the fixed HTTPS GitHub endpoints above, never values from user input.
+func perform_update(platform: String, current: int, api: String, download_prefix: String, root: String, test_mode: bool = false) -> void:
 	busy=true
 	can_skip=true
 	skipped=false
+	installed=false
 	status="Проверка обновлений..."
-	var current := build_number(OS.get_executable_path().get_base_dir())
-	var response := await fetch(API,8.0,1024*1024)
+	var response := await fetch(api,8.0,1024*1024)
 	if skipped:
 		finish("Обновление пропущено.")
 		return
@@ -152,10 +170,9 @@ func check() -> void:
 	var url := str(asset.get("browser_download_url",""))
 	var digest := str(asset.get("digest",""))
 	var size := int(asset.get("size",0))
-	if url!=DOWNLOAD_PREFIX+tag+"/"+target_name or not digest.begins_with("sha256:") or digest.length()!=71 or size<=0 or size>MAX_ARCHIVE:
+	if url!=download_prefix+tag+"/"+target_name or not digest.begins_with("sha256:") or digest.length()!=71 or size<=0 or size>MAX_ARCHIVE:
 		finish("Обновление не прошло проверку метаданных.")
 		return
-	var root := ProjectSettings.globalize_path("user://updates")
 	var target := root.path_join(tag)
 	var exe := target.path_join(executable_name(platform))
 	var marker := target.path_join(".verified")
@@ -164,7 +181,10 @@ func check() -> void:
 		finish("Новая сборка не запустилась ранее. Играем в старую.")
 		return
 	if FileAccess.file_exists(exe) and FileAccess.file_exists(marker) and FileAccess.get_file_as_string(marker)==digest and build_number(target)==number.to_int():
-		if await launch(exe): return
+		if await launch(exe,test_mode):
+			installed=true
+			finish("Обновление запущено.")
+			return
 		reject(rejected,digest)
 		finish("Новая сборка не запустилась. Возврат к текущей.")
 		return
@@ -181,7 +201,7 @@ func check() -> void:
 		return
 	can_skip=false
 	expected_bytes=0
-	if response.is_empty() or not FileAccess.file_exists(zip_path) or "sha256:"+FileAccess.get_sha256(zip_path)!=digest:
+	if response.is_empty() or not FileAccess.file_exists(zip_path) or archive_size(zip_path)!=size or "sha256:"+FileAccess.get_sha256(zip_path)!=digest:
 		DirAccess.remove_absolute(zip_path)
 		finish("Ошибка загрузки или контрольной суммы. Старая версия сохранена.")
 		return
@@ -220,6 +240,9 @@ func check() -> void:
 		return
 	verified.store_string(digest)
 	verified.close()
-	if not await launch(exe):
+	if await launch(exe,test_mode):
+		installed=true
+		finish("Обновление запущено.")
+	else:
 		reject(rejected,digest)
 		finish("Не удалось запустить обновление. Старая версия сохранена.")
