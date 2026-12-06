@@ -1,9 +1,8 @@
 # Баланс 0.3
 
 Референсы:
-- Isaac: стартовый урон 3.5, обычный Gaper около 10.2 HP (примерно 3 попадания). https://bindingofisaacrebirth.wiki.gg/wiki/Isaac и https://bindingofisaacrebirth.wiki.gg/wiki/Gaper
+- Isaac: стартовый урон 3.5, обычный Gaper около 10 HP (примерно 3 попадания). https://bindingofisaacrebirth.wiki.gg/wiki/Isaac и https://bindingofisaacrebirth.wiki.gg/wiki/Gaper
 - Enter the Gungeon: стартовый пистолет Морпеха, темп стрельбы и перезарядка — разные параметры оружия. https://enterthegungeon.wiki.gg/wiki/Marine_Sidearm
-- Magicraft: базовый урон заклинания отделён от множителей и модификаторов. https://magicraft.fandom.com/wiki/Damage_Calculation
 
 Не переносим абсолютные HP между играми. Цель: 3–6 попаданий по обычному врагу в начале, более медленные, но сильные секиры, безопасный дальний бой с меньшим разовым уроном и расходом времени на перезарядку. 
 Первый враг: 32 HP (ранее 35); стартовый топор: 10 урона раз в 0.48 с (ранее 24.75 раз в 0.37 с) → 4 попадания вместо 2. 

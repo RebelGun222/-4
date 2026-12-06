@@ -15,11 +15,16 @@ const SHEETS = {
 	"ui": preload("res://assets/ui.webp"),
 }
 const CELLS = {
-	"hero": Vector2i(112,84), "scarecrow": Vector2i(96,76),
-	"skeleton": Vector2i(96,76), "spirit": Vector2i(96,76),
-	"wolf": Vector2i(96,76), "lieutenant": Vector2i(132,98),
-	"temnogob": Vector2i(150,104), "effects": Vector2i(112,64),
-	"environment": Vector2i(128,128), "ui": Vector2i(96,96),
+	"hero": Vector2i(180,136),
+	"scarecrow": Vector2i(112,88),
+	"skeleton": Vector2i(112,88),
+	"spirit": Vector2i(112,88),
+	"wolf": Vector2i(112,88),
+	"lieutenant": Vector2i(144,108),
+	"temnogob": Vector2i(160,112),
+	"environment": Vector2i(288,288),
+	"effects": Vector2i(180,112),
+	"ui": Vector2i(192,192),
 }
 # [row, frame count]. Blank padded cells are never played.
 const ANIMS = {
@@ -37,11 +42,53 @@ const STATIC = {
 	"ui": ["potion","mana","brew","amulet","relic","shard","mushroom","book","key","lock_key","axe","staff","bow","dash","merchant","chest","trap","boss","panel","banner"],
 }
 const EXPECTED = {
-	"hero":Vector2i(896,672),"scarecrow":Vector2i(768,380),
-	"skeleton":Vector2i(768,380),"spirit":Vector2i(768,380),
-	"wolf":Vector2i(768,380),"lieutenant":Vector2i(1320,588),
-	"temnogob":Vector2i(1650,728),"environment":Vector2i(1024,640),
-	"effects":Vector2i(896,896),"ui":Vector2i(768,288),
+	"hero": Vector2i(1440,1088),
+	"scarecrow": Vector2i(896,440),
+	"skeleton": Vector2i(896,440),
+	"spirit": Vector2i(896,440),
+	"wolf": Vector2i(896,440),
+	"lieutenant": Vector2i(1440,648),
+	"temnogob": Vector2i(1760,784),
+	"environment": Vector2i(2304,1440),
+	"effects": Vector2i(1440,1568),
+	"ui": Vector2i(1536,576),
+}
+# Source alpha bounds exclude the extra padding introduced by high-resolution packing.
+const PROP_BOUNDS = {
+	"floor0": Rect2(74,74,142,142),
+	"floor1": Rect2(72,72,141,142),
+	"floor2": Rect2(71,72,142,143),
+	"floor3": Rect2(72,72,142,143),
+	"floor4": Rect2(72,72,141,143),
+	"floor5": Rect2(72,72,142,142),
+	"floor6": Rect2(72,72,143,142),
+	"floor7": Rect2(72,72,142,142),
+	"floor8": Rect2(72,72,141,142),
+	"wall": Rect2(3,85,269,112),
+	"pillar": Rect2(91,50,98,190),
+	"arch": Rect2(17,43,244,195),
+	"door": Rect2(29,45,224,190),
+	"locked": Rect2(32,46,221,189),
+	"stairs": Rect2(34,57,212,182),
+	"trap_closed": Rect2(77,97,132,94),
+	"trap_open": Rect2(78,90,129,106),
+	"crate": Rect2(82,81,119,131),
+	"crate_broken": Rect2(70,79,146,133),
+	"debris": Rect2(74,106,130,82),
+	"candle": Rect2(106,92,65,105),
+	"candles": Rect2(88,92,100,104),
+	"skull": Rect2(100,103,84,79),
+	"pot": Rect2(102,98,79,89),
+	"mushrooms": Rect2(92,106,94,82),
+	"foliage": Rect2(87,105,106,82),
+	"rune_totem": Rect2(65,53,156,187),
+	"chest": Rect2(46,54,198,192),
+	"left": Rect2(75,83,127,124),
+	"right": Rect2(73,83,125,124),
+	"up": Rect2(74,84,128,123),
+	"down": Rect2(76,84,129,123),
+	"portal": Rect2(53,62,181,162),
+	"red_portal": Rect2(62,62,157,162),
 }
 
 static func validate() -> bool:
@@ -84,7 +131,18 @@ static func still(canvas: CanvasItem, sheet: String, name: String, p: Vector2, s
 	var index: int = STATIC[sheet].find(name)
 	if index < 0:
 		return
-	region(canvas,sheet,Vector2i(index%8,int(index/8)),p,size,false,tint)
+	var cell_index := Vector2i(index%8,int(index/8))
+	if sheet=="environment" and PROP_BOUNDS.has(name):
+		var cell: Vector2i = CELLS[sheet]
+		var local: Rect2 = PROP_BOUNDS[name]
+		var source := Rect2(Vector2(cell_index*cell)+local.position,local.size)
+		var dest_size: Vector2 = size
+		if not name.begins_with("floor"):
+			var scale_factor: float = minf(size.x/local.size.x,size.y/local.size.y)
+			dest_size = local.size*scale_factor
+		canvas.draw_texture_rect_region(SHEETS[sheet],Rect2(p-dest_size*0.5,dest_size),source,tint)
+		return
+	region(canvas,sheet,cell_index,p,size,false,tint)
 
 static func anim(canvas: CanvasItem, sheet: String, clip: String, frame: int, p: Vector2, size: Vector2, flip: bool = false, tint: Color = Color.WHITE, angle: float = 0.0) -> void:
 	var entry: Array = ANIMS[sheet][clip]
