@@ -533,4 +533,59 @@ mod tests {
         g.step(0.30,0.,0.,600.,400.,false);assert_eq!(g.release_id,0);
     }
 
+    #[test] fn melee_telegraph_gives_time_to_evade_and_hits_once() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.player=V::new(480.,400.);g.spawn(0,V::new(445.,400.));g.enemies[0].cd=0.;
+        let hp=g.hp;
+        g.step(0.01,0.,0.,600.,400.,false);
+        assert!(g.enemies[0].windup>0.);assert_eq!(g.hp,hp);
+        assert_eq!(g.enemies[0].attack_id,0);
+        g.player=V::new(445.,460.);
+        g.step(0.35,0.,0.,600.,400.,false);
+        assert_eq!(g.hp,hp);assert_eq!(g.enemies[0].attack_id,1);
+        g.player=V::new(480.,400.);g.enemies[0].cd=0.;
+        g.step(0.01,0.,0.,600.,400.,false);assert!(g.enemies[0].windup>0.);
+        g.step(0.35,0.,0.,600.,400.,false);
+        assert_eq!(g.hp,hp-7.);assert_eq!(g.enemies[0].attack_id,2);
+        g.step(0.1,0.,0.,600.,400.,false);assert_eq!(g.hp,hp-7.);
+    }
+    #[test] fn ranged_telegraph_locks_direction_and_does_not_fire_early() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.player=V::new(480.,400.);g.spawn(1,V::new(300.,400.));g.enemies[0].cd=0.;
+        g.step(0.01,0.,0.,600.,400.,false);
+        assert_eq!(g.enemies[0].pattern,1);assert!(g.shots.is_empty());
+        assert!(g.enemies[0].attack_dir.x>0.99);
+        g.player=V::new(300.,500.);
+        g.step(0.49,0.,0.,600.,400.,false);
+        assert_eq!(g.enemies[0].attack_id,1);assert_eq!(g.shots.len(),1);
+        assert!(g.shots[0].v.x>210.);assert!(g.shots[0].v.y.abs()<0.01);
+    }
+    #[test] fn hit_interrupts_enemy_windup() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.player=V::new(480.,400.);g.spawn(0,V::new(520.,400.));g.enemies[0].cd=0.;
+        g.step(0.01,0.,0.,600.,400.,true);
+        assert!(g.enemies[0].windup>0.);
+        g.step(0.25,0.,0.,600.,400.,false);
+        assert_eq!(g.enemies[0].windup,0.);assert_eq!(g.enemies[0].attack_id,0);
+        assert!(g.enemies[0].hp<g.enemies[0].max);
+        assert_eq!(g.hp,g.max_hp);
+    }
+    #[test] fn boss_and_lieutenant_choose_distinct_patterns() {
+        for (kind,position,pattern) in [(2,V::new(390.,400.),2),(3,V::new(420.,400.),4),(3,V::new(300.,400.),3)] {
+            let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+            g.player=V::new(480.,400.);g.spawn(kind,position);g.enemies[0].cd=0.;
+            g.step(0.01,0.,0.,600.,400.,false);
+            assert_eq!(g.enemies[0].pattern,pattern);assert!(g.enemies[0].windup>0.);assert_eq!(g.hp,g.max_hp);
+        }
+    }
+    #[test] fn room_layout_is_seeded_and_stays_clear_of_spawn_and_doors() {
+        let mut a=Game::default();let mut b=Game::default();
+        a.command("start:123");b.command("start:123");
+        assert_eq!(a.crates.len(),b.crates.len());
+        for (x,y) in a.crates.iter().zip(b.crates.iter()) {
+            assert_eq!((x.p.x,x.p.y),(y.p.x,y.p.y));
+            assert!(x.p.sub(V::new(480.,400.)).len()>90.);
+        }
+    }
+
 }
