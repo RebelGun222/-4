@@ -1,6 +1,9 @@
 extends Node2D
 
 const Art = preload("res://art.gd")
+const FloorTiles = preload("res://floor_tiles.gd")
+const Updater = preload("res://updater.gd")
+const CURSOR_ATLAS = preload("res://assets/cursor_states.svg")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
 const RED := Color("#b9474b")
@@ -29,6 +32,12 @@ var damage_numbers: Array = []
 var hit_sparks: Array = []
 var smoke_ticks: int = -1
 var debug_hitboxes: bool = false
+var floor_tiles := FloorTiles.new()
+var updater := Updater.new()
+var cursor_frames: Array[Texture2D] = []
+var cursor_index: int = -2
+var fire_pressed: bool = false
+var hitstop: float = 0.0
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -39,15 +48,24 @@ func _ready() -> void:
 		push_error("WatchCore GDExtension missing. Build Rust library first.")
 		get_tree().quit(1)
 		return
+	floor_tiles.build()
 	core = ClassDB.instantiate("WatchCore")
+	add_child(updater)
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		smoke_ticks = 0
 		core.command("start")
 	else:
+		var image: Image = CURSOR_ATLAS.get_image()
+		for i in range(5):
+			var cell := image.get_region(Rect2i(i*128,0,128,128))
+			cell.resize(32,32,Image.INTERPOLATE_LANCZOS)
+			cursor_frames.append(ImageTexture.create_from_image(cell))
 		var cfg := ConfigFile.new()
 		if cfg.load(save_path) == OK:
 			core.restore(int(cfg.get_value("meta", "bank", 0)), int(cfg.get_value("meta", "rank", 0)))
 	refresh()
+	if smoke_ticks<0:
+		updater.check()
 
 func refresh() -> void:
 	var parsed = JSON.parse_string(core.snapshot())
@@ -65,8 +83,45 @@ func refresh() -> void:
 		cfg.save(save_path)
 	queue_redraw()
 
+func read_movement() -> Vector2:
+	return Vector2(
+		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
+		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		fire_pressed = true
+
+func _process(_delta: float) -> void:
+	if updater.busy: queue_redraw()
+	if cursor_frames.is_empty(): return
+	var next := -1
+	if state.get("mode")=="run":
+		next=0
+		var mouse := get_global_mouse_position()
+		for e in state.enemies:
+			if mouse.distance_to(v(e.p)+Vector2(0,-12)) < (35.0 if int(e.kind)>=2 else 23.0):
+				next=1
+				break
+		for item in state.pickups:
+			if int(item.kind)==1 and mouse.distance_to(v(item.p))<25.0:
+				next=3
+		var room: Dictionary = room_data()
+		if int(room.get("kind",-1))==2 and mouse.distance_to(Vector2(480,260))<42.0: next=3
+		if float(state.reload)>0.0: next=4
+		elif state.attacking and absf(float(state.attack_phase)-float(state.weapon.release_phase))<0.10: next=2
+	if next!=cursor_index:
+		cursor_index=next
+		if next<0:
+			Input.set_custom_mouse_cursor(null)
+		else:
+			Input.set_custom_mouse_cursor(cursor_frames[next],Input.CURSOR_ARROW,Vector2(16,16))
+
 func _physics_process(delta: float) -> void:
 	if core == null:
+		return
+	if hitstop>0.0 and smoke_ticks<0:
+		hitstop=maxf(0.0,hitstop-delta)
 		return
 	clock += delta
 	effects = effects.filter(func(item): return clock-float(item.started)<float(item.duration))
@@ -80,10 +135,9 @@ func _physics_process(delta: float) -> void:
 		if smoke_ticks >= 12:
 			get_tree().quit(0 if state.get("mode") == "run" and state.get("enemies", []).size() > 0 else 1)
 		return
-	var movement := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
-		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
-	core.step(delta,movement,get_global_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var movement := read_movement()
+	core.step(delta,movement,get_global_mouse_position(),fire_pressed or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	fire_pressed=false
 	refresh()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -91,9 +145,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var action := ""
 	match event.physical_keycode:
-		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
+		KEY_ENTER:
+			if updater.busy: return
+			action = "start" if state.get("mode") == "hub" else "hub"
 		KEY_R: action = "reload"
-		KEY_SPACE: action = "dash"
+		KEY_SPACE:
+			var movement := read_movement()
+			action = "dash:%f:%f" % [movement.x,movement.y]
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
@@ -160,13 +218,22 @@ func update_visuals(previous: Dictionary) -> void:
 		hit_sparks.clear()
 		return
 	var p := v(state.player)
-	var aim := v(state.aim)
 	hero_moving = p.distance_to(v(previous.player)) > 0.2
-	if int(state.release_id)!=int(previous.release_id) and int(state.weapon.kind)==1:
-		add_fx("rune",v(state.strike_origin)+Vector2(0,10),Vector2(90,52),0.30)
+	if int(state.release_id)!=int(previous.release_id):
+		if int(state.weapon.kind)==1:
+			add_fx("rune",v(state.strike_origin)+Vector2(0,10),Vector2(90,52),0.30)
+		elif int(state.weapon.kind)==0:
+			var dir := v(state.strike_aim)
+			var stage := int(state.strike_combo)
+			var reach := float(state.strike_range)
+			add_fx("slash",v(state.strike_origin)+dir*reach*0.52,Vector2(reach*1.65,reach*0.94),0.25 if stage!=3 else 0.31,dir.angle())
+			if not state.hits.is_empty():
+				hitstop=0.055 if stage==3 else 0.025
+				if stage==3:
+					add_fx("impact",v(state.strike_origin)+dir*reach*0.68,Vector2(95,55),0.25)
 	if float(state.dash)>float(previous.dash)+0.02:
 		start_hero("dash",0.26)
-		add_fx("dash",v(previous.player),Vector2(115,66),0.35,aim.angle())
+		add_fx("dash",v(previous.player),Vector2(115,66),0.35,v(state.dash_aim).angle())
 	if float(state.hp)<float(previous.hp)-0.01:
 		start_hero("hurt",0.27)
 		add_fx("impact",p,Vector2(68,39),0.22)
@@ -227,18 +294,7 @@ func icon(name: String, p: Vector2, size: float = 34.0, tint: Color = Color.WHIT
 
 func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
-	var shade: Color = [Color("#acb9a2"),Color("#cba8aa"),Color("#aa9ac6")][floor_number-1]
-	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
-	var width: float = 884.0/12.0
-	var height: float = 450.0/6.0
-	for y in range(6):
-		for x in range(12):
-			var variant: int = (x*17+y*23+floor_number*3)%11
-			var tile: int = variant%5 if variant<6 else 0
-			if floor_number==3 and variant==8:
-				tile=5
-			# No overlap: all tiles use the same exact grid.
-			prop("floor"+str(tile),Vector2(38+(float(x)+0.5)*width,108+(float(y)+0.5)*height),Vector2(width,height),shade)
+	floor_tiles.paint(self,floor_number-1,str(state.get("seed_text","")),int(state.get("room",0)))
 	# Flat floor detail is always under actors.
 	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
 	prop("skull",Vector2(870,497),Vector2(36,36))
@@ -349,6 +405,8 @@ func draw_hero(p: Vector2) -> void:
 	var clip: String = "walk" if hero_moving else "idle"
 	var frame: int = Art.loop_frame("hero_native",clip,clock,10.0 if hero_moving else 5.0)
 	var direction: Vector2 = v(state.attack_aim) if state.attacking else v(state.aim)
+	if hero_action=="dash" and clock-hero_started<hero_duration and not state.attacking:
+		direction=v(state.dash_aim)
 	if hero_action=="hurt" and clock-hero_started<hero_duration:
 		clip="hurt"
 		frame=0
@@ -362,6 +420,16 @@ func draw_hero(p: Vector2) -> void:
 	if float(state.boost)>0.0:
 		draw_circle(p+Vector2(0,9),23,Color(0.2,0.9,0.65,0.16))
 	draw_ellipse_shadow(p,20.0)
+	if state.attacking and int(state.weapon.kind)==0:
+		var stage := int(state.combo)
+		var phase := float(state.attack_phase)
+		var release: float = float([0.5,0.44,0.48][clampi(stage-1,0,2)])
+		# Preserve the original eight painted frames; anchor contact to the Rust release.
+		var progress := lerpf(0.0,0.5,phase/release) if phase<release else lerpf(0.5,0.999,(phase-release)/(1.0-release))
+		var attack_frame := Art.progress_frame("hero","axe",progress)
+		if stage==2: attack_frame=7-attack_frame
+		Art.anim(self,"hero","axe",attack_frame,p+Vector2(0,-11),Vector2(101,76),flip,tint)
+		return
 	var shift: Vector2 = Vector2.ZERO
 	if state.attacking:
 		var phase: float = float(state.attack_phase)
@@ -393,8 +461,8 @@ func draw_melee_sector() -> void:
 	if int(state.weapon.kind)!=0 or float(state.swing)<=0.0: return
 	var origin := v(state.strike_origin)
 	var angle: float = v(state.strike_aim).angle()
-	var radius: float = float(state.weapon.range)
-	var half: float = float(state.weapon.arc_half)
+	var radius: float = float(state.strike_range)
+	var half: float = float(state.strike_half)
 	var fade: float = clampf(float(state.swing)/0.13,0.0,1.0)
 	var polygon := PackedVector2Array([origin])
 	for i in range(41):
@@ -586,7 +654,9 @@ func draw_menu() -> void:
 	if state.mode == "hub":
 		txt("Начальное оружие: топор",Vector2(425,340),19)
 		txt("Найди кузнеца на этаже",Vector2(425,365),17,GOLD)
-		txt("Enter — в забег",Vector2(425,410),23,GOLD)
+		txt("Обновление..." if updater.busy else "Enter — в забег",Vector2(425,410),23,GOLD)
+		if not updater.status.is_empty():
+			txt(updater.status,Vector2(145,480),14,PALE)
 	else:
 		txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
 		txt("Enter — вернуться",Vector2(425,410),20)
