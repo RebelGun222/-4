@@ -3,6 +3,7 @@ extends Node2D
 const Art = preload("res://art.gd")
 const FloorTiles = preload("res://floor_tiles.gd")
 const Updater = preload("res://updater.gd")
+const Sound = preload("res://sound.gd")
 const CURSOR_ATLAS = preload("res://assets/cursor_states.svg")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -34,6 +35,8 @@ var smoke_ticks: int = -1
 var debug_hitboxes: bool = false
 var floor_tiles := FloorTiles.new()
 var updater := Updater.new()
+var sound := Sound.new()
+const SKIP_RECT := Rect2(620,389,162,36)
 var cursor_frames: Array[Texture2D] = []
 var cursor_index: int = -2
 var fire_pressed: bool = false
@@ -51,6 +54,7 @@ func _ready() -> void:
 	floor_tiles.build()
 	core = ClassDB.instantiate("WatchCore")
 	add_child(updater)
+	add_child(sound)
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		smoke_ticks = 0
 		core.command("start")
@@ -65,6 +69,7 @@ func _ready() -> void:
 			core.restore(int(cfg.get_value("meta", "bank", 0)), int(cfg.get_value("meta", "rank", 0)))
 	refresh()
 	if smoke_ticks<0:
+		updater.acknowledge_startup()
 		updater.check()
 
 func refresh() -> void:
@@ -90,7 +95,11 @@ func read_movement() -> Vector2:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-		fire_pressed = true
+		if state.get("mode")=="hub" and updater.can_skip and SKIP_RECT.has_point(get_global_mouse_position()):
+			updater.skip()
+			get_viewport().set_input_as_handled()
+			return
+		fire_pressed = state.get("mode")=="run"
 
 func _process(_delta: float) -> void:
 	if updater.busy: queue_redraw()
@@ -155,7 +164,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
-		KEY_ESCAPE: get_tree().quit()
+		KEY_ESCAPE:
+			if updater.busy:
+				updater.skip()
+			else:
+				get_tree().quit()
 	if action != "":
 		core.command(action)
 		refresh()
@@ -185,8 +198,8 @@ func enemy_size(sheet: String) -> Vector2:
 		"wolf": return Vector2(90,71)
 		_: return Vector2(82,65)
 
-func add_fx(clip: String, p: Vector2, size: Vector2, duration: float, angle: float = 0.0) -> void:
-	effects.append({"clip":clip,"p":p,"size":size,"duration":duration,"started":clock,"angle":angle})
+func add_fx(clip: String, p: Vector2, size: Vector2, duration: float, angle: float = 0.0, flip: bool = false) -> void:
+	effects.append({"clip":clip,"p":p,"size":size,"duration":duration,"started":clock,"angle":angle,"flip":flip})
 
 func start_hero(clip: String, duration: float) -> void:
 	hero_action = clip
@@ -196,6 +209,7 @@ func start_hero(clip: String, duration: float) -> void:
 func update_visuals(previous: Dictionary) -> void:
 	if previous.is_empty() or previous.get("mode") != state.get("mode"):
 		mode_started = clock
+		sound.set_running(state.get("mode")=="run")
 		hero_action = ""
 		hero_moving = false
 		enemy_actions.clear()
@@ -220,29 +234,35 @@ func update_visuals(previous: Dictionary) -> void:
 	var p := v(state.player)
 	hero_moving = p.distance_to(v(previous.player)) > 0.2
 	if int(state.release_id)!=int(previous.release_id):
-		if int(state.weapon.kind)==1:
+		var weapon_kind := int(state.weapon.kind)
+		sound.play_sound("heavy" if weapon_kind==0 and int(state.strike_combo)==3 else str(WEAPONS[weapon_kind]))
+		if weapon_kind==1:
 			add_fx("rune",v(state.strike_origin)+Vector2(0,10),Vector2(90,52),0.30)
 		elif int(state.weapon.kind)==0:
 			var dir := v(state.strike_aim)
 			var stage := int(state.strike_combo)
 			var reach := float(state.strike_range)
-			add_fx("slash",v(state.strike_origin)+dir*reach*0.52,Vector2(reach*1.65,reach*0.94),0.25 if stage!=3 else 0.31,dir.angle())
+			add_fx("slash",v(state.strike_origin)+dir*reach*0.52,Vector2(reach*(1.65 if stage!=3 else 1.8),reach*0.94),0.25 if stage!=3 else 0.31,dir.angle(),stage==2)
 			if not state.hits.is_empty():
 				hitstop=0.055 if stage==3 else 0.025
 				if stage==3:
 					add_fx("impact",v(state.strike_origin)+dir*reach*0.68,Vector2(95,55),0.25)
 	if float(state.dash)>float(previous.dash)+0.02:
 		start_hero("dash",0.26)
+		sound.play_sound("dash")
 		add_fx("dash",v(previous.player),Vector2(115,66),0.35,v(state.dash_aim).angle())
 	if float(state.hp)<float(previous.hp)-0.01:
 		start_hero("hurt",0.27)
+		sound.play_sound("hit")
 		add_fx("impact",p,Vector2(68,39),0.22)
 	if int(state.active)<int(previous.active):
 		add_fx("heal",p,Vector2(112,64),0.65)
 	if int(state.passive)>int(previous.passive) or state.weapon != previous.weapon:
 		add_fx("pickup",p,Vector2(100,57),0.55)
+		sound.play_sound("pickup")
 
 	if float(state.time)>float(previous.time):
+		if not state.hits.is_empty(): sound.play_sound("hit")
 		for hit in state.hits:
 			var hp := v(hit.p)
 			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed)})
@@ -258,9 +278,12 @@ func update_visuals(previous: Dictionary) -> void:
 		var sheet := enemy_sheet(e,int(state.floor))
 		var old: Dictionary = old_enemies.get(id,{})
 		if not old.is_empty():
-			if float(e.cd)>float(old.cd)+0.01:
-				var clip: String = "cast" if sheet == "temnogob" else "attack"
-				enemy_actions[id] = {"clip":clip,"started":clock,"duration":0.48}
+			if float(e.windup)>0.0 and float(old.windup)<=0.0:
+				sound.play_sound("warning")
+			if int(e.attack_id)!=int(old.attack_id):
+				var clip: String = enemy_attack_clip(sheet,int(e.pattern))
+				enemy_actions[id] = {"clip":clip,"started":clock-0.18,"duration":0.36}
+				sound.play_sound("enemy")
 			if float(e.hp)<float(old.hp)-0.01:
 				enemy_actions[id] = {"clip":"hurt","started":clock,"duration":0.22}
 				add_fx("impact",ep,Vector2(80,46),0.24)
@@ -346,6 +369,13 @@ func world_props() -> Array:
 	]
 	var room := room_data()
 	if room.is_empty(): return result
+	var rng := RandomNumberGenerator.new()
+	rng.seed=FloorTiles.room_seed(str(state.seed_text),int(state.floor),int(state.room))
+	for i in range(4):
+		var side := 1.0 if i%2==0 else -1.0
+		var p := Vector2(480.0+side*rng.randf_range(250.0,365.0),rng.randf_range(170.0,480.0))
+		var names := ["debris","skull","mushrooms","foliage","pot"]
+		result.append({"y":p.y,"type":"prop","name":names[rng.randi_range(0,names.size()-1)],"p":p,"size":Vector2(36,36)})
 	match int(room.kind):
 		1: result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
 		2:
@@ -425,10 +455,12 @@ func draw_hero(p: Vector2) -> void:
 		var phase := float(state.attack_phase)
 		var release: float = float([0.5,0.44,0.48][clampi(stage-1,0,2)])
 		# Preserve the original eight painted frames; anchor contact to the Rust release.
-		var progress := lerpf(0.0,0.5,phase/release) if phase<release else lerpf(0.5,0.999,(phase-release)/(1.0-release))
-		var attack_frame := Art.progress_frame("hero","axe",progress)
-		if stage==2: attack_frame=7-attack_frame
-		Art.anim(self,"hero","axe",attack_frame,p+Vector2(0,-11),Vector2(101,76),flip,tint)
+		var contact := 0.625 if stage==3 else 0.5
+		var progress := lerpf(0.0,contact,phase/release) if phase<release else lerpf(contact,0.999,(phase-release)/(1.0-release))
+		var sheet := "hero" if stage==1 else "axe_combo"
+		var attack_clip := "axe" if stage==1 else ("reverse" if stage==2 else "crush")
+		var attack_frame := Art.progress_frame(sheet,attack_clip,progress)
+		Art.anim(self,sheet,attack_clip,attack_frame,p+Vector2(0,-11),Vector2(101,76),flip,tint)
 		return
 	var shift: Vector2 = Vector2.ZERO
 	if state.attacking:
@@ -480,6 +512,47 @@ func draw_ellipse_shadow(p: Vector2, radius: float) -> void:
 	draw_circle(Vector2.ZERO,radius,Color(0.02,0.01,0.04,0.40))
 	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
 
+func enemy_attack_clip(sheet: String, pattern: int) -> String:
+	if sheet=="temnogob": return "slam" if pattern==4 else "cast"
+	return "attack"
+
+func draw_telegraph(e: Dictionary) -> void:
+	var remaining := float(e.windup)
+	if remaining<=0.0: return
+	var ratio := clampf(1.0-remaining/maxf(0.01,float(e.windup_total)),0.0,1.0)
+	var p := v(e.p)
+	var direction := v(e.attack_dir)
+	var angle := direction.angle()
+	var fill := Color(0.84,0.15,0.08,0.13+ratio*0.22)
+	var edge := Color(1.0,0.43,0.22,0.64+ratio*0.30)
+	match int(e.pattern):
+		0:
+			var sector := PackedVector2Array([p])
+			for i in range(25):
+				sector.append(p+Vector2.from_angle(angle-0.92+1.84*float(i)/24.0)*48.0)
+			draw_colored_polygon(sector,fill)
+			draw_arc(p,48.0,angle-0.92,angle+0.92,24,edge,2.0,true)
+			draw_line(p,sector[1],edge,1.5,true)
+			draw_line(p,sector[25],edge,1.5,true)
+		2:
+			var end := (p+direction*92.0).clamp(Vector2(54,124),Vector2(906,546))
+			draw_line(p,end,fill,62.0,true)
+			draw_circle(p,31.0,fill)
+			draw_circle(end,31.0,fill)
+			draw_line(p,end,edge,2.0,true)
+			draw_arc(end,31.0,0,TAU,32,edge,1.5,true)
+		4:
+			draw_circle(p,88.0,fill)
+			draw_arc(p,88.0,0,TAU,48,edge,2.0,true)
+			draw_arc(p,88.0*ratio,0,TAU,40,edge,1.2,true)
+		_:
+			var spread := 1 if int(e.pattern)==3 else 0
+			for i in range(-spread,spread+1):
+				var end := (p+Vector2.from_angle(angle+float(i)*0.28)*480.0).clamp(Vector2(54,124),Vector2(906,546))
+				draw_line(p,end,fill,34.0,true)
+				draw_line(p,end,edge,1.8,true)
+	draw_arc(p,20.0 if int(e.kind)<2 else 32.0,-PI*0.5,-PI*0.5+TAU*ratio,32,edge,2.0,true)
+
 func draw_enemy(e: Dictionary) -> void:
 	var p := v(e.p)
 	var sheet := enemy_sheet(e,int(state.floor))
@@ -490,7 +563,10 @@ func draw_enemy(e: Dictionary) -> void:
 	if not entry.is_empty() and str(entry.get("clip",""))!="" and clock-float(entry.started)<float(entry.duration):
 		clip = str(entry.clip)
 		frame = Art.progress_frame(sheet,clip,(clock-float(entry.started))/maxf(float(entry.duration),0.01))
-	var flip: bool = p.x>float(state.player.x)
+	if float(e.windup)>0.0:
+		clip=enemy_attack_clip(sheet,int(e.pattern))
+		frame=Art.progress_frame(sheet,clip,clampf(1.0-float(e.windup)/maxf(0.01,float(e.windup_total)),0.0,1.0)*0.48)
+	var flip: bool = v(e.attack_dir).x<0.0 if float(e.windup)>0.0 else p.x>float(state.player.x)
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
@@ -520,6 +596,8 @@ func draw_run() -> void:
 		prop("trap_open" if hot else "trap_closed",p,Vector2(70,70))
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
+	for e in state.enemies:
+		draw_telegraph(e)
 	var actors: Array = world_props()
 	actors.append({"y":float(state.player.y)+10.0,"type":"hero","data":state.player})
 	for c in state.crates:
@@ -555,7 +633,7 @@ func draw_run() -> void:
 		Art.anim(self,"effects",clip,frame,v(s.p),Vector2(51,29),false,tint,angle)
 	for fx in effects:
 		var frame: int = Art.progress_frame("effects",str(fx.clip),(clock-float(fx.started))/float(fx.duration))
-		Art.anim(self,"effects",str(fx.clip),frame,fx.p,fx.size,false,Color.WHITE,float(fx.angle))
+		Art.anim(self,"effects",str(fx.clip),frame,fx.p,fx.size,bool(fx.get("flip",false)),Color.WHITE,float(fx.angle))
 	for spark in hit_sparks:
 		var t: float = clampf((clock-float(spark.started))/0.22,0.0,1.0)
 		var center: Vector2 = spark.p + Vector2(0,-14)
@@ -655,6 +733,13 @@ func draw_menu() -> void:
 		txt("Начальное оружие: топор",Vector2(425,340),19)
 		txt("Найди кузнеца на этаже",Vector2(425,365),17,GOLD)
 		txt("Обновление..." if updater.busy else "Enter — в забег",Vector2(425,410),23,GOLD)
+		if updater.expected_bytes>0:
+			bar(Vector2(425,447),350,updater.progress(),GOLD,9)
+			txt("%d%%" % int(updater.progress()*100.0),Vector2(425,440),14,GOLD)
+		if updater.can_skip:
+			draw_rect(SKIP_RECT,Color("#3a2830"))
+			draw_rect(SKIP_RECT,GOLD,false,1)
+			txt("Пропустить · Esc",SKIP_RECT.position+Vector2(10,23),15,PALE)
 		if not updater.status.is_empty():
 			txt(updater.status,Vector2(145,480),14,PALE)
 	else:
