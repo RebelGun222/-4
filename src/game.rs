@@ -15,7 +15,7 @@ impl V {
     fn bound(self)->Self {Self::new(self.x.clamp(54.,906.),self.y.clamp(124.,546.))}
 }
 #[derive(Clone,Serialize)]
-pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32}
+pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32,pub windup:f32,pub windup_total:f32,pub attack_dir:V,pub pattern:u8,pub attack_id:u32}
 #[derive(Clone,Serialize)]
 pub struct Shot {pub p:V,pub v:V,pub life:f32,pub damage:f32,pub hostile:bool,pub slow:bool,pub knockback:f32}
 #[derive(Clone,Serialize)]
@@ -72,7 +72,7 @@ impl Game {
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
         let id=self.next_enemy_id;self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.});
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:0.,windup_total:0.,attack_dir:V::new(1.,0.),pattern:0,attack_id:0});
     }
     fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
         self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon});
@@ -113,11 +113,22 @@ impl Game {
                 self.spawn(i%2,V::new(x,y));
             }
         }
-        for i in 0..2 {
-            let y=200.+self.rng.float()*160.;
-            self.crates.push(CrateObj{p:V::new(165.+i as f32*630.,y),hp:18.});
-        }
-        if id%3==2||kind==BOSS {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
+        // Stable, room-local layouts: keep doors, spawn and central passage clear.
+        let layout=self.rng.index(4);
+        let anchors=match layout {
+            0=>vec![V::new(165.,235.),V::new(795.,365.)],
+            1=>vec![V::new(245.,210.),V::new(715.,210.),V::new(245.,460.)],
+            2=>vec![V::new(155.,410.),V::new(805.,245.),V::new(805.,450.)],
+            _=>vec![V::new(300.,235.),V::new(660.,430.)],
+        };
+        for p in anchors {self.crates.push(CrateObj{p,hp:18.});}
+        if kind==BOSS {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
+        else if id%3==2 {self.traps=match layout {
+            0=>vec![V::new(310.,260.),V::new(650.,405.)],
+            1=>vec![V::new(335.,405.),V::new(625.,405.)],
+            2=>vec![V::new(350.,245.),V::new(610.,245.)],
+            _=>vec![V::new(290.,340.),V::new(670.,340.)],
+        };}
     }
     fn finish(&mut self,win:bool) {
         self.cancel_attack();
@@ -294,18 +305,55 @@ impl Game {
         let mut hurt=0.;
         for e in &mut self.enemies {
             if e.hp<=0. {continue}
-            e.cd-=dt;e.slow=(e.slow-dt).max(0.);
+            e.cd=(e.cd-dt).max(0.);e.slow=(e.slow-dt).max(0.);
             let d=self.player.sub(e.p);let dist=d.len();let v=d.unit();
-            let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
-            if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
-            if e.cd<=0.&&e.hit<=0. {
-                if e.kind==1||e.kind==3 {
-                    for k in if e.kind==3 {-1..=1}else{0..=0} {
-                        let angle=k as f32*0.28;let dir=V::new(v.x*angle.cos()-v.y*angle.sin(),v.x*angle.sin()+v.y*angle.cos());
-                        self.shots.push(Shot{p:e.p,v:V::new(dir.x*215.,dir.y*215.),life:3.,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
+            // A stagger interrupts a telegraph, not merely its animation.
+            if e.hit>0. {
+                if e.windup>0. {e.windup=0.;e.cd=0.45;}
+                continue
+            }
+            if e.windup>0. {
+                e.windup=(e.windup-dt).max(0.);
+                if e.windup>0. {continue}
+                e.attack_id=e.attack_id.wrapping_add(1);
+                match e.pattern {
+                    1|3=>{
+                        for k in if e.pattern==3 {-1..=1}else{0..=0} {
+                            let angle=k as f32*0.28;let dir=V::new(e.attack_dir.x*angle.cos()-e.attack_dir.y*angle.sin(),e.attack_dir.x*angle.sin()+e.attack_dir.y*angle.cos());
+                            self.shots.push(Shot{p:e.p,v:V::new(dir.x*215.,dir.y*215.),life:3.,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
+                        }
+                        e.cd=if e.kind==3 {1.15}else{1.9};
                     }
-                    e.cd=if e.kind==3 {1.15}else{1.9};
-                }else if dist<38. {hurt+=if e.kind==2 {10.}else{7.};e.cd=1.1;}
+                    2=>{
+                        let start=e.p;e.p=e.p.add(e.attack_dir,92.).bound();
+                        if Self::segment_dist(start,e.p,self.player)<31. {hurt+=10.;}
+                        e.cd=1.35;
+                    }
+                    4=>{
+                        if dist<88. {hurt+=11.;}
+                        e.cd=1.35;
+                    }
+                    _=>{
+                        if Self::in_attack_sector(d,e.attack_dir,48.,0.92) {hurt+=7.;}
+                        e.cd=0.95;
+                    }
+                }
+                continue
+            }
+            if e.cd<=0. {
+                let pattern=match e.kind {1=>Some(1),2 if dist<135.=>Some(2),3 if dist<110.=>Some(4),3=>Some(3),0 if dist<45.=>Some(0),_=>None};
+                if let Some(pattern)=pattern {
+                    e.pattern=pattern;e.attack_dir=if dist>0.01 {v}else{V::new(1.,0.)};
+                    e.windup_total=match pattern {0=>0.34,1=>0.48,2=>0.57,3=>0.65,_=>0.72};
+                    e.windup=e.windup_total;
+                    continue
+                }
+            }
+            let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
+            if e.kind==1&&dist<115. {
+                e.p=e.p.add(v,-speed*0.65*dt).bound();
+            }else if dist>if e.kind==1 {175.}else{23.} {
+                e.p=e.p.add(v,speed*dt).bound();
             }
         }
         for s in &mut self.shots {
