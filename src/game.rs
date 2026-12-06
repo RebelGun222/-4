@@ -1,187 +1,342 @@
 use serde::Serialize;
+use std::hash::{BuildHasher,Hasher};
+use crate::dungeon::{self,Room,Rng,COMBAT,TREASURE,MERCHANT,BOSS};
+use crate::weapon::Weapon;
 
-#[derive(Clone, Copy, Serialize, Default)]
-pub struct V { pub x: f32, pub y: f32 }
+#[derive(Clone,Copy,Debug,Serialize,Default)]
+pub struct V {pub x:f32,pub y:f32}
 impl V {
-    fn new(x:f32,y:f32)->Self { Self{x,y} }
-    fn sub(self,b:Self)->Self { Self::new(self.x-b.x,self.y-b.y) }
-    fn len(self)->f32 { self.x.hypot(self.y) }
-    fn unit(self)->Self { let l=self.len().max(0.0001); Self::new(self.x/l,self.y/l) }
-    fn add(self,b:Self,k:f32)->Self { Self::new(self.x+b.x*k,self.y+b.y*k) }
+    fn new(x:f32,y:f32)->Self {Self{x,y}}
+    fn sub(self,b:Self)->Self {Self::new(self.x-b.x,self.y-b.y)}
+    fn len(self)->f32 {self.x.hypot(self.y)}
+    fn unit(self)->Self {let l=self.len().max(0.0001);Self::new(self.x/l,self.y/l)}
+    fn add(self,b:Self,k:f32)->Self {Self::new(self.x+b.x*k,self.y+b.y*k)}
+    fn dot(self,b:Self)->f32 {self.x*b.x+self.y*b.y}
+    fn bound(self)->Self {Self::new(self.x.clamp(54.,906.),self.y.clamp(124.,546.))}
 }
-#[derive(Clone, Serialize)]
-pub struct Enemy { pub id:u32, pub p:V, pub hp:f32, pub max:f32, pub kind:u8, pub cd:f32, pub slow:f32 }
-#[derive(Clone, Serialize)]
-pub struct Shot { pub p:V, pub v:V, pub life:f32, pub damage:f32, pub hostile:bool, pub slow:bool }
-#[derive(Clone, Serialize)]
-pub struct CrateObj { pub p:V, pub hp:f32 }
+#[derive(Clone,Serialize)]
+pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32}
+#[derive(Clone,Serialize)]
+pub struct Shot {pub p:V,pub v:V,pub life:f32,pub damage:f32,pub hostile:bool,pub slow:bool,pub knockback:f32}
+#[derive(Clone,Serialize)]
+pub struct CrateObj {pub p:V,pub hp:f32}
+#[derive(Clone,Serialize)]
+pub struct Pickup {pub p:V,pub kind:u8,pub amount:i32,pub weapon:Option<Weapon>}
+#[derive(Clone,Serialize)]
+pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool}
+#[derive(Clone,Default)]
+struct Memory {enemies:Vec<Enemy>,crates:Vec<CrateObj>,traps:Vec<V>,pickups:Vec<Pickup>}
 #[derive(Serialize)]
 pub struct Game {
-    pub mode:String, pub floor:u8, pub room:u8, pub player:V, pub hp:f32, pub max_hp:f32,
-    pub bank:i32, pub loot:i32, pub rank:i32, pub keys:u8, pub weapon:u8, pub tier:[u8;3],
-    pub passive:u8, pub active:u8, pub ammo:u8, pub reload:f32, pub attack:f32, pub invuln:f32,
-    pub enemies:Vec<Enemy>, pub shots:Vec<Shot>, pub crates:Vec<CrateObj>, pub traps:Vec<V>,
-    pub cleared:[bool;5], pub reward:[bool;5], pub irreversible:bool, pub time:f32, pub message:String,
-    pub next_enemy_id:u32, pub aim:V, pub swing:f32, pub boost:f32, pub dash:f32, pub seed:u64,
+    pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
+    pub bank:i32,pub loot:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
+    pub ammo:u8,pub reload:f32,pub attack:f32,pub invuln:f32,pub enemies:Vec<Enemy>,pub shots:Vec<Shot>,
+    pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,
+    pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
+    pub seed_text:String,pub merchant_cost:i32,
+    #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
+    #[serde(skip)] door_delay:f32,
 }
 impl Default for Game {
     fn default()->Self {
-        Self{ mode:"hub".into(),floor:1,room:0,player:V::new(480.,320.),hp:100.,max_hp:100.,
-            bank:0,loot:0,rank:0,keys:0,weapon:0,tier:[1;3],passive:0,active:0,ammo:6,reload:0.,attack:0.,invuln:0.,
-            enemies:vec![],shots:vec![],crates:vec![],traps:vec![],cleared:[false;5],reward:[false;5],
-            irreversible:false,time:0.,message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),
-            next_enemy_id:0,aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed:29381429 }
+        Self{mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
+            bank:0,loot:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
+            enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
+            message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
+            aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed_text:String::new(),merchant_cost:8,
+            seed:0,rng:Rng(0),memories:vec![],door_delay:0.}
     }
 }
 impl Game {
-    fn random(&mut self)->f32 { self.seed=self.seed.wrapping_mul(6364136223846793005).wrapping_add(1); ((self.seed>>40) as f32)/16777216. }
-    fn spawn(&mut self,kind:u8,p:V) {
-        let hp=match kind {3=>280.,2=>100.,1=>36.,_=>26.} + self.floor as f32*9.;
-        let id=self.next_enemy_id; self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.6,slow:0.});
+    fn random_seed()->u64 {
+        let mut h=std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos() as u64);
+        h.finish()
     }
-    fn enter(&mut self,room:u8) {
-        self.room=room; self.player=V::new(480.,400.); self.shots.clear();self.enemies.clear();self.crates.clear();self.traps.clear();
-        if self.cleared[room as usize] {self.message="Комната зачищена.".into();return}
-        self.message=match room {0=>"Вход: зачисти комнату, получи ключ.",1=>"Святилище: бонус и путь назад.",2=>"Запертая кладовая: ключ потрачен.",3=>"Путь без возврата.",_=>"Приспешник или Темногоб."}.into();
-        if room==1 || room==2 {self.cleared[room as usize]=true;return}
-        if room==4 {self.spawn(if self.floor==3 {3}else{2},V::new(480.,220.));}
-        else {
-            for i in 0..(2+self.floor+room/2) {
-                let x=180.+self.random()*600.;let y=150.+self.random()*135.;
+    fn start(&mut self,seed:u64) {
+        let bank=self.bank;let rank=self.rank;
+        *self=Self::default();self.bank=bank;self.rank=rank;self.seed=seed;self.seed_text=format!("{seed:016X}");
+        self.mode="run".into();self.max_hp=100.+rank.min(10) as f32*2.;self.hp=self.max_hp;
+        self.rng=Rng(seed);self.new_floor();
+    }
+    fn new_floor(&mut self) {
+        self.map=dungeon::generate(self.seed,self.floor);self.memories=vec![None;self.map.len()];
+        self.merchant_cost=6+i32::from(self.floor)*2;self.enter(0,V::new(480.,400.));
+    }
+    fn spawn(&mut self,kind:u8,p:V) {
+        let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
+        let id=self.next_enemy_id;self.next_enemy_id+=1;
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.});
+    }
+    fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
+        self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon});
+    }
+    fn roll_weapon(&mut self)->Weapon {
+        let kind=self.rng.index(3) as u8;let variant=self.rng.index(3) as u8;
+        let roll=self.rng.index(100);
+        let tier=if self.floor==3&&roll<30 {3}else if roll<usize::from(self.floor)*22 {2}else{1};
+        Weapon::new(kind,variant,tier)
+    }
+    fn save_room(&mut self) {
+        self.memories[self.room]=Some(Memory{enemies:self.enemies.clone(),crates:self.crates.clone(),traps:self.traps.clone(),pickups:self.pickups.clone()});
+    }
+    fn enter(&mut self,id:usize,position:V) {
+        self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.attack=0.;self.swing=0.;self.door_delay=0.25;
+        self.enemies.clear();self.crates.clear();self.traps.clear();self.pickups.clear();
+        let kind=self.map[id].kind;self.map[id].visited=true;
+        self.message=match kind {TREASURE=>"Кладовая. Подбери оружие клавишей E.",MERCHANT=>"Кузнец. Подойди и нажми E.",BOSS=>"Страж этажа.",_=>"Зачисти комнату. Двери откроются."}.into();
+        if let Some(m)=self.memories[id].take() {
+            self.enemies=m.enemies;self.crates=m.crates;self.traps=m.traps;self.pickups=m.pickups;
+            return
+        }
+        // Every room has its own RNG; exploration order does not change initial room contents.
+        self.rng=Rng(self.seed^u64::from(self.floor).wrapping_mul(0xA0761D6478BD642F)^(id as u64).wrapping_mul(0xE7037ED1A0B428DB));
+        if kind==TREASURE||kind==MERCHANT {
+            self.map[id].cleared=true;
+            if kind==TREASURE {
+                let w=self.roll_weapon();self.drop_item(1,V::new(480.,270.),1,Some(w));
+                self.drop_item(2,V::new(420.,310.),1,None);self.drop_item(3,V::new(540.,310.),1,None);
+            }
+            return
+        }
+        if kind==BOSS {
+            self.spawn(if self.floor==3 {3}else{2},V::new(480.,225.));
+        }else {
+            for i in 0..(2+self.floor+(id%2) as u8) {
+                let x=190.+self.rng.float()*580.;let y=175.+self.rng.float()*105.;
                 self.spawn(i%2,V::new(x,y));
             }
         }
-        for i in 0..3 {let y=160.+self.random()*230.;self.crates.push(CrateObj{p:V::new(135.+i as f32*340.,y),hp:18.});}
-        if room>=3 {self.traps=vec![V::new(320.,300.),V::new(640.,300.)];}
-    }
-    fn start(&mut self) {
-        let bank=self.bank;let rank=self.rank;let seed=self.seed.wrapping_add(1);
-        *self=Self::default();self.bank=bank;self.rank=rank;self.seed=seed;self.mode="run".into();
-        self.max_hp=100.+rank as f32*10.;self.hp=self.max_hp;self.enter(0);
+        for i in 0..2 {
+            let y=200.+self.rng.float()*160.;
+            self.crates.push(CrateObj{p:V::new(165.+i as f32*630.,y),hp:18.});
+        }
+        if id%3==2||kind==BOSS {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
     }
     fn finish(&mut self,win:bool) {
         self.bank=self.bank.saturating_add(self.loot).min(999999);self.loot=0;
         self.mode=if win {"win"}else{"dead"}.into();
-        self.message=if win {"Темногоб повержен. Проклятие отступает."}else{"Дозорный пал. Собранные ресурсы сохранены."}.into();
+        self.message=if win {"Темногоб повержен."}else{"Дозорный пал. Собранные осколки сохранены."}.into();
+    }
+    fn move_room(&mut self,dir:usize)->bool {
+        if self.door_delay>0.||!self.map[self.room].cleared {return false}
+        let target=self.map[self.room].doors[dir];
+        if target<0 {return false}
+        let target=target as usize;
+        if self.map[target].locked {
+            if self.keys==0 {self.message="Нужен ключ.".into();return false}
+            self.keys-=1;self.map[target].locked=false;
+        }
+        let arrival=match dir {0=>V::new(480.,485.),1=>V::new(115.,333.),2=>V::new(480.,185.),_=>V::new(845.,333.)};
+        self.save_room();self.enter(target,arrival);true
+    }
+    fn door_check(&mut self,m:V)->bool {
+        if self.door_delay>0. {return false}
+        let p=self.player;
+        if (p.x-480.).abs()<50. {
+            if p.y<=124.&&m.y< -0.1 {return self.move_room(0)}
+            if p.y>=546.&&m.y>0.1 {return self.move_room(2)}
+        }
+        if (p.y-333.).abs()<48. {
+            if p.x>=906.&&m.x>0.1 {return self.move_room(1)}
+            if p.x<=54.&&m.x< -0.1 {return self.move_room(3)}
+        }
+        false
+    }
+    fn equip(&mut self,w:Weapon) {
+        self.weapon=w;self.ammo=w.magazine;self.reload=0.;self.attack=0.15;
+        self.message=format!("{} • T{} • {:.1} урон",w.name,w.tier,w.damage);
+    }
+    fn interact(&mut self) {
+        if self.map[self.room].kind==MERCHANT&&self.player.sub(V::new(480.,260.)).len()<82. {
+            if self.map[self.room].upgraded {self.message="Кузнец уже помог на этом этаже.".into();return}
+            if self.loot+self.bank<self.merchant_cost {self.message=format!("Нужно {} осколков.",self.merchant_cost);return}
+            let spend=self.loot.min(self.merchant_cost);self.loot-=spend;self.bank-=self.merchant_cost-spend;
+            self.map[self.room].upgraded=true;self.rank=(self.rank+1).min(20);
+            self.equip(self.weapon.upgrade());self.hp=(self.hp+12.).min(self.max_hp);
+            self.message="Кузнец улучшил оружие и восстановил здоровье.".into();return
+        }
+        let candidate=self.pickups.iter().enumerate().filter(|(_,p)|p.kind==1&&p.weapon.is_some()&&p.p.sub(self.player).len()<62.)
+            .min_by(|(_,a),(_,b)|a.p.sub(self.player).len().total_cmp(&b.p.sub(self.player).len())).map(|(i,_)|i);
+        if let Some(i)=candidate {
+            let item=self.pickups.remove(i);
+            let old=self.weapon;self.equip(item.weapon.unwrap());
+            self.drop_item(1,item.p.add(V::new(1.,0.),22.),1,Some(old));
+        }
     }
     pub fn command(&mut self,a:&str) {
-        if a=="start" && self.mode=="hub" {self.start();return}
-        if a=="hub" && (self.mode=="dead"||self.mode=="win") {self.mode="hub".into();self.message="Торговец: U — улучшить здоровье и урон за 15 осколков.".into();return}
-        if a=="upgrade" && self.mode=="hub" {
-            if self.bank>=15 && self.rank<20 {self.bank-=15;self.rank+=1;self.message="Кузнец укрепил дозорного.".into();}
-            else {self.message="Не хватает осколков или достигнут предел.".into();}
-            return
+        if self.mode=="hub" {
+            if a=="start" {self.start(Self::random_seed());return}
+            if let Some(s)=a.strip_prefix("start:") {if let Ok(seed)=u64::from_str_radix(s,16){self.start(seed);return}}
         }
+        if a=="hub"&&(self.mode=="dead"||self.mode=="win") {self.mode="hub".into();return}
         if self.mode!="run" {return}
         match a {
-            "axe"=>self.weapon=0,"staff"=>self.weapon=1,"bow"=>self.weapon=2,
-            "reload"=>if self.ammo<6 && self.reload<=0. {self.reload=1.1;},
-            "dash"=>if self.dash<=0. {self.dash=1.2;self.invuln=0.25;self.player=self.player.add(self.aim,100.);},
-            "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+30.).min(self.max_hp);self.boost=5.;},
-            "reward"=>if self.cleared[self.room as usize] && !self.reward[self.room as usize] && (self.room==1||self.room==2) {
-                self.reward[self.room as usize]=true;
-                if self.room==1 {self.passive+=1;self.active+=1;self.message="Оберег: +урон и расходуемый отвар.".into();}
-                else {let i=self.weapon as usize;self.tier[i]=(self.tier[i]+1).min(3);self.message="Оружие улучшено.".into();}
-            },
-            "left"=>if self.room==0 && self.cleared[0] && !self.irreversible {self.enter(1);},
-            "right"=>if self.room==0 && self.cleared[0] && !self.irreversible {
-                if self.cleared[2] {self.enter(2);} else if self.keys>0 {self.keys-=1;self.enter(2);} else {self.message="Нужен ключ.".into();}
-            },
-            "back"=>if (self.room==1||self.room==2) && !self.irreversible {self.enter(0);},
-            "forward"=>if self.cleared[self.room as usize] {
-                match self.room {0=>{self.irreversible=true;self.enter(3);},3=>self.enter(4),
-                    4=>if self.floor==3 {self.finish(true)}else{self.floor+=1;self.room=0;self.cleared=[false;5];self.reward=[false;5];self.irreversible=false;self.enter(0);},
-                    _=>{}}
-            },
+            "reload"=>if self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
+            "dash"=>if self.dash<=0. {self.dash=1.5;self.invuln=self.invuln.max(0.25);self.player=self.player.add(self.aim,92.).bound();},
+            "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
+            "interact"=>self.interact(),
             _=>{}
         }
     }
+    fn apply_hit(e:&mut Enemy,damage:f32,dir:V,knockback:f32,slow:bool,hits:&mut Vec<Hit>) {
+        if e.hp<=0. {return}
+        e.hp-=damage;e.hit=0.15;
+        let kb=if e.kind>=2 {knockback*0.2}else{knockback};
+        e.p=e.p.add(dir,kb).bound();
+        if slow {e.slow=1.35;}
+        hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.});
+    }
+    fn segment_dist(a:V,b:V,p:V)->f32 {
+        let d=b.sub(a);let t=p.sub(a).dot(d)/d.dot(d).max(0.0001);
+        p.sub(a.add(d,t.clamp(0.,1.))).len()
+    }
     pub fn step(&mut self,dt:f32,mx:f32,my:f32,ax:f32,ay:f32,fire:bool) {
         if self.mode!="run" {return}
-        self.time+=dt;self.attack=(self.attack-dt).max(0.);self.invuln=(self.invuln-dt).max(0.);
+        self.hits.clear();self.time+=dt;
+        self.attack=(self.attack-dt).max(0.);self.invuln=(self.invuln-dt).max(0.);
         self.swing=(self.swing-dt).max(0.);self.boost=(self.boost-dt).max(0.);self.dash=(self.dash-dt).max(0.);
-        if self.reload>0. {self.reload-=dt;if self.reload<=0. {self.ammo=6;}}
-        let m=V::new(mx,my);self.player=self.player.add(if m.len()>1. {m.unit()}else{m},dt*210.);
-        self.player.x=self.player.x.clamp(54.,906.);self.player.y=self.player.y.clamp(124.,546.);
+        self.door_delay=(self.door_delay-dt).max(0.);
+        if self.reload>0. {self.reload-=dt;if self.reload<=0. {self.ammo=self.weapon.magazine;}}
+        let m=V::new(mx,my);self.player=self.player.add(if m.len()>1. {m.unit()}else{m},dt*210.).bound();
+        if self.door_check(m) {return}
+        if self.map[self.room].kind==BOSS&&self.map[self.room].cleared&&self.player.sub(V::new(480.,215.)).len()<35.&&self.door_delay<=0. {
+            if self.floor==3 {self.finish(true)}else{self.floor+=1;self.new_floor();}
+            return
+        }
         let aim=V::new(ax,ay).sub(self.player);if aim.len()>1. {self.aim=aim.unit();}
-        let damage=(15.+self.rank as f32*1.5+self.passive as f32*3.)*(1.+0.5*(self.tier[self.weapon as usize]-1) as f32)*if self.boost>0. {1.5}else{1.};
-        if fire && self.attack<=0. && (self.weapon!=2 || (self.ammo>0 && self.reload<=0.)) {
-            self.attack=match self.weapon {0=>0.37,1=>0.48,_=>0.16};self.swing=0.15;
-            if self.weapon==0 {
-                for e in &mut self.enemies {let d=e.p.sub(self.player);if d.len()<105. && (d.len()<30.||d.unit().x*self.aim.x+d.unit().y*self.aim.y>0.15) {e.hp-=damage*1.65;}}
-                for c in &mut self.crates {if c.p.sub(self.player).len()<90. {c.hp-=damage*1.65;}}
-            } else {
-                if self.weapon==2 {self.ammo-=1;if self.ammo==0 {self.reload=1.1;}}
-                let speed=if self.weapon==1 {400.}else{730.};
-                self.shots.push(Shot{p:self.player,v:V::new(self.aim.x*speed,self.aim.y*speed),life:1.6,damage:damage*if self.weapon==1 {1.25}else{0.78},hostile:false,slow:self.weapon==1});
+        let w=self.weapon;
+        let damage=w.damage*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.};
+        if fire&&self.attack<=0.&&(w.magazine==0||(self.ammo>0&&self.reload<=0.)) {
+            self.attack=w.cooldown;self.swing=0.15;
+            if w.kind==0 {
+                for e in &mut self.enemies {
+                    let d=e.p.sub(self.player);
+                    if d.len()<w.range&&(d.len()<30.||d.unit().dot(self.aim)>0.20) {
+                        Self::apply_hit(e,damage,d.unit(),w.knockback,false,&mut self.hits);
+                    }
+                }
+                for c in &mut self.crates {if c.p.sub(self.player).len()<w.range {c.hp-=damage;}}
+            }else{
+                if w.magazine>0 {self.ammo-=1;if self.ammo==0 {self.reload=w.reload_time;}}
+                self.shots.push(Shot{p:self.player,v:V::new(self.aim.x*w.speed,self.aim.y*w.speed),life:w.range/w.speed,damage,hostile:false,slow:w.kind==1&&w.variant!=2,knockback:w.knockback});
             }
         }
         let mut hurt=0.;
         for e in &mut self.enemies {
             if e.hp<=0. {continue}
-            e.cd-=dt;e.slow=(e.slow-dt).max(0.);
+            e.cd-=dt;e.hit=(e.hit-dt).max(0.);e.slow=(e.slow-dt).max(0.);
             let d=self.player.sub(e.p);let dist=d.len();let v=d.unit();
-            let speed=match e.kind {0=>100.,1=>68.,2=>120.,_=>85.}*if e.slow>0. {0.5}else{1.};
-            if dist>if e.kind==1 {190.}else{23.} {e.p=e.p.add(v,speed*dt);}
-            if e.cd<=0. {
-                if e.kind==1 || e.kind==3 {
-                    for k in if e.kind==3 { -1..=1 }else{0..=0} {
+            let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
+            if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
+            if e.cd<=0.&&e.hit<=0. {
+                if e.kind==1||e.kind==3 {
+                    for k in if e.kind==3 {-1..=1}else{0..=0} {
                         let angle=k as f32*0.28;let dir=V::new(v.x*angle.cos()-v.y*angle.sin(),v.x*angle.sin()+v.y*angle.cos());
-                        self.shots.push(Shot{p:e.p,v:V::new(dir.x*250.,dir.y*250.),life:3.,damage:12.,hostile:true,slow:false});
+                        self.shots.push(Shot{p:e.p,v:V::new(dir.x*215.,dir.y*215.),life:3.,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
                     }
-                    e.cd=if e.kind==3 {0.85}else{1.6};
-                } else if dist<38. {hurt+=if e.kind==2 {20.}else{10.};e.cd=0.8;}
+                    e.cd=if e.kind==3 {1.15}else{1.9};
+                }else if dist<38. {hurt+=if e.kind==2 {10.}else{7.};e.cd=1.1;}
             }
         }
         for s in &mut self.shots {
-            s.p=s.p.add(s.v,dt);s.life-=dt;
-            if s.p.x<35.||s.p.x>925.||s.p.y<105.||s.p.y>565. {s.life=0.;}
+            let old=s.p;s.p=s.p.add(s.v,dt);s.life-=dt;
             if s.life<=0. {continue}
-            if s.hostile {if s.p.sub(self.player).len()<20. {hurt+=s.damage;s.life=0.;}}
-            else {
-                for e in &mut self.enemies {if e.hp>0. && s.p.sub(e.p).len()<if e.kind>=2 {32.}else{18.} {e.hp-=s.damage;if s.slow {e.slow=1.8;}s.life=0.;break}}
-                if s.life>0. {for c in &mut self.crates {if c.hp>0. && s.p.sub(c.p).len()<20. {c.hp-=s.damage;s.life=0.;break}}}
+            if s.hostile {
+                if Self::segment_dist(old,s.p,self.player)<17. {hurt+=s.damage;s.life=0.;}
+            }else{
+                let target=self.enemies.iter().enumerate().filter(|(_,e)|e.hp>0.&&Self::segment_dist(old,s.p,e.p)<if e.kind>=2 {32.}else{18.})
+                    .min_by(|(_,a),(_,b)|a.p.sub(old).len().total_cmp(&b.p.sub(old).len())).map(|(i,_)|i);
+                let crate_target=self.crates.iter().enumerate().filter(|(_,c)|c.hp>0.&&Self::segment_dist(old,s.p,c.p)<20.)
+                    .min_by(|(_,a),(_,b)|a.p.sub(old).len().total_cmp(&b.p.sub(old).len())).map(|(i,_)|i);
+                if let Some(i)=crate_target {
+                    if target.is_none_or(|j|self.crates[i].p.sub(old).len()<self.enemies[j].p.sub(old).len()) {
+                        self.crates[i].hp-=s.damage;s.life=0.;
+                    }
+                }
+                if s.life>0. {if let Some(i)=target {
+                    Self::apply_hit(&mut self.enemies[i],s.damage,s.v.unit(),s.knockback,s.slow,&mut self.hits);s.life=0.;
+                }}
             }
+            if s.p.x<35.||s.p.x>925.||s.p.y<105.||s.p.y>565. {s.life=0.;}
         }
         self.shots.retain(|s|s.life>0.);
-        let n=self.enemies.len();self.enemies.retain(|e|e.hp>0.);self.loot+=(n-self.enemies.len()) as i32*3;
-        let n=self.crates.len();self.crates.retain(|c|c.hp>0.);self.loot+=(n-self.crates.len()) as i32*2;
-        if self.time%2.2>1.3 && self.traps.iter().any(|t|t.sub(self.player).len()<32.) {hurt+=14.;}
-        if hurt>0. && self.invuln<=0. {self.hp-=hurt;self.invuln=0.7;}
+        let dead:Vec<V>=self.enemies.iter().filter(|e|e.hp<=0.).map(|e|e.p).collect();
+        self.enemies.retain(|e|e.hp>0.);
+        for p in dead {
+            self.drop_item(0,p,2,None);
+            let r=self.rng.index(100);
+            if r<9 {self.drop_item(3,p.add(V::new(1.,0.),24.),1,None);}
+            else if r<16 {self.drop_item(2,p.add(V::new(1.,0.),24.),1,None);}
+        }
+        let destroyed:Vec<V>=self.crates.iter().filter(|c|c.hp<=0.).map(|c|c.p).collect();
+        self.crates.retain(|c|c.hp>0.);
+        for p in destroyed {self.drop_item(0,p,1,None);}
+        if self.time%2.2>1.3&&self.traps.iter().any(|t|t.sub(self.player).len()<30.) {hurt+=7.;}
+        if hurt>0.&&self.invuln<=0. {self.hp-=hurt.min(12.);self.invuln=1.0;}
         if self.hp<=0. {self.hp=0.;self.finish(false);return}
-        if self.enemies.is_empty() && !self.cleared[self.room as usize] {
-            self.cleared[self.room as usize]=true;self.loot+=5;
-            if self.room==0 {self.keys=self.keys.saturating_add(1);}
-            self.message="Зачищено. Выбери путь.".into();
+        if self.enemies.is_empty()&&!self.map[self.room].cleared {
+            self.map[self.room].cleared=true;
+            self.drop_item(0,V::new(480.,335.),3,None);
+            if self.room==0 {self.drop_item(4,V::new(450.,335.),1,None);}
+            if self.map[self.room].kind==BOSS||self.rng.index(100)<30 {
+                let w=self.roll_weapon();self.drop_item(1,V::new(520.,335.),1,Some(w));
+            }
+            self.message=if self.map[self.room].kind==BOSS {"Этаж зачищен. Подойди к лестнице."}else{"Зачищено. Пройди через открытую дверь."}.into();
+        }
+        let mut i=0;
+        while i<self.pickups.len() {
+            if self.pickups[i].kind!=1&&self.pickups[i].p.sub(self.player).len()<34. {
+                let item=self.pickups.remove(i);
+                match item.kind {
+                    0=>self.loot+=item.amount,
+                    2=>self.passive=self.passive.saturating_add(item.amount as u8),
+                    3=>self.active=self.active.saturating_add(item.amount as u8),
+                    4=>self.keys=self.keys.saturating_add(item.amount as u8),
+                    _=>{}
+                }
+            }else{i+=1;}
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn enemy_visual_ids_are_unique_across_rooms() {
-        let mut g=Game::default();g.command("start");
-        let ids:Vec<u32>=g.enemies.iter().map(|e|e.id).collect();
-        assert_eq!(ids.len(),ids.iter().collect::<std::collections::HashSet<_>>().len());
-        g.enemies.clear();g.step(0.,0.,0.,0.,0.,false);g.command("forward");
-        assert!(g.enemies.iter().all(|e|!ids.contains(&e.id)));
+    #[test] fn doors_lock_in_battle_and_return_to_saved_room() {
+        let mut g=Game::default();g.command("start:AB");
+        let d=g.map[0].doors.iter().position(|&n|n>=0&&!g.map[n as usize].locked).unwrap();
+        g.door_delay=0.;assert!(!g.move_room(d));g.enemies.clear();g.step(0.,0.,0.,0.,0.,false);
+        assert!(g.map[0].cleared);assert!(g.move_room(d));
+        let next=g.room;g.enemies.clear();g.map[next].cleared=true;g.door_delay=0.;
+        assert!(g.move_room((d+2)%4));assert_eq!(g.room,0);assert!(g.enemies.is_empty());
+        assert!(g.pickups.iter().any(|p|p.kind==4));
     }
-    #[test] fn lock_and_backtracking() {
-        let mut g=Game::default();g.command("start");g.command("right");assert_eq!(g.room,0);
-        g.enemies.clear();g.step(0.,0.,0.,0.,0.,false);assert_eq!(g.keys,1);
-        g.command("right");assert_eq!(g.room,2);assert_eq!(g.keys,0);
-        g.command("reward");g.command("reward");assert_eq!(g.tier[0],2);
-        g.command("back");g.command("forward");g.command("back");assert_eq!(g.room,3);
+    #[test] fn pickup_replaces_weapon_not_class_and_drops_old() {
+        let mut g=Game::default();g.command("start:123");assert_eq!(g.weapon.kind,0);
+        g.command("bow");assert_eq!(g.weapon.kind,0);
+        let p=g.player;let w=Weapon::new(2,1,2);g.drop_item(1,p,1,Some(w));
+        g.command("interact");assert_eq!(g.weapon,w);assert_eq!(g.ammo,4);
+        assert!(g.pickups.iter().any(|p|p.weapon.is_some_and(|w|w.kind==0)));
     }
-    #[test] fn three_floors_and_victory() {
-        let mut g=Game::default();g.command("start");
-        for floor in 1..=3 {assert_eq!(g.floor,floor);for _ in 0..3 {g.enemies.clear();g.step(0.,0.,0.,0.,0.,false);g.command("forward");}}
-        assert_eq!(g.mode,"win");assert!(g.bank>0);
+    #[test] fn merchant_is_once_per_floor() {
+        let mut g=Game::default();g.command("start:123");
+        let shop=g.map.iter().position(|r|r.kind==MERCHANT).unwrap();
+        g.enter(shop,V::new(480.,260.));g.loot=50;g.command("interact");
+        assert_eq!(g.weapon.tier,2);assert_eq!(g.loot,42);g.command("interact");assert_eq!(g.loot,42);
     }
-    #[test] fn merchant_and_death() {
-        let mut g=Game::default();g.bank=15;g.command("upgrade");g.command("start");
-        assert_eq!(g.hp,110.);g.loot=7;g.hp=0.;g.step(0.,0.,0.,0.,0.,false);
-        assert_eq!(g.mode,"dead");assert_eq!(g.bank,7);g.command("hub");assert_eq!(g.mode,"hub");
+    #[test] fn hit_records_damage_and_knockback() {
+        let mut g=Game::default();g.command("start:123");
+        g.enemies.clear();g.spawn(0,V::new(530.,400.));g.player=V::new(480.,400.);
+        g.step(0.,0.,0.,600.,400.,true);
+        assert_eq!(g.hits.len(),1);assert_eq!(g.hits[0].damage,10.);
+        assert!(g.enemies[0].p.x>530.);assert_eq!(g.enemies[0].hp,22.);
+    }
+    #[test] fn run_seed_replay_and_new_floor() {
+        let mut a=Game::default();a.command("start:123");
+        let mut b=Game::default();b.command("start:123");assert_eq!(a.map,b.map);
+        assert_eq!(a.seed_text,"0000000000000123");
+        let boss=a.map.iter().position(|r|r.kind==BOSS).unwrap();a.enter(boss,V::new(480.,215.));
+        a.enemies.clear();a.map[boss].cleared=true;a.door_delay=0.;a.step(0.,0.,0.,0.,0.,false);
+        assert_eq!(a.floor,2);assert_eq!(a.map.len(),8);
     }
 }

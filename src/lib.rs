@@ -1,3 +1,5 @@
+mod dungeon;
+mod weapon;
 mod game;
 use game::Game;
 use godot::classes::RefCounted;

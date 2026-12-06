@@ -25,6 +25,8 @@ var enemy_actions: Dictionary = {}
 var corpses: Array = []
 var effects: Array = []
 var broken: Array = []
+var damage_numbers: Array = []
+var hit_sparks: Array = []
 var smoke_ticks: int = -1
 
 func _ready() -> void:
@@ -68,6 +70,8 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	effects = effects.filter(func(item): return clock-float(item.started)<float(item.duration))
 	corpses = corpses.filter(func(item): return clock-float(item.started)<float(item.duration))
+	damage_numbers = damage_numbers.filter(func(item): return clock-float(item.started)<0.72)
+	hit_sparks = hit_sparks.filter(func(item): return clock-float(item.started)<0.22)
 	if smoke_ticks >= 0:
 		core.step(delta,Vector2.RIGHT,Vector2(700,300),true)
 		refresh()
@@ -87,18 +91,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var action := ""
 	match event.physical_keycode:
 		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
-		KEY_U: action = "upgrade"
-		KEY_1: action = "axe"
-		KEY_2: action = "staff"
-		KEY_3: action = "bow"
 		KEY_R: action = "reload"
 		KEY_SPACE: action = "dash"
 		KEY_Q: action = "active"
-		KEY_Z: action = "left"
-		KEY_X: action = "right"
-		KEY_C: action = "forward"
-		KEY_B: action = "back"
-		KEY_E: action = "reward"
+		KEY_E: action = "interact"
 		KEY_ESCAPE: get_tree().quit()
 	if action != "":
 		core.command(action)
@@ -146,6 +142,8 @@ func update_visuals(previous: Dictionary) -> void:
 		corpses.clear()
 		effects.clear()
 		broken.clear()
+		damage_numbers.clear()
+		hit_sparks.clear()
 		return
 	if state.mode != "run":
 		return
@@ -156,13 +154,15 @@ func update_visuals(previous: Dictionary) -> void:
 		corpses.clear()
 		effects.clear()
 		broken.clear()
+		damage_numbers.clear()
+		hit_sparks.clear()
 		return
 	var p := v(state.player)
 	var aim := v(state.aim)
 	hero_moving = p.distance_to(v(previous.player)) > 0.2
 	if float(state.attack)>float(previous.attack)+0.01:
-		var weapon: int = int(state.weapon)
-		start_hero(WEAPONS[weapon],[0.37,0.48,0.16][weapon])
+		var weapon: int = int(state.weapon.kind)
+		start_hero(WEAPONS[weapon],float(state.weapon.cooldown))
 		if weapon == 0:
 			add_fx("slash",p+aim*48.0,Vector2(156,89),0.25,aim.angle())
 		elif weapon == 1:
@@ -175,9 +175,14 @@ func update_visuals(previous: Dictionary) -> void:
 		add_fx("impact",p,Vector2(68,39),0.22)
 	if int(state.active)<int(previous.active):
 		add_fx("heal",p,Vector2(112,64),0.65)
-	if int(state.passive)>int(previous.passive) or state.tier != previous.tier:
+	if int(state.passive)>int(previous.passive) or state.weapon != previous.weapon:
 		add_fx("pickup",p,Vector2(100,57),0.55)
 
+	if float(state.time)>float(previous.time):
+		for hit in state.hits:
+			var hp := v(hit.p)
+			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed)})
+			hit_sparks.append({"p":hp,"started":clock})
 	var old_enemies: Dictionary = {}
 	for e in previous.enemies:
 		old_enemies[int(e.id)] = e
@@ -194,7 +199,7 @@ func update_visuals(previous: Dictionary) -> void:
 				enemy_actions[id] = {"clip":clip,"started":clock,"duration":0.48}
 			if float(e.hp)<float(old.hp)-0.01:
 				enemy_actions[id] = {"clip":"hurt","started":clock,"duration":0.22}
-				add_fx("impact",ep,Vector2(56,32),0.21)
+				add_fx("impact",ep,Vector2(80,46),0.24)
 			if not enemy_actions.has(id):
 				enemy_actions[id] = {"clip":"","started":clock,"duration":0.0}
 			var current: Dictionary = enemy_actions[id]
@@ -247,28 +252,65 @@ func draw_floor() -> void:
 	prop("pot",Vector2(76,190),Vector2(50,50))
 
 func draw_exits() -> void:
-	var room: int = int(state.room)
-	var clear: bool = bool(state.cleared[room])
-	var tint: Color = Color.WHITE if clear else Color(0.55,0.49,0.53,1.0)
-	match room:
-		0:
-			prop("door",Vector2(180,144),Vector2(112,112),tint)
-			prop("locked" if not state.cleared[2] else "door",Vector2(780,144),Vector2(112,112),tint)
-			prop("red_portal",Vector2(480,144),Vector2(112,112),tint)
-			if clear:
-				txt("Z",Vector2(175,200),16,GOLD)
-				txt("X",Vector2(775,200),16,GOLD)
-				txt("C",Vector2(475,200),16,GOLD)
-		1,2:
-			prop("rune_totem" if room==1 else "chest",Vector2(480,265),Vector2(118,118))
-			prop("portal",Vector2(480,144),Vector2(100,100))
-			if not state.reward[room]:
-				Art.anim(self,"effects","pickup",Art.loop_frame("effects","pickup",clock,10),Vector2(480,230),Vector2(100,57))
-				txt("E",Vector2(475,335),18,GOLD)
-		3:
-			prop("red_portal",Vector2(480,144),Vector2(112,112),tint)
-		4:
-			prop("stairs",Vector2(480,144),Vector2(112,112),tint)
+	var room: Dictionary = state.map[int(state.room)]
+	var cleared: bool = bool(room.cleared)
+	var centers := [Vector2(480,128),Vector2(904,333),Vector2(480,542),Vector2(56,333)]
+	var arrows := ["up","right","down","left"]
+	for d in range(4):
+		var next: int = int(room.doors[d])
+		if next < 0:
+			continue
+		var target: Dictionary = state.map[next]
+		var locked: bool = bool(target.locked)
+		var tint := Color.WHITE if cleared else Color(0.55,0.48,0.48)
+		var p: Vector2 = centers[d]
+		var door: String = "locked" if locked else ("arch" if cleared else "door")
+		prop(door,p,Vector2(105,105),tint)
+		if cleared:
+			var inward: Vector2 = [Vector2(0,35),Vector2(-35,0),Vector2(0,-35),Vector2(35,0)][d]
+			prop(arrows[d],p+inward,Vector2(43,43),tint)
+			if locked:
+				icon("key",p+inward,25)
+			elif int(target.kind)==3:
+				icon("boss",p+inward,30)
+			elif int(target.kind)==2:
+				icon("merchant",p+inward,30)
+			elif int(target.kind)==1:
+				icon("chest",p+inward,30)
+	if int(room.kind)==1:
+		prop("chest",Vector2(480,210),Vector2(115,115))
+	elif int(room.kind)==2:
+		prop("rune_totem",Vector2(430,230),Vector2(90,90))
+		icon("merchant",Vector2(480,235),80)
+		txt("Кузнец",Vector2(447,191),17,GOLD)
+		var label: String = "Улучшено" if room.upgraded else "E · %d осколков" % int(state.merchant_cost)
+		txt(label,Vector2(425,293),16,PALE)
+	elif int(room.kind)==3 and cleared:
+		prop("stairs",Vector2(480,215),Vector2(112,112))
+		txt("Следующий этаж" if int(state.floor)<3 else "Победа",Vector2(415,270),17,GOLD)
+
+func draw_pickups() -> void:
+	for item in state.pickups:
+		var p := v(item.p)
+		var kind: int = int(item.kind)
+		var names := ["shard","axe","amulet","brew","key"]
+		var name: String = names[kind]
+		if kind==1:
+			name = WEAPONS[int(item.weapon.kind)]
+		var bob: float = sin(clock*4.0+p.x*0.02)*3.0
+		draw_ellipse_shadow(p,14.0)
+		var size: float = 43.0 if kind==1 else 28.0
+		icon(name,p+Vector2(0,-7+bob),size)
+		if kind==1:
+			var colors := [PALE,GREEN,Color("#c787ff")]
+			var tint: Color = colors[clampi(int(item.weapon.tier)-1,0,2)]
+			draw_rect(Rect2(p+Vector2(-22,-29+bob),Vector2(44,44)),tint,false,2.0)
+			if p.distance_to(v(state.player))<82.0:
+				draw_rect(Rect2(p+Vector2(-105,-83),Vector2(210,47)),Color(0.08,0.05,0.12,0.92))
+				txt("%s · T%d" % [item.weapon.name,int(item.weapon.tier)],p+Vector2(-99,-63),14,tint)
+				txt("E · %.1f урон / %.2f с" % [float(item.weapon.damage),float(item.weapon.cooldown)],p+Vector2(-99,-44),13,PALE)
+		elif kind==0 and int(item.amount)>1:
+			txt(str(int(item.amount)),p+Vector2(8,12),12,GOLD)
 
 func draw_hero(p: Vector2) -> void:
 	var clip: String = "walk" if hero_moving else "idle"
@@ -276,9 +318,9 @@ func draw_hero(p: Vector2) -> void:
 	if hero_action != "" and clock-hero_started<hero_duration:
 		clip = hero_action
 		frame = Art.progress_frame("hero",clip,(clock-hero_started)/maxf(hero_duration,0.01))
-	elif int(state.weapon)==2 and float(state.reload)>0.0:
+	elif int(state.weapon.kind)==2 and float(state.reload)>0.0:
 		clip = "bow"
-		frame = clampi(5+int((1.1-float(state.reload))*3.0),5,7)
+		frame = clampi(5+int((1.0-float(state.reload)/maxf(0.01,float(state.weapon.reload_time)))*3.0),5,7)
 	var flip: bool = float(state.aim.x)<0.0
 	var tint: Color = Color.WHITE
 	if float(state.invuln)>0.0 and clip!="dash" and int(clock*24.0)%2==0:
@@ -307,6 +349,8 @@ func draw_enemy(e: Dictionary) -> void:
 		frame = Art.progress_frame(sheet,clip,(clock-float(entry.started))/maxf(float(entry.duration),0.01))
 	var flip: bool = p.x>float(state.player.x)
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
+	if float(e.hit)>0.0:
+		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
 	draw_ellipse_shadow(p,31.0 if int(e.kind)>=2 else 18.0)
 	Art.anim(self,sheet,clip,frame,p+Vector2(0,-size.y*0.16),size,flip,tint)
 	var radius: float = 31.0 if int(e.kind)>=2 else 17.0
@@ -322,8 +366,7 @@ func draw_run() -> void:
 		var phase: float = fmod(float(state.time),2.2)
 		var hot: bool = phase>1.3
 		prop("trap_open" if hot else "trap_closed",p,Vector2(70,70))
-		if hot:
-			draw_arc(p,32,0,TAU,32,Color(1,0.22,0.28,0.7),2,true)
+	draw_pickups()
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
 	for c in corpses:
@@ -351,47 +394,76 @@ func draw_run() -> void:
 	for fx in effects:
 		var frame: int = Art.progress_frame("effects",str(fx.clip),(clock-float(fx.started))/float(fx.duration))
 		Art.anim(self,"effects",str(fx.clip),frame,fx.p,fx.size,false,Color.WHITE,float(fx.angle))
-	if state.cleared[int(state.room)]:
-		var options := ""
-		match int(state.room):
-			0: options = "Z: святилище   X: кладовая (ключ)   C: путь без возврата"
-			1,2: options = "E: забрать награду   B: назад"
-			3: options = "C: к приспешнику / боссу"
-			4: options = "C: следующий этаж / завершить"
-		draw_rect(Rect2(44,520,872,35),Color(0.07,0.06,0.09,0.92))
-		txt(options,Vector2(57,544),18,GOLD)
+	for spark in hit_sparks:
+		var t: float = clampf((clock-float(spark.started))/0.22,0.0,1.0)
+		var center: Vector2 = spark.p + Vector2(0,-14)
+		var color := Color(1.0,0.80,0.35,1.0-t)
+		for k in range(7):
+			var dir := Vector2.from_angle(float(k)*TAU/7.0)
+			draw_line(center+dir*(5.0+12.0*t),center+dir*(18.0+22.0*t),color,2.5,true)
+		draw_circle(center,7.0*(1.0-t),Color(1.0,0.92,0.67,1.0-t))
+	for number in damage_numbers:
+		var t: float = clampf((clock-float(number.started))/0.72,0.0,1.0)
+		var p: Vector2 = number.p+Vector2(-12,-38-36*t)
+		var color := Color(1.0,0.66,0.28,1.0-t) if number.killed else Color(1.0,0.94,0.78,1.0-t)
+		var label: String = "%.1f" % float(number.damage)
+		draw_string_outline(font,p,label,HORIZONTAL_ALIGNMENT_LEFT,-1,20,5,Color(0.05,0.02,0.04,1.0-t))
+		txt(label,p,20,color)
+
+func draw_minimap() -> void:
+	var current: Dictionary = state.map[int(state.room)]
+	var origin := Vector2(835,51)
+	var cell: float = 12.0
+	for i in range(state.map.size()):
+		var room: Dictionary = state.map[i]
+		var visible: bool = bool(room.visited) or current.doors.has(i)
+		if not visible:
+			continue
+		var p := origin+Vector2(float(room.x-current.x),float(room.y-current.y))*cell
+		for n in room.doors:
+			if int(n)<0:
+				continue
+			var other: Dictionary = state.map[int(n)]
+			if not other.visited and not current.doors.has(int(n)):
+				continue
+			var q := origin+Vector2(float(other.x-current.x),float(other.y-current.y))*cell
+			draw_line(p,q,Color("#806d75"),2)
+		var color := Color("#6a5a66") if not room.visited else (GREEN if room.cleared else RED)
+		if int(room.kind)==1: color=GOLD
+		if int(room.kind)==2: color=Color("#68bbd4")
+		if int(room.kind)==3: color=Color("#c27aff")
+		draw_rect(Rect2(p-Vector2(4,4),Vector2(8,8)),color)
+		if i==int(state.room):
+			draw_rect(Rect2(p-Vector2(5,5),Vector2(10,10)),PALE,false,2)
 
 func draw_hud() -> void:
 	draw_rect(Rect2(0,0,960,106),Color("#191521"))
 	draw_rect(Rect2(0,103,960,3),Color("#68513d"))
 	draw_rect(Rect2(0,560,960,80),Color("#191521"))
 	draw_rect(Rect2(0,560,960,2),Color("#68513d"))
-	txt("ЭТАЖ %d / 3  •  КОМНАТА %d" % [int(state.floor),int(state.room)+1],Vector2(36,28),19,GOLD)
-	bar(Vector2(38,43),258,float(state.hp)/float(state.max_hp),RED,13)
-	txt("HP %d/%d" % [int(state.hp),int(state.max_hp)],Vector2(38,77),16)
-	icon("shard",Vector2(338,53),40)
-	txt(str(int(state.loot)),Vector2(363,59),19,GOLD)
-	icon("key",Vector2(425,53),40)
-	txt(str(int(state.keys)),Vector2(450,59),19,GOLD)
-	for i in range(3):
-		var center := Vector2(526+i*60,42)
-		var active: bool = i==int(state.weapon)
-		icon(WEAPONS[i],center,49,Color.WHITE if active else Color(0.63,0.63,0.69,1))
-		if active:
-			draw_rect(Rect2(center-Vector2(25,25),Vector2(50,50)),GOLD,false,2)
-		txt("%d / T%d" % [i+1,int(state.tier[i])],center+Vector2(-20,42),13,GOLD if active else PALE)
-	icon("amulet",Vector2(720,42),42)
-	txt(str(int(state.passive)),Vector2(715,84),16,GOLD)
-	icon("brew",Vector2(772,42),42)
-	txt("Q / %d" % int(state.active),Vector2(750,84),13,GOLD)
-	icon("dash",Vector2(824,42),42,Color.WHITE if float(state.dash)<=0.0 else Color(0.45,0.45,0.52,1))
-	txt("Space",Vector2(804,84),13,PALE)
-	txt("Болты",Vector2(865,33),14,PALE)
-	for i in range(6):
-		draw_rect(Rect2(865+i*12,43,9,16),GOLD if i<int(state.ammo) else Color("#4b3b4b"))
-	txt("R",Vector2(888,83),14,GOLD)
+	txt("ЭТАЖ %d / 3  •  КОМНАТА %d/%d" % [int(state.floor),int(state.room)+1,state.map.size()],Vector2(35,24),17,GOLD)
+	bar(Vector2(38,35),235,float(state.hp)/float(state.max_hp),RED,11)
+	txt("HP %d/%d" % [int(state.hp),int(state.max_hp)],Vector2(38,67),15)
+	txt("SID: "+str(state.seed_text),Vector2(38,90),13,PALE)
+	icon("shard",Vector2(307,38),33)
+	txt(str(int(state.loot)),Vector2(328,44),17,GOLD)
+	icon("key",Vector2(307,78),33)
+	txt(str(int(state.keys)),Vector2(328,84),17,GOLD)
+	var weapon: Dictionary = state.weapon
+	icon(WEAPONS[int(weapon.kind)],Vector2(392,45),54)
+	txt("%s · T%d" % [weapon.name,int(weapon.tier)],Vector2(425,31),17,GOLD)
+	txt("%.1f урон · %.2f с · %d дальн." % [float(weapon.damage),float(weapon.cooldown),int(weapon.range)],Vector2(425,55),14,PALE)
+	if int(weapon.magazine)>0:
+		txt("R · Болты %d/%d" % [int(state.ammo),int(weapon.magazine)],Vector2(425,80),14,GREEN)
+	icon("amulet",Vector2(660,35),37)
+	txt(str(int(state.passive)),Vector2(651,76),15,GOLD)
+	icon("brew",Vector2(708,35),37)
+	txt("Q / %d" % int(state.active),Vector2(689,76),13,GOLD)
+	icon("dash",Vector2(754,35),37,Color.WHITE if float(state.dash)<=0.0 else Color(0.45,0.45,0.52,1))
+	txt("Space",Vector2(735,76),12,PALE)
+	draw_minimap()
 	txt(str(state.message),Vector2(40,588),18,PALE)
-	txt("WASD: ходьба   ЛКМ: атака   1/2/3: оружие   R: перезарядка   Space: рывок   Q: отвар",Vector2(40,620),15,GREEN)
+	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар",Vector2(40,620),14,GREEN)
 
 func draw_menu() -> void:
 	draw_floor()
@@ -407,16 +479,16 @@ func draw_menu() -> void:
 	var clip: String = "death" if dead else "idle"
 	var frame: int = Art.progress_frame("hero",clip,(clock-mode_started)/1.1) if dead else Art.loop_frame("hero",clip,clock,7.0)
 	Art.anim(self,"hero",clip,frame,Vector2(275,361),Vector2(280,210))
-	icon("merchant",Vector2(723,365),125)
+	prop("portal",Vector2(723,365),Vector2(150,150))
 	txt("Осколки: %d    Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(425,295),19,GREEN)
 	if state.mode == "hub":
-		txt("Кузнец: U — улучшение",Vector2(425,340),19)
-		txt("15 осколков",Vector2(425,365),17,GOLD)
+		txt("Начальное оружие: топор",Vector2(425,340),19)
+		txt("Найди кузнеца на этаже",Vector2(425,365),17,GOLD)
 		txt("Enter — в забег",Vector2(425,410),23,GOLD)
 	else:
 		txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
 		txt("Enter — вернуться",Vector2(425,410),20)
-	txt("WASD • ЛКМ • 1/2/3 • Space • R • Q",Vector2(192,513),18)
+	txt("WASD • ЛКМ • E • Space • R • Q",Vector2(192,513),18)
 
 func _draw() -> void:
 	draw_rect(Rect2(0,0,960,640),INK)
