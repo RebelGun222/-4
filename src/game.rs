@@ -1,6 +1,6 @@
 use serde::Serialize;
 use std::hash::{BuildHasher,Hasher};
-use crate::dungeon::{self,Room,Rng,COMBAT,TREASURE,MERCHANT,BOSS};
+use crate::dungeon::{self,Room,Rng,TREASURE,MERCHANT,BOSS};
 use crate::weapon::Weapon;
 
 #[derive(Clone,Copy,Debug,Serialize,Default)]
@@ -214,6 +214,7 @@ impl Game {
             return
         }
         let aim=V::new(ax,ay).sub(self.player);if aim.len()>1. {self.aim=aim.unit();}
+        for e in &mut self.enemies {e.hit=(e.hit-dt).max(0.);}
         let w=self.weapon;
         if self.attacking {
             self.attack_phase=(1.-self.attack/w.cooldown).clamp(0.,1.);
@@ -246,7 +247,7 @@ impl Game {
         let mut hurt=0.;
         for e in &mut self.enemies {
             if e.hp<=0. {continue}
-            e.cd-=dt;e.hit=(e.hit-dt).max(0.);e.slow=(e.slow-dt).max(0.);
+            e.cd-=dt;e.slow=(e.slow-dt).max(0.);
             let d=self.player.sub(e.p);let dist=d.len();let v=d.unit();
             let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
             if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
