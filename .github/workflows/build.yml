@@ -70,10 +70,39 @@ jobs:
           "$engine" --headless --path godot --quit-after 120 -- --smoke-test 2>&1 | tee "$RUNNER_TEMP/smoke.log"
           if grep -E "SCRIPT ERROR|Parse Error|Invalid atlas" "$RUNNER_TEMP/smoke.log"; then exit 1; fi
           "$engine" --headless --path godot --export-release "${{ matrix.preset }}" "../dist/${{ matrix.platform }}/${{ matrix.executable }}"
+          printf '%s\n' "$GITHUB_RUN_NUMBER" > "dist/${{ matrix.platform }}/build-number.txt"
           test -f "dist/${{ matrix.platform }}/${{ matrix.executable }}"
           find "dist/${{ matrix.platform }}" -name "${{ matrix.library }}" | grep .
+          python scripts/update_smoke.py "$engine" "dist/${{ matrix.platform }}" "${{ matrix.platform }}"
       - uses: actions/upload-artifact@v4
         with:
           name: cursed-watch-${{ matrix.platform }}-x86_64
           path: dist/${{ matrix.platform }}/
           if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: cursed-watch-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: builds
+      - name: Publish latest successful builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euxo pipefail
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [[ "$latest" =~ ^build-([0-9]+)$ ]] && (( BASH_REMATCH[1] >= GITHUB_RUN_NUMBER )); then exit 0; fi
+          mkdir packages
+          for platform in linux windows; do
+            (cd "builds/cursed-watch-${platform}-x86_64" && zip -qr "../../packages/cursed-watch-${platform}-x86_64.zip" .)
+          done
+          gh release create "build-$GITHUB_RUN_NUMBER" packages/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Cursed Watch build $GITHUB_RUN_NUMBER" --notes "Verified Windows and Linux builds from Actions run $GITHUB_RUN_ID." --latest

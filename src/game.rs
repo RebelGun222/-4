@@ -15,7 +15,7 @@ impl V {
     fn bound(self)->Self {Self::new(self.x.clamp(54.,906.),self.y.clamp(124.,546.))}
 }
 #[derive(Clone,Serialize)]
-pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32}
+pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32,pub windup:f32,pub windup_total:f32,pub attack_dir:V,pub pattern:u8,pub attack_id:u32}
 #[derive(Clone,Serialize)]
 pub struct Shot {pub p:V,pub v:V,pub life:f32,pub damage:f32,pub hostile:bool,pub slow:bool,pub knockback:f32}
 #[derive(Clone,Serialize)]
@@ -35,6 +35,8 @@ pub struct Game {
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
     pub seed_text:String,pub merchant_cost:i32,
     pub attacking:bool,pub attack_phase:f32,pub attack_aim:V,pub strike_origin:V,pub strike_aim:V,pub release_id:u32,
+    pub move_aim:V,pub dash_aim:V,pub combo:u8,pub strike_combo:u8,pub strike_range:f32,pub strike_half:f32,
+    pub combo_window:bool,pub combo_buffered:bool,
     #[serde(skip)] pending_attack:bool,
     #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
     #[serde(skip)] door_delay:f32,
@@ -47,6 +49,7 @@ impl Default for Game {
             message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,
+            move_aim:V::new(1.,0.),dash_aim:V::new(1.,0.),combo:0,strike_combo:0,strike_range:0.,strike_half:0.,combo_window:false,combo_buffered:false,
             seed:0,rng:Rng(0),memories:vec![],door_delay:0.}
     }
 }
@@ -69,7 +72,7 @@ impl Game {
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
         let id=self.next_enemy_id;self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.});
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:0.,windup_total:0.,attack_dir:V::new(1.,0.),pattern:0,attack_id:0});
     }
     fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
         self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon});
@@ -110,13 +113,25 @@ impl Game {
                 self.spawn(i%2,V::new(x,y));
             }
         }
-        for i in 0..2 {
-            let y=200.+self.rng.float()*160.;
-            self.crates.push(CrateObj{p:V::new(165.+i as f32*630.,y),hp:18.});
-        }
-        if id%3==2||kind==BOSS {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
+        // Stable, room-local layouts: keep doors, spawn and central passage clear.
+        let layout=self.rng.index(4);
+        let anchors=match layout {
+            0=>vec![V::new(165.,235.),V::new(795.,365.)],
+            1=>vec![V::new(245.,210.),V::new(715.,210.),V::new(245.,460.)],
+            2=>vec![V::new(155.,410.),V::new(805.,245.),V::new(805.,450.)],
+            _=>vec![V::new(300.,235.),V::new(660.,430.)],
+        };
+        for p in anchors {self.crates.push(CrateObj{p,hp:18.});}
+        if kind==BOSS {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
+        else if id%3==2 {self.traps=match layout {
+            0=>vec![V::new(310.,260.),V::new(650.,405.)],
+            1=>vec![V::new(335.,405.),V::new(625.,405.)],
+            2=>vec![V::new(350.,245.),V::new(610.,245.)],
+            _=>vec![V::new(290.,340.),V::new(670.,340.)],
+        };}
     }
     fn finish(&mut self,win:bool) {
+        self.cancel_attack();
         self.bank=self.bank.saturating_add(self.loot).min(999999);self.loot=0;
         self.mode=if win {"win"}else{"dead"}.into();
         self.message=if win {"Темногоб повержен."}else{"Дозорный пал. Собранные осколки сохранены."}.into();
@@ -147,7 +162,7 @@ impl Game {
         false
     }
     fn cancel_attack(&mut self) {
-        self.attack=0.;self.swing=0.;self.attacking=false;self.pending_attack=false;self.attack_phase=0.;
+        self.attack=0.;self.swing=0.;self.attacking=false;self.pending_attack=false;self.attack_phase=0.;self.combo=0;self.combo_buffered=false;self.combo_window=false;
     }
     fn equip(&mut self,w:Weapon) {
         self.cancel_attack();self.weapon=w;self.ammo=w.magazine;self.reload=0.;self.attack=0.15;
@@ -170,6 +185,31 @@ impl Game {
             self.drop_item(1,item.p.add(V::new(1.,0.),22.),1,Some(old));
         }
     }
+    // Input direction is sampled at the key event, independent of aim.
+    fn evade(&mut self,m:V) {
+        if self.dash>0. {return}
+        if m.len()>0.01 {self.move_aim=m.unit();}
+        let remaining=self.attack;
+        let released=self.attacking&&!self.pending_attack;
+        if self.pending_attack||self.weapon.kind==0 {
+            self.cancel_attack();
+            if released {self.attack=remaining;}
+        }
+        self.dash=1.5;self.invuln=self.invuln.max(0.25);
+        let old=self.player;
+        self.player=self.player.add(self.move_aim,92.).bound();
+        let delta=self.player.sub(old);
+        self.dash_aim=if delta.len()>0.01 {delta.unit()}else{self.move_aim};
+        self.door_check(self.move_aim);
+    }
+    // Damage, duration, reach, half-angle, knockback, release fraction.
+    fn combo_params(w:Weapon,stage:u8)->(f32,f32,f32,f32,f32,f32) {
+        match (w.kind,stage) {
+            (0,2)=>(0.9,w.cooldown*0.9,w.range*0.95,w.arc_half*0.95,w.knockback*0.85,0.44),
+            (0,3)=>(1.5,w.cooldown*1.35,w.range*1.08,w.arc_half*0.82,w.knockback*1.65,0.48),
+            _=>(1.,w.cooldown,w.range,w.arc_half,w.knockback,w.release_phase),
+        }
+    }
     pub fn command(&mut self,a:&str) {
         if self.mode=="hub" {
             if a=="start" {self.start(Self::random_seed());return}
@@ -177,9 +217,17 @@ impl Game {
         }
         if a=="hub"&&(self.mode=="dead"||self.mode=="win") {self.mode="hub".into();return}
         if self.mode!="run" {return}
+        if let Some(raw)=a.strip_prefix("dash:") {
+            if let Some((x,y))=raw.split_once(':') {
+                if let (Ok(x),Ok(y))=(x.parse::<f32>(),y.parse::<f32>()) {
+                    if x.is_finite()&&y.is_finite() {self.evade(V::new(x,y));}
+                }
+            }
+            return
+        }
         match a {
             "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
-            "dash"=>if self.dash<=0. {if self.pending_attack {self.cancel_attack();}self.dash=1.5;self.invuln=self.invuln.max(0.25);self.player=self.player.add(self.aim,92.).bound();},
+            "dash"=>self.evade(V::default()),
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
             "interact"=>self.interact(),
             _=>{}
@@ -207,7 +255,7 @@ impl Game {
         self.swing=(self.swing-dt).max(0.);self.boost=(self.boost-dt).max(0.);self.dash=(self.dash-dt).max(0.);
         self.door_delay=(self.door_delay-dt).max(0.);
         if self.reload>0. {self.reload-=dt;if self.reload<=0. {self.ammo=self.weapon.magazine;}}
-        let m=V::new(mx,my);self.player=self.player.add(if m.len()>1. {m.unit()}else{m},dt*210.).bound();
+        let m=V::new(mx,my);if m.len()>0.01 {self.move_aim=m.unit();}self.player=self.player.add(if m.len()>1. {m.unit()}else{m},dt*210.).bound();
         if self.door_check(m) {return}
         if self.map[self.room].kind==BOSS&&self.map[self.room].cleared&&self.player.sub(V::new(480.,215.)).len()<35.&&self.door_delay<=0. {
             if self.floor==3 {self.finish(true)}else{self.floor+=1;self.new_floor();}
@@ -216,22 +264,26 @@ impl Game {
         let aim=V::new(ax,ay).sub(self.player);if aim.len()>1. {self.aim=aim.unit();}
         for e in &mut self.enemies {e.hit=(e.hit-dt).max(0.);}
         let w=self.weapon;
+        let (mult,duration,reach,half,knockback,release)=Self::combo_params(w,self.combo);
+        let mut next_stage=1;
         if self.attacking {
-            self.attack_phase=(1.-self.attack/w.cooldown).clamp(0.,1.);
-            if self.pending_attack&&self.attack_phase>=w.release_phase {
+            self.attack_phase=(1.-self.attack/duration).clamp(0.,1.);
+            self.combo_window=w.kind==0&&self.combo<3&&self.attack_phase>=0.35;
+            if self.combo_window&&fire {self.combo_buffered=true;}
+            if self.pending_attack&&self.attack_phase>=release {
                 self.pending_attack=false;self.release_id=self.release_id.wrapping_add(1);
                 self.strike_origin=self.player;self.strike_aim=self.attack_aim;
-                let damage=w.damage*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.};
+                let damage=w.damage*mult*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.};
                 if w.kind==0 {
-                    self.swing=0.13;
+                    self.swing=0.13;self.strike_combo=self.combo;self.strike_range=reach;self.strike_half=half;
                     for e in &mut self.enemies {
                         let d=e.p.sub(self.strike_origin);
-                        if Self::in_attack_sector(d,self.strike_aim,w.range,w.arc_half) {
-                            Self::apply_hit(e,damage,if d.len()>0.01 {d.unit()}else{self.strike_aim},w.knockback,false,&mut self.hits);
+                        if Self::in_attack_sector(d,self.strike_aim,reach,half) {
+                            Self::apply_hit(e,damage,if d.len()>0.01 {d.unit()}else{self.strike_aim},knockback,false,&mut self.hits);
                         }
                     }
                     for c in &mut self.crates {
-                        if Self::in_attack_sector(c.p.sub(self.strike_origin),self.strike_aim,w.range,w.arc_half) {c.hp-=damage;}
+                        if Self::in_attack_sector(c.p.sub(self.strike_origin),self.strike_aim,reach,half) {c.hp-=damage;}
                     }
                 } else {
                     if w.magazine>0 {self.ammo-=1;if self.ammo==0 {self.reload=w.reload_time;}}
@@ -239,26 +291,69 @@ impl Game {
                     self.shots.push(Shot{p:muzzle,v:V::new(self.strike_aim.x*w.speed,self.strike_aim.y*w.speed),life:w.range/w.speed,damage,hostile:false,slow:w.kind==1&&w.variant!=2,knockback:w.knockback});
                 }
             }
-            if self.attack<=0. {self.attacking=false;self.pending_attack=false;}
+            if self.attack<=0. {
+                if w.kind==0&&self.combo<3&&self.combo_buffered {next_stage=self.combo+1;}
+                self.attacking=false;self.pending_attack=false;self.combo_window=false;
+                self.combo=0;
+            }
         }
-        if fire&&self.attack<=0.&&(w.magazine==0||(self.ammo>0&&self.reload<=0.)) {
-            self.attack=w.cooldown;self.attacking=true;self.pending_attack=true;self.attack_phase=0.;self.attack_aim=self.aim;
-        }
+        if (fire||next_stage>1)&&self.attack<=0.&&(w.magazine==0||(self.ammo>0&&self.reload<=0.)) {
+            self.combo=if w.kind==0 {next_stage}else{0};
+            self.combo_buffered=false;self.combo_window=false;
+            self.attack=Self::combo_params(w,self.combo).1;self.attacking=true;self.pending_attack=true;self.attack_phase=0.;self.attack_aim=self.aim;
+        } else if !self.attacking {self.combo_buffered=false;}
         let mut hurt=0.;
         for e in &mut self.enemies {
             if e.hp<=0. {continue}
-            e.cd-=dt;e.slow=(e.slow-dt).max(0.);
+            e.cd=(e.cd-dt).max(0.);e.slow=(e.slow-dt).max(0.);
             let d=self.player.sub(e.p);let dist=d.len();let v=d.unit();
-            let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
-            if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
-            if e.cd<=0.&&e.hit<=0. {
-                if e.kind==1||e.kind==3 {
-                    for k in if e.kind==3 {-1..=1}else{0..=0} {
-                        let angle=k as f32*0.28;let dir=V::new(v.x*angle.cos()-v.y*angle.sin(),v.x*angle.sin()+v.y*angle.cos());
-                        self.shots.push(Shot{p:e.p,v:V::new(dir.x*215.,dir.y*215.),life:3.,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
+            // A stagger interrupts a telegraph, not merely its animation.
+            if e.hit>0. {
+                if e.windup>0. {e.windup=0.;e.cd=0.45;}
+                continue
+            }
+            if e.windup>0. {
+                e.windup=(e.windup-dt).max(0.);
+                if e.windup>0. {continue}
+                e.attack_id=e.attack_id.wrapping_add(1);
+                match e.pattern {
+                    1|3=>{
+                        for k in if e.pattern==3 {-1..=1}else{0..=0} {
+                            let angle=k as f32*0.28;let dir=V::new(e.attack_dir.x*angle.cos()-e.attack_dir.y*angle.sin(),e.attack_dir.x*angle.sin()+e.attack_dir.y*angle.cos());
+                            self.shots.push(Shot{p:e.p,v:V::new(dir.x*215.,dir.y*215.),life:3.,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
+                        }
+                        e.cd=if e.kind==3 {1.15}else{1.9};
                     }
-                    e.cd=if e.kind==3 {1.15}else{1.9};
-                }else if dist<38. {hurt+=if e.kind==2 {10.}else{7.};e.cd=1.1;}
+                    2=>{
+                        let start=e.p;e.p=e.p.add(e.attack_dir,92.).bound();
+                        if Self::segment_dist(start,e.p,self.player)<31. {hurt+=10.;}
+                        e.cd=1.35;
+                    }
+                    4=>{
+                        if dist<88. {hurt+=11.;}
+                        e.cd=1.35;
+                    }
+                    _=>{
+                        if Self::in_attack_sector(d,e.attack_dir,48.,0.92) {hurt+=7.;}
+                        e.cd=0.95;
+                    }
+                }
+                continue
+            }
+            if e.cd<=0. {
+                let pattern=match e.kind {1=>Some(1),2 if dist<135.=>Some(2),3 if dist<110.=>Some(4),3=>Some(3),0 if dist<45.=>Some(0),_=>None};
+                if let Some(pattern)=pattern {
+                    e.pattern=pattern;e.attack_dir=if dist>0.01 {v}else{V::new(1.,0.)};
+                    e.windup_total=match pattern {0=>0.34,1=>0.48,2=>0.57,3=>0.65,_=>0.72};
+                    e.windup=e.windup_total;
+                    continue
+                }
+            }
+            let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
+            if e.kind==1&&dist<115. {
+                e.p=e.p.add(v,-speed*0.65*dt).bound();
+            }else if dist>if e.kind==1 {175.}else{23.} {
+                e.p=e.p.add(v,speed*dt).bound();
             }
         }
         for s in &mut self.shots {
@@ -392,4 +487,105 @@ mod tests {
         a.enemies.clear();a.map[boss].cleared=true;a.door_delay=0.;a.step(0.,0.,0.,0.,0.,false);
         assert_eq!(a.floor,2);assert_eq!(a.map.len(),8);
     }
+    #[test] fn dash_uses_movement_and_normalizes_all_eight_directions() {
+        for (x,y) in [(1.,0.),(-1.,0.),(0.,1.),(0.,-1.),(1.,1.),(-1.,1.),(1.,-1.),(-1.,-1.)] {
+            let mut g=Game::default();g.command("start:123");
+            g.player=V::new(480.,335.);g.aim=V::new(-x,-y);
+            let start=g.player;g.command(&format!("dash:{x}:{y}"));
+            let displacement=g.player.sub(start);
+            assert!((displacement.len()-92.).abs()<0.001);
+            assert!(displacement.unit().dot(V::new(x,y).unit())>0.999);
+            assert_eq!(g.dash,1.5);
+            assert!(g.invuln>=0.25);
+        }
+    }
+    #[test] fn stationary_dash_remembers_movement_and_respects_bounds() {
+        let mut g=Game::default();g.command("start:123");g.player=V::new(480.,335.);
+        g.step(0.,-1.,0.,800.,335.,false);
+        g.command("dash");assert_eq!(g.player.x,388.);
+        g.dash=0.;g.player=V::new(62.,300.);
+        g.command("dash");assert_eq!(g.player.x,54.);
+    }
+    #[test] fn buffered_axe_combo_releases_three_times_and_resets() {
+        let mut g=Game::default();g.command("start:123");
+        g.player=V::new(480.,400.);g.enemies.clear();g.crates.clear();
+        g.spawn(2,V::new(530.,400.));
+        g.enemies[0].hp=1000.;g.enemies[0].max=1000.;g.enemies[0].cd=100.;
+        g.step(0.,0.,0.,600.,400.,true);assert_eq!(g.combo,1);
+        g.step(0.20,0.,0.,600.,400.,true);assert!(g.combo_buffered);
+        g.step(0.29,0.,0.,600.,400.,false);
+        assert_eq!(g.release_id,1);assert_eq!(g.combo,2);assert_eq!(g.strike_combo,1);
+        g.step(0.20,0.,0.,600.,400.,true);
+        assert_eq!(g.release_id,2);assert!(g.combo_buffered);assert_eq!(g.strike_combo,2);
+        g.step(0.25,0.,0.,600.,400.,false);assert_eq!(g.combo,3);
+        g.step(0.33,0.,0.,600.,400.,false);
+        assert_eq!(g.release_id,3);assert_eq!(g.strike_combo,3);
+        assert!((g.strike_range-g.weapon.range*1.08).abs()<0.001);
+        g.step(0.35,0.,0.,600.,400.,false);
+        assert_eq!(g.combo,0);assert!(!g.attacking);assert_eq!(g.release_id,3);
+    }
+    #[test] fn dodge_cancels_pending_axe_release_and_buffer() {
+        let mut g=Game::default();g.command("start:123");
+        g.step(0.,0.,0.,600.,400.,true);
+        g.step(0.20,0.,0.,600.,400.,true);assert!(g.combo_buffered);
+        g.command("dash:0:1");
+        assert!(!g.attacking);assert!(!g.combo_buffered);assert_eq!(g.combo,0);
+        g.step(0.30,0.,0.,600.,400.,false);assert_eq!(g.release_id,0);
+    }
+
+    #[test] fn melee_telegraph_gives_time_to_evade_and_hits_once() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.player=V::new(480.,400.);g.spawn(0,V::new(445.,400.));g.enemies[0].cd=0.;
+        let hp=g.hp;
+        g.step(0.01,0.,0.,600.,400.,false);
+        assert!(g.enemies[0].windup>0.);assert_eq!(g.hp,hp);
+        assert_eq!(g.enemies[0].attack_id,0);
+        g.player=V::new(445.,460.);
+        g.step(0.35,0.,0.,600.,400.,false);
+        assert_eq!(g.hp,hp);assert_eq!(g.enemies[0].attack_id,1);
+        g.player=V::new(480.,400.);g.enemies[0].cd=0.;
+        g.step(0.01,0.,0.,600.,400.,false);assert!(g.enemies[0].windup>0.);
+        g.step(0.35,0.,0.,600.,400.,false);
+        assert_eq!(g.hp,hp-7.);assert_eq!(g.enemies[0].attack_id,2);
+        g.step(0.1,0.,0.,600.,400.,false);assert_eq!(g.hp,hp-7.);
+    }
+    #[test] fn ranged_telegraph_locks_direction_and_does_not_fire_early() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.player=V::new(480.,400.);g.spawn(1,V::new(300.,400.));g.enemies[0].cd=0.;
+        g.step(0.01,0.,0.,600.,400.,false);
+        assert_eq!(g.enemies[0].pattern,1);assert!(g.shots.is_empty());
+        assert!(g.enemies[0].attack_dir.x>0.99);
+        g.player=V::new(300.,500.);
+        g.step(0.49,0.,0.,600.,400.,false);
+        assert_eq!(g.enemies[0].attack_id,1);assert_eq!(g.shots.len(),1);
+        assert!(g.shots[0].v.x>210.);assert!(g.shots[0].v.y.abs()<0.01);
+    }
+    #[test] fn hit_interrupts_enemy_windup() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.player=V::new(480.,400.);g.spawn(0,V::new(520.,400.));g.enemies[0].cd=0.;
+        g.step(0.01,0.,0.,600.,400.,true);
+        assert!(g.enemies[0].windup>0.);
+        g.step(0.25,0.,0.,600.,400.,false);
+        assert_eq!(g.enemies[0].windup,0.);assert_eq!(g.enemies[0].attack_id,0);
+        assert!(g.enemies[0].hp<g.enemies[0].max);
+        assert_eq!(g.hp,g.max_hp);
+    }
+    #[test] fn boss_and_lieutenant_choose_distinct_patterns() {
+        for (kind,position,pattern) in [(2,V::new(390.,400.),2),(3,V::new(420.,400.),4),(3,V::new(300.,400.),3)] {
+            let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();g.traps.clear();
+            g.player=V::new(480.,400.);g.spawn(kind,position);g.enemies[0].cd=0.;
+            g.step(0.01,0.,0.,600.,400.,false);
+            assert_eq!(g.enemies[0].pattern,pattern);assert!(g.enemies[0].windup>0.);assert_eq!(g.hp,g.max_hp);
+        }
+    }
+    #[test] fn room_layout_is_seeded_and_stays_clear_of_spawn_and_doors() {
+        let mut a=Game::default();let mut b=Game::default();
+        a.command("start:123");b.command("start:123");
+        assert_eq!(a.crates.len(),b.crates.len());
+        for (x,y) in a.crates.iter().zip(b.crates.iter()) {
+            assert_eq!((x.p.x,x.p.y),(y.p.x,y.p.y));
+            assert!(x.p.sub(V::new(480.,400.)).len()>90.);
+        }
+    }
+
 }

@@ -3,6 +3,7 @@ extends RefCounted
 ## All drawing uses the same world coordinates as the Rust simulation.
 
 const SHEETS = {
+	"axe_combo": preload("res://assets/axe_combo.webp"),
 	"hero_native": preload("res://assets/hero_native.webp"),
 	"doors": preload("res://assets/doors.webp"),
 	"weapons_clean": preload("res://assets/weapons_clean.webp"),
@@ -18,6 +19,7 @@ const SHEETS = {
 	"ui": preload("res://assets/ui.webp"),
 }
 const CELLS = {
+	"axe_combo": Vector2i(180,136),
 	"hero_native": Vector2i(336,336),
 	"doors": Vector2i(320,320),
 	"weapons_clean": Vector2i(256,256),
@@ -34,6 +36,7 @@ const CELLS = {
 }
 # [row, frame count]. Blank padded cells are never played.
 const ANIMS = {
+	"axe_combo": {"reverse":[0,8],"crush":[1,8]},
 	"hero_native": {"idle":[0,4],"walk":[1,4],"axe":[2,4],"hurt":[3,1],"death":[3,4]},
 	"hero": {"idle":[0,8],"walk":[1,8],"axe":[2,8],"staff":[3,8],"bow":[4,8],"dash":[5,8],"hurt":[6,4],"death":[7,8]},
 	"scarecrow": {"idle":[0,6],"walk":[1,8],"attack":[2,8],"hurt":[3,4],"death":[4,7]},
@@ -49,6 +52,7 @@ const STATIC = {
 	"ui": ["potion","mana","brew","amulet","relic","shard","mushroom","book","key","lock_key","axe","staff","bow","dash","merchant","chest","trap","boss","panel","banner"],
 }
 const EXPECTED = {
+	"axe_combo": Vector2i(1440,272),
 	"hero_native": Vector2i(1344,1344),
 	"doors": Vector2i(1280,1280),
 	"weapons_clean": Vector2i(768,256),
