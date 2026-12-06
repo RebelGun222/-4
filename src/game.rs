@@ -439,4 +439,50 @@ mod tests {
         a.enemies.clear();a.map[boss].cleared=true;a.door_delay=0.;a.step(0.,0.,0.,0.,0.,false);
         assert_eq!(a.floor,2);assert_eq!(a.map.len(),8);
     }
+    #[test] fn dash_uses_movement_and_normalizes_all_eight_directions() {
+        for (x,y) in [(1.,0.),(-1.,0.),(0.,1.),(0.,-1.),(1.,1.),(-1.,1.),(1.,-1.),(-1.,-1.)] {
+            let mut g=Game::default();g.command("start:123");
+            g.player=V::new(480.,335.);g.aim=V::new(-x,-y);
+            let start=g.player;g.command(&format!("dash:{x}:{y}"));
+            let displacement=g.player.sub(start);
+            assert!((displacement.len()-92.).abs()<0.001);
+            assert!(displacement.unit().dot(V::new(x,y).unit())>0.999);
+            assert_eq!(g.dash,1.5);
+            assert!(g.invuln>=0.25);
+        }
+    }
+    #[test] fn stationary_dash_remembers_movement_and_respects_bounds() {
+        let mut g=Game::default();g.command("start:123");g.player=V::new(480.,335.);
+        g.step(0.,-1.,0.,800.,335.,false);
+        g.command("dash");assert_eq!(g.player.x,388.);
+        g.dash=0.;g.player=V::new(62.,300.);
+        g.command("dash");assert_eq!(g.player.x,54.);
+    }
+    #[test] fn buffered_axe_combo_releases_three_times_and_resets() {
+        let mut g=Game::default();g.command("start:123");
+        g.player=V::new(480.,400.);g.enemies.clear();g.crates.clear();
+        g.spawn(2,V::new(530.,400.));
+        g.enemies[0].hp=1000.;g.enemies[0].max=1000.;g.enemies[0].cd=100.;
+        g.step(0.,0.,0.,600.,400.,true);assert_eq!(g.combo,1);
+        g.step(0.20,0.,0.,600.,400.,true);assert!(g.combo_buffered);
+        g.step(0.29,0.,0.,600.,400.,false);
+        assert_eq!(g.release_id,1);assert_eq!(g.combo,2);assert_eq!(g.strike_combo,1);
+        g.step(0.20,0.,0.,600.,400.,true);
+        assert_eq!(g.release_id,2);assert!(g.combo_buffered);assert_eq!(g.strike_combo,2);
+        g.step(0.25,0.,0.,600.,400.,false);assert_eq!(g.combo,3);
+        g.step(0.33,0.,0.,600.,400.,false);
+        assert_eq!(g.release_id,3);assert_eq!(g.strike_combo,3);
+        assert!((g.strike_range-g.weapon.range*1.08).abs()<0.001);
+        g.step(0.35,0.,0.,600.,400.,false);
+        assert_eq!(g.combo,0);assert!(!g.attacking);assert_eq!(g.release_id,3);
+    }
+    #[test] fn dodge_cancels_pending_axe_release_and_buffer() {
+        let mut g=Game::default();g.command("start:123");
+        g.step(0.,0.,0.,600.,400.,true);
+        g.step(0.20,0.,0.,600.,400.,true);assert!(g.combo_buffered);
+        g.command("dash:0:1");
+        assert!(!g.attacking);assert!(!g.combo_buffered);assert_eq!(g.combo,0);
+        g.step(0.30,0.,0.,600.,400.,false);assert_eq!(g.release_id,0);
+    }
+
 }
