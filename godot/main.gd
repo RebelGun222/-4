@@ -516,6 +516,15 @@ func enemy_attack_clip(sheet: String, pattern: int) -> String:
 	if sheet=="temnogob": return "slam" if pattern==4 else "cast"
 	return "attack"
 
+func projectile_warning_end(p: Vector2, direction: Vector2) -> Vector2:
+	# Same lifetime, speed and walls as the projectile simulation; do not skew the ray.
+	var distance := 645.0
+	if direction.x>0.0001: distance=minf(distance,(925.0-p.x)/direction.x)
+	elif direction.x< -0.0001: distance=minf(distance,(35.0-p.x)/direction.x)
+	if direction.y>0.0001: distance=minf(distance,(565.0-p.y)/direction.y)
+	elif direction.y< -0.0001: distance=minf(distance,(105.0-p.y)/direction.y)
+	return p+direction*maxf(0.0,distance)
+
 func draw_telegraph(e: Dictionary) -> void:
 	var remaining := float(e.windup)
 	if remaining<=0.0: return
@@ -548,7 +557,7 @@ func draw_telegraph(e: Dictionary) -> void:
 		_:
 			var spread := 1 if int(e.pattern)==3 else 0
 			for i in range(-spread,spread+1):
-				var end := (p+Vector2.from_angle(angle+float(i)*0.28)*480.0).clamp(Vector2(54,124),Vector2(906,546))
+				var end := projectile_warning_end(p,Vector2.from_angle(angle+float(i)*0.28))
 				draw_line(p,end,fill,34.0,true)
 				draw_line(p,end,edge,1.8,true)
 	draw_arc(p,20.0 if int(e.kind)<2 else 32.0,-PI*0.5,-PI*0.5+TAU*ratio,32,edge,2.0,true)
