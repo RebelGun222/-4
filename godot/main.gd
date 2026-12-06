@@ -28,6 +28,7 @@ var broken: Array = []
 var damage_numbers: Array = []
 var hit_sparks: Array = []
 var smoke_ticks: int = -1
+var debug_hitboxes: bool = false
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -95,6 +96,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE: action = "dash"
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
+		KEY_F2: debug_hitboxes = not debug_hitboxes
 		KEY_ESCAPE: get_tree().quit()
 	if action != "":
 		core.command(action)
@@ -160,13 +162,8 @@ func update_visuals(previous: Dictionary) -> void:
 	var p := v(state.player)
 	var aim := v(state.aim)
 	hero_moving = p.distance_to(v(previous.player)) > 0.2
-	if float(state.attack)>float(previous.attack)+0.01:
-		var weapon: int = int(state.weapon.kind)
-		start_hero(WEAPONS[weapon],float(state.weapon.cooldown))
-		if weapon == 0:
-			add_fx("slash",p+aim*48.0,Vector2(156,89),0.25,aim.angle())
-		elif weapon == 1:
-			add_fx("rune",p+Vector2(0,10),Vector2(100,58),0.36)
+	if int(state.release_id)!=int(previous.release_id) and int(state.weapon.kind)==1:
+		add_fx("rune",v(state.strike_origin)+Vector2(0,10),Vector2(90,52),0.30)
 	if float(state.dash)>float(previous.dash)+0.02:
 		start_hero("dash",0.26)
 		add_fx("dash",v(previous.player),Vector2(115,66),0.35,aim.angle())
@@ -240,97 +237,175 @@ func draw_floor() -> void:
 			var tile: int = variant%5 if variant<6 else 0
 			if floor_number==3 and variant==8:
 				tile=5
-			prop("floor"+str(tile),Vector2(38+(float(x)+0.5)*width,108+(float(y)+0.5)*height),Vector2(width+2,height+2),shade)
-	draw_rect(Rect2(38,108,884,450),Color("#181520"),false,5)
-	for x in range(6):
-		prop("wall",Vector2(111+x*147,112),Vector2(168,96),shade)
-	prop("pillar",Vector2(55,166),Vector2(82,82),shade)
-	prop("pillar",Vector2(905,166),Vector2(82,82),shade)
-	prop("candles",Vector2(72,510),Vector2(60,60))
-	prop("skull",Vector2(884,504),Vector2(53,53))
-	prop("foliage" if floor_number==1 else "mushrooms",Vector2(884,190),Vector2(52,52))
-	prop("pot",Vector2(76,190),Vector2(50,50))
+			# No overlap: all tiles use the same exact grid.
+			prop("floor"+str(tile),Vector2(38+(float(x)+0.5)*width,108+(float(y)+0.5)*height),Vector2(width,height),shade)
+	# Flat floor detail is always under actors.
+	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
+	prop("skull",Vector2(870,497),Vector2(36,36))
+	prop("foliage" if floor_number==1 else "mushrooms",Vector2(99,179),Vector2(36,36))
+
+func room_data() -> Dictionary:
+	return state.map[int(state.room)] if state.get("mode")=="run" and not state.map.is_empty() else {}
+
+func wall_tint() -> Color:
+	return [Color("#bbb4a7"),Color("#c2a8ab"),Color("#a99ab9")][clampi(int(state.get("floor",1))-1,0,2)]
+
+func draw_wall(direction: int) -> void:
+	var room := room_data()
+	var exists: bool = not room.is_empty() and int(room.doors[direction])>=0
+	var locked: bool = exists and bool(state.map[int(room.doors[direction])].locked)
+	var open: bool = exists and bool(room.cleared)
+	var column: int = Art.door_column(open,locked,exists)
+	var tint: Color = wall_tint()
+	if direction==0 or direction==2:
+		var y: float = 105.0 if direction==0 else 577.0
+		var cell_width: float = 884.0/9.0
+		var wall_height: float = 73.0 if direction==0 else 68.0
+		for i in range(9):
+			var center := Vector2(38+(float(i)+0.5)*cell_width,y)
+			if i==4 and exists:
+				# Replace the central wall segment, never draw a door over a solid wall.
+				var door_y: float = 112.0 if direction==0 else 570.0
+				Art.doorway(self,direction,column,Vector2(480,door_y),Vector2(cell_width+8.0,104.0),tint)
+			else:
+				Art.doorway(self,direction,3,center,Vector2(cell_width+1.0,wall_height),tint)
+	else:
+		var x: float = 38.0 if direction==3 else 922.0
+		for i in range(5):
+			var center := Vector2(x,153.0+float(i)*90.0)
+			if i==2 and exists:
+				var door_x: float = 53.0 if direction==3 else 907.0
+				Art.doorway(self,direction,column,Vector2(door_x,333),Vector2(88,111),tint)
+			else:
+				Art.doorway(self,direction,3,center,Vector2(60,91),tint)
+
+func prop_at_feet(name: String, feet: Vector2, limit: Vector2, tint: Color = Color.WHITE) -> void:
+	var size: Vector2 = Art.prop_size(name,limit)
+	prop(name,feet+Vector2(0,-size.y*0.5),size,tint)
+
+func world_props() -> Array:
+	var result: Array = [
+		{"y":210.0,"type":"prop","name":"pot","p":Vector2(112,210),"size":Vector2(47,55)},
+		{"y":502.0,"type":"prop","name":"candles","p":Vector2(115,502),"size":Vector2(49,58)}
+	]
+	var room := room_data()
+	if room.is_empty(): return result
+	match int(room.kind):
+		1: result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
+		2:
+			result.append({"y":257.0,"type":"prop","name":"rune_totem","p":Vector2(424,257),"size":Vector2(66,95)})
+			result.append({"y":260.0,"type":"merchant","p":Vector2(480,260)})
+		3:
+			if room.cleared: result.append({"y":215.0,"type":"prop","name":"stairs","p":Vector2(480,215),"size":Vector2(110,92)})
+	return result
 
 func draw_exits() -> void:
-	var room: Dictionary = state.map[int(state.room)]
-	var cleared: bool = bool(room.cleared)
-	var centers := [Vector2(480,128),Vector2(904,333),Vector2(480,542),Vector2(56,333)]
-	var arrows := ["up","right","down","left"]
+	var room := room_data()
+	if room.is_empty(): return
+	var centers := [Vector2(480,177),Vector2(854,333),Vector2(480,504),Vector2(106,333)]
 	for d in range(4):
 		var next: int = int(room.doors[d])
-		if next < 0:
-			continue
+		if next < 0: continue
 		var target: Dictionary = state.map[next]
-		var locked: bool = bool(target.locked)
-		var tint := Color.WHITE if cleared else Color(0.55,0.48,0.48)
 		var p: Vector2 = centers[d]
-		var door: String = "locked" if locked else ("arch" if cleared else "door")
-		prop(door,p,Vector2(105,105),tint)
-		if cleared:
-			var inward: Vector2 = [Vector2(0,35),Vector2(-35,0),Vector2(0,-35),Vector2(35,0)][d]
-			prop(arrows[d],p+inward,Vector2(43,43),tint)
-			if locked:
-				icon("key",p+inward,25)
-			elif int(target.kind)==3:
-				icon("boss",p+inward,30)
-			elif int(target.kind)==2:
-				icon("merchant",p+inward,30)
-			elif int(target.kind)==1:
-				icon("chest",p+inward,30)
-	if int(room.kind)==1:
-		prop("chest",Vector2(480,210),Vector2(115,115))
-	elif int(room.kind)==2:
-		prop("rune_totem",Vector2(430,230),Vector2(90,90))
-		icon("merchant",Vector2(480,235),80)
-		txt("Кузнец",Vector2(447,191),17,GOLD)
+		if target.locked: icon("key",p,25)
+		elif int(target.kind)==3: icon("boss",p,26)
+		elif int(target.kind)==2: icon("merchant",p,26)
+		elif int(target.kind)==1: icon("chest",p,26)
+	if int(room.kind)==2:
+		txt("Кузнец",Vector2(447,174),17,GOLD)
 		var label: String = "Улучшено" if room.upgraded else "E · %d осколков" % int(state.merchant_cost)
 		txt(label,Vector2(425,293),16,PALE)
-	elif int(room.kind)==3 and cleared:
-		prop("stairs",Vector2(480,215),Vector2(112,112))
+	elif int(room.kind)==3 and room.cleared:
 		txt("Следующий этаж" if int(state.floor)<3 else "Победа",Vector2(415,270),17,GOLD)
 
-func draw_pickups() -> void:
-	for item in state.pickups:
-		var p := v(item.p)
-		var kind: int = int(item.kind)
-		var names := ["shard","axe","amulet","brew","key"]
-		var name: String = names[kind]
-		if kind==1:
-			name = WEAPONS[int(item.weapon.kind)]
-		var bob: float = sin(clock*4.0+p.x*0.02)*3.0
-		draw_ellipse_shadow(p,14.0)
-		var size: float = 43.0 if kind==1 else 28.0
-		icon(name,p+Vector2(0,-7+bob),size)
-		if kind==1:
-			var colors := [PALE,GREEN,Color("#c787ff")]
-			var tint: Color = colors[clampi(int(item.weapon.tier)-1,0,2)]
-			draw_rect(Rect2(p+Vector2(-22,-29+bob),Vector2(44,44)),tint,false,2.0)
-			if p.distance_to(v(state.player))<82.0:
-				draw_rect(Rect2(p+Vector2(-105,-83),Vector2(210,47)),Color(0.08,0.05,0.12,0.92))
-				txt("%s · T%d" % [item.weapon.name,int(item.weapon.tier)],p+Vector2(-99,-63),14,tint)
-				txt("E · %.1f урон / %.2f с" % [float(item.weapon.damage),float(item.weapon.cooldown)],p+Vector2(-99,-44),13,PALE)
-		elif kind==0 and int(item.amount)>1:
-			txt(str(int(item.amount)),p+Vector2(8,12),12,GOLD)
+func draw_pickup(item: Dictionary) -> void:
+	var p := v(item.p)
+	var kind: int = int(item.kind)
+	var names := ["shard","axe","amulet","brew","key"]
+	var bob: float = sin(clock*4.0+p.x*0.02)*3.0
+	draw_ellipse_shadow(p,12.0)
+	if kind==1:
+		var colors := [PALE,GREEN,Color("#c787ff")]
+		var tint: Color = colors[clampi(int(item.weapon.tier)-1,0,2)]
+		draw_circle(p+Vector2(0,5),18.0,Color(tint.r,tint.g,tint.b,0.13))
+		Art.weapon_sprite(self,int(item.weapon.kind),p+Vector2(0,-11+bob),49.0)
+	else:
+		icon(names[kind],p+Vector2(0,-7+bob),28)
+
+func draw_pickup_label(item: Dictionary) -> void:
+	var p := v(item.p)
+	var kind: int = int(item.kind)
+	if kind==1 and p.distance_to(v(state.player))<82.0:
+		var colors := [PALE,GREEN,Color("#c787ff")]
+		var tint: Color = colors[clampi(int(item.weapon.tier)-1,0,2)]
+		draw_rect(Rect2(p+Vector2(-105,-83),Vector2(210,47)),Color(0.08,0.05,0.12,0.92))
+		txt("%s · T%d" % [item.weapon.name,int(item.weapon.tier)],p+Vector2(-99,-63),14,tint)
+		txt("E · %.1f урон / %.2f с" % [float(item.weapon.damage),float(item.weapon.cooldown)],p+Vector2(-99,-44),13,PALE)
+	elif kind==0 and int(item.amount)>1:
+		txt(str(int(item.amount)),p+Vector2(8,12),12,GOLD)
 
 func draw_hero(p: Vector2) -> void:
 	var clip: String = "walk" if hero_moving else "idle"
-	var frame: int = Art.loop_frame("hero",clip,clock,13.0 if hero_moving else 7.0)
-	if hero_action != "" and clock-hero_started<hero_duration:
-		clip = hero_action
-		frame = Art.progress_frame("hero",clip,(clock-hero_started)/maxf(hero_duration,0.01))
-	elif int(state.weapon.kind)==2 and float(state.reload)>0.0:
-		clip = "bow"
-		frame = clampi(5+int((1.0-float(state.reload)/maxf(0.01,float(state.weapon.reload_time)))*3.0),5,7)
-	var flip: bool = float(state.aim.x)<0.0
+	var frame: int = Art.loop_frame("hero_native",clip,clock,10.0 if hero_moving else 5.0)
+	var direction: Vector2 = v(state.attack_aim) if state.attacking else v(state.aim)
+	if hero_action=="hurt" and clock-hero_started<hero_duration:
+		clip="hurt"
+		frame=0
+	elif hero_action=="dash" and clock-hero_started<hero_duration:
+		clip="walk"
+		frame=2
+	var flip: bool = direction.x<0.0
 	var tint: Color = Color.WHITE
-	if float(state.invuln)>0.0 and clip!="dash" and int(clock*24.0)%2==0:
-		tint = Color(1.0,0.75,0.76,0.78)
+	if float(state.invuln)>0.0 and int(clock*24.0)%2==0:
+		tint = Color(1.0,0.75,0.76,0.82)
 	if float(state.boost)>0.0:
 		draw_circle(p+Vector2(0,9),23,Color(0.2,0.9,0.65,0.16))
 	draw_ellipse_shadow(p,20.0)
-	Art.anim(self,"hero",clip,frame,p+Vector2(0,-11),Vector2(101,76),flip,tint)
-	# Exact aim is shown independently of the mirrored character frames.
-	draw_line(p+v(state.aim)*20.0,p+v(state.aim)*31.0,Color(1.0,0.84,0.52,0.8),2.0,true)
+	var shift: Vector2 = Vector2.ZERO
+	if state.attacking:
+		var phase: float = float(state.attack_phase)
+		shift=direction*(sin(phase*PI)*4.0)
+	Art.anim(self,"hero_native",clip,frame,p+Vector2(0,-25)+shift,Vector2(82,82),flip,tint)
+	draw_held_weapon(p,direction,tint)
+
+func draw_held_weapon(p: Vector2, direction: Vector2, tint: Color) -> void:
+	var w: Dictionary = state.weapon
+	var kind: int = int(w.kind)
+	var angle: float = direction.angle()
+	var arm: float = 17.0
+	var size: float = 43.0
+	if state.attacking:
+		var phase: float = float(state.attack_phase)
+		if kind==0:
+			var half: float = float(w.arc_half)
+			angle+=lerpf(-half,half,clampf((phase-0.18)/0.64,0.0,1.0))
+			arm=float(w.range)*0.63
+			size=float(w.range)*0.65
+		else:
+			arm=21.0 if phase<float(w.release_phase) else 17.0
+			size=50.0
+	var center: Vector2 = p+Vector2.from_angle(angle)*arm+Vector2(0,-8)
+	# The hand-held asset is separate, so it actually rotates with the mouse.
+	Art.weapon_sprite(self,kind,center,size,angle+[1.0,1.0,0.6][kind],tint)
+
+func draw_melee_sector() -> void:
+	if int(state.weapon.kind)!=0 or float(state.swing)<=0.0: return
+	var origin := v(state.strike_origin)
+	var angle: float = v(state.strike_aim).angle()
+	var radius: float = float(state.weapon.range)
+	var half: float = float(state.weapon.arc_half)
+	var fade: float = clampf(float(state.swing)/0.13,0.0,1.0)
+	var polygon := PackedVector2Array([origin])
+	for i in range(41):
+		polygon.append(origin+Vector2.from_angle(angle-half+2.0*half*float(i)/40.0)*radius)
+	# Same center, reach and half-angle as Rust's in_attack_sector().
+	draw_colored_polygon(polygon,Color(1.0,0.56,0.19,0.12*fade))
+	for i in range(4):
+		draw_arc(origin,radius-float(i)*2.1,angle-half,angle+half,40,Color(1.0,0.72+float(i)*0.05,0.35,fade*(1.0-float(i)*0.19)),2.0+float(i)*0.4,true)
+	if debug_hitboxes:
+		draw_line(origin,origin+Vector2.from_angle(angle-half)*radius,Color(0.3,1,0.5),1.5,true)
+		draw_line(origin,origin+Vector2.from_angle(angle+half)*radius,Color(0.3,1,0.5),1.5,true)
 
 func draw_ellipse_shadow(p: Vector2, radius: float) -> void:
 	draw_set_transform(p+Vector2(0,10),0.0,Vector2(1.0,0.40))
@@ -353,38 +428,57 @@ func draw_enemy(e: Dictionary) -> void:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
 	draw_ellipse_shadow(p,31.0 if int(e.kind)>=2 else 18.0)
 	Art.anim(self,sheet,clip,frame,p+Vector2(0,-size.y*0.16),size,flip,tint)
+	if debug_hitboxes:
+		draw_circle(p,32.0 if int(e.kind)>=2 else 18.0,Color(0.3,1,0.5,0.75),false,1.0)
+
+func draw_enemy_label(e: Dictionary) -> void:
+	var p := v(e.p)
+	var size := enemy_size(enemy_sheet(e,int(state.floor)))
 	var radius: float = 31.0 if int(e.kind)>=2 else 17.0
 	bar(p+Vector2(-radius,-size.y*0.53),radius*2.0,float(e.hp)/float(e.max),RED,5)
 	if int(e.kind)>=2:
 		txt("Темногоб" if int(e.kind)==3 else "Приспешник",p+Vector2(-45,-size.y*0.53-8),15,GOLD)
 
 func draw_run() -> void:
+	# 0 floor, 1 background walls/doors, 2 flat ground objects,
+	# 3 all world sprites sorted by their contact point, 4 foreground walls,
+	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
-	draw_exits()
+	for direction in [0,1,3]:
+		draw_wall(direction)
 	for t in state.traps:
 		var p := v(t)
-		var phase: float = fmod(float(state.time),2.2)
-		var hot: bool = phase>1.3
+		var hot: bool = fmod(float(state.time),2.2)>1.3
 		prop("trap_open" if hot else "trap_closed",p,Vector2(70,70))
-	draw_pickups()
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
-	for c in corpses:
-		var size := enemy_size(str(c.sheet))
-		var frame: int = Art.progress_frame(str(c.sheet),"death",(clock-float(c.started))/float(c.duration))
-		Art.anim(self,str(c.sheet),"death",frame,c.p+Vector2(0,-size.y*0.16),size,bool(c.flip))
-	var actors: Array = [{"y":float(state.player.y),"type":"hero","data":state.player}]
+	var actors: Array = world_props()
+	actors.append({"y":float(state.player.y)+10.0,"type":"hero","data":state.player})
 	for c in state.crates:
-		actors.append({"y":float(c.p.y),"type":"crate","data":c})
+		actors.append({"y":float(c.p.y)+10.0,"type":"crate","data":c})
 	for e in state.enemies:
-		actors.append({"y":float(e.p.y),"type":"enemy","data":e})
+		actors.append({"y":float(e.p.y)+10.0,"type":"enemy","data":e})
+	for item in state.pickups:
+		actors.append({"y":float(item.p.y)+10.0,"type":"pickup","data":item})
+	for c in corpses:
+		actors.append({"y":float(c.p.y)+10.0,"type":"corpse","data":c})
 	actors.sort_custom(func(a,b): return float(a.y)<float(b.y))
 	for actor in actors:
 		match str(actor.type):
 			"hero": draw_hero(v(actor.data))
 			"crate":
-				prop("crate",v(actor.data.p)+Vector2(0,-7),Vector2(62,62))
+				prop_at_feet("crate",v(actor.data.p)+Vector2(0,10),Vector2(62,62))
 			"enemy": draw_enemy(actor.data)
+			"pickup": draw_pickup(actor.data)
+			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
+			"merchant": icon("merchant",actor.p+Vector2(0,-35),74)
+			"corpse":
+				var c: Dictionary = actor.data
+				var size := enemy_size(str(c.sheet))
+				var frame: int = Art.progress_frame(str(c.sheet),"death",(clock-float(c.started))/float(c.duration))
+				Art.anim(self,str(c.sheet),"death",frame,c.p+Vector2(0,-size.y*0.16),size,bool(c.flip))
+	draw_wall(2)
+	draw_melee_sector()
 	for s in state.shots:
 		var clip: String = "enemy_fire" if bool(s.hostile) else ("wisp" if bool(s.slow) else "bolt")
 		var angle: float = v(s.v).angle()+(PI if clip!="bolt" else 0.0)
@@ -409,6 +503,12 @@ func draw_run() -> void:
 		var label: String = "%.1f" % float(number.damage)
 		draw_string_outline(font,p,label,HORIZONTAL_ALIGNMENT_LEFT,-1,20,5,Color(0.05,0.02,0.04,1.0-t))
 		txt(label,p,20,color)
+
+	for e in state.enemies:
+		draw_enemy_label(e)
+	for item in state.pickups:
+		draw_pickup_label(item)
+	draw_exits()
 
 func draw_minimap() -> void:
 	var current: Dictionary = state.map[int(state.room)]
@@ -450,7 +550,7 @@ func draw_hud() -> void:
 	icon("key",Vector2(307,78),33)
 	txt(str(int(state.keys)),Vector2(328,84),17,GOLD)
 	var weapon: Dictionary = state.weapon
-	icon(WEAPONS[int(weapon.kind)],Vector2(392,45),54)
+	Art.weapon_sprite(self,int(weapon.kind),Vector2(392,45),57.0)
 	txt("%s · T%d" % [weapon.name,int(weapon.tier)],Vector2(425,31),17,GOLD)
 	txt("%.1f урон · %.2f с · %d дальн." % [float(weapon.damage),float(weapon.cooldown),int(weapon.range)],Vector2(425,55),14,PALE)
 	if int(weapon.magazine)>0:
@@ -463,10 +563,12 @@ func draw_hud() -> void:
 	txt("Space",Vector2(735,76),12,PALE)
 	draw_minimap()
 	txt(str(state.message),Vector2(40,588),18,PALE)
-	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар",Vector2(40,620),14,GREEN)
+	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар    F2: хитбоксы",Vector2(40,620),12,GREEN)
 
 func draw_menu() -> void:
 	draw_floor()
+	for direction in [0,1,2,3]:
+		draw_wall(direction)
 	draw_rect(Rect2(0,0,960,640),Color(0.05,0.03,0.08,0.65))
 	draw_rect(Rect2(110,85,740,470),Color("#211b2a"))
 	draw_rect(Rect2(110,85,740,470),GOLD,false,2)
@@ -477,8 +579,8 @@ func draw_menu() -> void:
 	txt("Цель: уничтожить Темногоба.",Vector2(192,234),21)
 	var dead: bool = state.mode=="dead"
 	var clip: String = "death" if dead else "idle"
-	var frame: int = Art.progress_frame("hero",clip,(clock-mode_started)/1.1) if dead else Art.loop_frame("hero",clip,clock,7.0)
-	Art.anim(self,"hero",clip,frame,Vector2(275,361),Vector2(280,210))
+	var frame: int = Art.progress_frame("hero_native",clip,(clock-mode_started)/1.1) if dead else Art.loop_frame("hero_native",clip,clock,5.0)
+	Art.anim(self,"hero_native",clip,frame,Vector2(275,355),Vector2(220,220))
 	prop("portal",Vector2(723,365),Vector2(150,150))
 	txt("Осколки: %d    Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(425,295),19,GREEN)
 	if state.mode == "hub":

@@ -34,6 +34,8 @@ pub struct Game {
     pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
     pub seed_text:String,pub merchant_cost:i32,
+    pub attacking:bool,pub attack_phase:f32,pub attack_aim:V,pub strike_origin:V,pub strike_aim:V,pub release_id:u32,
+    #[serde(skip)] pending_attack:bool,
     #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
     #[serde(skip)] door_delay:f32,
 }
@@ -44,6 +46,7 @@ impl Default for Game {
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
             message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed_text:String::new(),merchant_cost:8,
+            attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,
             seed:0,rng:Rng(0),memories:vec![],door_delay:0.}
     }
 }
@@ -81,7 +84,7 @@ impl Game {
         self.memories[self.room]=Some(Memory{enemies:self.enemies.clone(),crates:self.crates.clone(),traps:self.traps.clone(),pickups:self.pickups.clone()});
     }
     fn enter(&mut self,id:usize,position:V) {
-        self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.attack=0.;self.swing=0.;self.door_delay=0.25;
+        self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.cancel_attack();self.door_delay=0.25;
         self.enemies.clear();self.crates.clear();self.traps.clear();self.pickups.clear();
         let kind=self.map[id].kind;self.map[id].visited=true;
         self.message=match kind {TREASURE=>"Кладовая. Подбери оружие клавишей E.",MERCHANT=>"Кузнец. Подойди и нажми E.",BOSS=>"Страж этажа.",_=>"Зачисти комнату. Двери откроются."}.into();
@@ -143,8 +146,11 @@ impl Game {
         }
         false
     }
+    fn cancel_attack(&mut self) {
+        self.attack=0.;self.swing=0.;self.attacking=false;self.pending_attack=false;self.attack_phase=0.;
+    }
     fn equip(&mut self,w:Weapon) {
-        self.weapon=w;self.ammo=w.magazine;self.reload=0.;self.attack=0.15;
+        self.cancel_attack();self.weapon=w;self.ammo=w.magazine;self.reload=0.;self.attack=0.15;
         self.message=format!("{} • T{} • {:.1} урон",w.name,w.tier,w.damage);
     }
     fn interact(&mut self) {
@@ -172,8 +178,8 @@ impl Game {
         if a=="hub"&&(self.mode=="dead"||self.mode=="win") {self.mode="hub".into();return}
         if self.mode!="run" {return}
         match a {
-            "reload"=>if self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
-            "dash"=>if self.dash<=0. {self.dash=1.5;self.invuln=self.invuln.max(0.25);self.player=self.player.add(self.aim,92.).bound();},
+            "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
+            "dash"=>if self.dash<=0. {if self.pending_attack {self.cancel_attack();}self.dash=1.5;self.invuln=self.invuln.max(0.25);self.player=self.player.add(self.aim,92.).bound();},
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
             "interact"=>self.interact(),
             _=>{}
@@ -186,6 +192,9 @@ impl Game {
         e.p=e.p.add(dir,kb).bound();
         if slow {e.slow=1.35;}
         hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.});
+    }
+    fn in_attack_sector(d:V,aim:V,radius:f32,half:f32)->bool {
+        let distance=d.len();distance<=radius&&(distance<0.001||d.unit().dot(aim)>=half.cos())
     }
     fn segment_dist(a:V,b:V,p:V)->f32 {
         let d=b.sub(a);let t=p.sub(a).dot(d)/d.dot(d).max(0.0001);
@@ -206,21 +215,33 @@ impl Game {
         }
         let aim=V::new(ax,ay).sub(self.player);if aim.len()>1. {self.aim=aim.unit();}
         let w=self.weapon;
-        let damage=w.damage*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.};
-        if fire&&self.attack<=0.&&(w.magazine==0||(self.ammo>0&&self.reload<=0.)) {
-            self.attack=w.cooldown;self.swing=0.15;
-            if w.kind==0 {
-                for e in &mut self.enemies {
-                    let d=e.p.sub(self.player);
-                    if d.len()<w.range&&(d.len()<30.||d.unit().dot(self.aim)>0.20) {
-                        Self::apply_hit(e,damage,d.unit(),w.knockback,false,&mut self.hits);
+        if self.attacking {
+            self.attack_phase=(1.-self.attack/w.cooldown).clamp(0.,1.);
+            if self.pending_attack&&self.attack_phase>=w.release_phase {
+                self.pending_attack=false;self.release_id=self.release_id.wrapping_add(1);
+                self.strike_origin=self.player;self.strike_aim=self.attack_aim;
+                let damage=w.damage*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.};
+                if w.kind==0 {
+                    self.swing=0.13;
+                    for e in &mut self.enemies {
+                        let d=e.p.sub(self.strike_origin);
+                        if Self::in_attack_sector(d,self.strike_aim,w.range,w.arc_half) {
+                            Self::apply_hit(e,damage,if d.len()>0.01 {d.unit()}else{self.strike_aim},w.knockback,false,&mut self.hits);
+                        }
                     }
+                    for c in &mut self.crates {
+                        if Self::in_attack_sector(c.p.sub(self.strike_origin),self.strike_aim,w.range,w.arc_half) {c.hp-=damage;}
+                    }
+                } else {
+                    if w.magazine>0 {self.ammo-=1;if self.ammo==0 {self.reload=w.reload_time;}}
+                    let muzzle=self.strike_origin.add(self.strike_aim,24.);
+                    self.shots.push(Shot{p:muzzle,v:V::new(self.strike_aim.x*w.speed,self.strike_aim.y*w.speed),life:w.range/w.speed,damage,hostile:false,slow:w.kind==1&&w.variant!=2,knockback:w.knockback});
                 }
-                for c in &mut self.crates {if c.p.sub(self.player).len()<w.range {c.hp-=damage;}}
-            }else{
-                if w.magazine>0 {self.ammo-=1;if self.ammo==0 {self.reload=w.reload_time;}}
-                self.shots.push(Shot{p:self.player,v:V::new(self.aim.x*w.speed,self.aim.y*w.speed),life:w.range/w.speed,damage,hostile:false,slow:w.kind==1&&w.variant!=2,knockback:w.knockback});
             }
+            if self.attack<=0. {self.attacking=false;self.pending_attack=false;}
+        }
+        if fire&&self.attack<=0.&&(w.magazine==0||(self.ammo>0&&self.reload<=0.)) {
+            self.attack=w.cooldown;self.attacking=true;self.pending_attack=true;self.attack_phase=0.;self.attack_aim=self.aim;
         }
         let mut hurt=0.;
         for e in &mut self.enemies {
@@ -328,8 +349,39 @@ mod tests {
         let mut g=Game::default();g.command("start:123");
         g.enemies.clear();g.spawn(0,V::new(530.,400.));g.player=V::new(480.,400.);
         g.step(0.,0.,0.,600.,400.,true);
+        assert!(g.hits.is_empty());assert_eq!(g.enemies[0].hp,32.);
+        g.step(0.25,0.,0.,360.,400.,false);
         assert_eq!(g.hits.len(),1);assert_eq!(g.hits[0].damage,10.);
         assert!(g.enemies[0].p.x>530.);assert_eq!(g.enemies[0].hp,22.);
+    }
+    #[test] fn melee_sector_matches_angle_and_range() {
+        let w=Weapon::new(0,0,1);let aim=V::new(1.,0.);
+        assert!(Game::in_attack_sector(V::new(w.range,0.),aim,w.range,w.arc_half));
+        assert!(!Game::in_attack_sector(V::new(w.range+0.01,0.),aim,w.range,w.arc_half));
+        assert!(!Game::in_attack_sector(V::new(-10.,0.),aim,w.range,w.arc_half));
+        let outside=w.arc_half+0.05;
+        assert!(!Game::in_attack_sector(V::new(50.*outside.cos(),50.*outside.sin()),aim,w.range,w.arc_half));
+        let inside=w.arc_half-0.05;
+        assert!(Game::in_attack_sector(V::new(50.*inside.cos(),50.*inside.sin()),aim,w.range,w.arc_half));
+    }
+    #[test] fn release_once_and_crates_share_same_sector() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();
+        g.player=V::new(480.,400.);g.spawn(0,V::new(525.,400.));
+        g.crates=vec![CrateObj{p:V::new(430.,400.),hp:18.},CrateObj{p:V::new(520.,400.),hp:18.}];
+        g.step(0.,0.,0.,600.,400.,true);
+        assert_eq!(g.release_id,0);assert_eq!(g.crates[1].hp,18.);
+        g.step(0.12,0.,0.,600.,400.,false);assert_eq!(g.release_id,0);
+        g.step(0.13,0.,0.,300.,400.,false);assert_eq!(g.release_id,1);
+        assert_eq!(g.crates[0].hp,18.);assert_eq!(g.crates[1].hp,8.);
+        assert!(g.strike_aim.x>0.99);
+        g.step(0.05,0.,0.,600.,400.,false);assert_eq!(g.release_id,1);assert!(g.hits.is_empty());
+    }
+    #[test] fn ranged_weapon_waits_for_release_and_uses_muzzle() {
+        let mut g=Game::default();g.command("start:123");g.enemies.clear();g.crates.clear();
+        g.equip(Weapon::new(2,0,1));g.attack=0.;g.player=V::new(480.,400.);
+        g.step(0.,0.,0.,700.,400.,true);assert!(g.shots.is_empty());assert_eq!(g.ammo,6);
+        g.step(0.09,0.,0.,700.,400.,false);assert_eq!(g.release_id,1);assert_eq!(g.ammo,5);
+        assert_eq!(g.shots.len(),1);assert!(g.shots[0].p.x>=504.);
     }
     #[test] fn run_seed_replay_and_new_floor() {
         let mut a=Game::default();a.command("start:123");

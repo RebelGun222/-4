@@ -3,6 +3,9 @@ extends RefCounted
 ## All drawing uses the same world coordinates as the Rust simulation.
 
 const SHEETS = {
+	"hero_native": preload("res://assets/hero_native.webp"),
+	"doors": preload("res://assets/doors.webp"),
+	"weapons_clean": preload("res://assets/weapons_clean.webp"),
 	"hero": preload("res://assets/hero.webp"),
 	"scarecrow": preload("res://assets/scarecrow.webp"),
 	"skeleton": preload("res://assets/skeleton.webp"),
@@ -15,6 +18,9 @@ const SHEETS = {
 	"ui": preload("res://assets/ui.webp"),
 }
 const CELLS = {
+	"hero_native": Vector2i(336,336),
+	"doors": Vector2i(320,320),
+	"weapons_clean": Vector2i(256,256),
 	"hero": Vector2i(180,136),
 	"scarecrow": Vector2i(112,88),
 	"skeleton": Vector2i(112,88),
@@ -28,6 +34,7 @@ const CELLS = {
 }
 # [row, frame count]. Blank padded cells are never played.
 const ANIMS = {
+	"hero_native": {"idle":[0,4],"walk":[1,4],"axe":[2,4],"hurt":[3,1],"death":[3,4]},
 	"hero": {"idle":[0,8],"walk":[1,8],"axe":[2,8],"staff":[3,8],"bow":[4,8],"dash":[5,8],"hurt":[6,4],"death":[7,8]},
 	"scarecrow": {"idle":[0,6],"walk":[1,8],"attack":[2,8],"hurt":[3,4],"death":[4,7]},
 	"skeleton": {"idle":[0,6],"walk":[1,8],"attack":[2,8],"hurt":[3,4],"death":[4,8]},
@@ -42,6 +49,9 @@ const STATIC = {
 	"ui": ["potion","mana","brew","amulet","relic","shard","mushroom","book","key","lock_key","axe","staff","bow","dash","merchant","chest","trap","boss","panel","banner"],
 }
 const EXPECTED = {
+	"hero_native": Vector2i(1344,1344),
+	"doors": Vector2i(1280,1280),
+	"weapons_clean": Vector2i(768,256),
 	"hero": Vector2i(1440,1088),
 	"scarecrow": Vector2i(896,440),
 	"skeleton": Vector2i(896,440),
@@ -147,3 +157,23 @@ static func still(canvas: CanvasItem, sheet: String, name: String, p: Vector2, s
 static func anim(canvas: CanvasItem, sheet: String, clip: String, frame: int, p: Vector2, size: Vector2, flip: bool = false, tint: Color = Color.WHITE, angle: float = 0.0) -> void:
 	var entry: Array = ANIMS[sheet][clip]
 	region(canvas,sheet,Vector2i(clampi(frame,0,int(entry[1])-1),int(entry[0])),p,size,flip,tint,angle)
+
+# North, east, south, west. Atlas rows are front, right 3/4, left 3/4, low front.
+static func door_row(direction: int) -> int:
+	return [0,1,3,2][clampi(direction,0,3)]
+
+static func door_column(open: bool, locked: bool, exists: bool) -> int:
+	if not exists: return 3
+	if locked: return 2
+	return 0 if open else 1
+
+static func doorway(canvas: CanvasItem, direction: int, column: int, p: Vector2, size: Vector2, tint: Color = Color.WHITE) -> void:
+	region(canvas,"doors",Vector2i(clampi(column,0,3),door_row(direction)),p,size,false,tint)
+
+static func weapon_sprite(canvas: CanvasItem, kind: int, p: Vector2, size: float, angle: float = 0.0, tint: Color = Color.WHITE) -> void:
+	region(canvas,"weapons_clean",Vector2i(clampi(kind,0,2),0),p,Vector2(size,size),false,tint,angle)
+
+static func prop_size(name: String, limit: Vector2) -> Vector2:
+	if not PROP_BOUNDS.has(name): return limit
+	var bounds: Rect2 = PROP_BOUNDS[name]
+	return bounds.size * minf(limit.x/bounds.size.x,limit.y/bounds.size.y)
