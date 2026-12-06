@@ -73,6 +73,7 @@ jobs:
           printf '%s\n' "$GITHUB_RUN_NUMBER" > "dist/${{ matrix.platform }}/build-number.txt"
           test -f "dist/${{ matrix.platform }}/${{ matrix.executable }}"
           find "dist/${{ matrix.platform }}" -name "${{ matrix.library }}" | grep .
+          python scripts/update_smoke.py "$engine" "dist/${{ matrix.platform }}" "${{ matrix.platform }}"
       - uses: actions/upload-artifact@v4
         with:
           name: cursed-watch-${{ matrix.platform }}-x86_64
