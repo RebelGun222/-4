@@ -1,0 +1,6 @@
+/target/
+/dist/
+/godot/.godot/
+/godot/bin/*.dll
+/godot/bin/*.so
+/godot/bin/*.dylib

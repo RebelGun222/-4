@@ -1,0 +1,77 @@
+name: Build Godot + Rust
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+            preset: Linux
+            library: libcursed_watch.so
+            godot_zip: Godot_v4.4.1-stable_linux.x86_64.zip
+            godot_binary: Godot_v4.4.1-stable_linux.x86_64
+            executable: CursedWatch.x86_64
+          - os: windows-2022
+            platform: windows
+            preset: Windows Desktop
+            library: cursed_watch.dll
+            godot_zip: Godot_v4.4.1-stable_win64.exe.zip
+            godot_binary: Godot_v4.4.1-stable_win64.exe
+            executable: CursedWatch.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test Rust core
+        run: cargo test
+      - name: Build native extension
+        run: cargo build --release
+      - name: Download Godot and templates
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/godot" godot/bin "dist/${{ matrix.platform }}"
+          cp "target/release/${{ matrix.library }}" godot/bin/
+          url=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          curl --retry 3 -fL "$url/${{ matrix.godot_zip }}" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          curl --retry 3 -fL "$url/Godot_v4.4.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          unzip -q "$RUNNER_TEMP/templates.zip" -d "$RUNNER_TEMP/godot"
+          if [ "${{ matrix.platform }}" = windows ]; then
+            templates="$(cygpath -u "$APPDATA")/Godot/export_templates/4.4.1.stable"
+          else
+            templates="$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          fi
+          mkdir -p "$templates"
+          cp -r "$RUNNER_TEMP/godot/templates/." "$templates/"
+      - name: Import, smoke test and export
+        shell: bash
+        run: |
+          set -euxo pipefail
+          engine="$RUNNER_TEMP/godot/${{ matrix.godot_binary }}"
+          if [ "${{ matrix.platform }}" = windows ]; then
+            engine="$(find "$RUNNER_TEMP/godot" -name '*console.exe' | head -n 1)"
+          else
+            chmod +x "$engine"
+          fi
+          "$engine" --headless --path godot --editor --import
+          "$engine" --headless --path godot --quit-after 120 -- --smoke-test
+          "$engine" --headless --path godot --export-release "${{ matrix.preset }}" "../dist/${{ matrix.platform }}/${{ matrix.executable }}"
+          test -f "dist/${{ matrix.platform }}/${{ matrix.executable }}"
+          find "dist/${{ matrix.platform }}" -name "${{ matrix.library }}" | grep .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cursed-watch-${{ matrix.platform }}-x86_64
+          path: dist/${{ matrix.platform }}/
+          if-no-files-found: error
