@@ -8,6 +8,7 @@ const DEADZONE := 0.16
 var movement := Vector2.ZERO
 var aim_direction := Vector2.RIGHT
 var firing := false
+var fire_pending := false
 var move_id := -1
 var aim_id := -1
 var action_ids: Dictionary = {}
@@ -45,7 +46,20 @@ func reset() -> void:
 	aim_id=-1
 	movement=Vector2.ZERO
 	firing=false
+	fire_pending=false
+	aim_direction=Vector2.ZERO
 	action_ids.clear()
+
+func consume_fire() -> bool:
+	var requested := firing or fire_pending
+	fire_pending=false
+	return requested
+
+func toggle_pause() -> void:
+	if mode!="run": return
+	paused=not paused
+	reset()
+	queue_redraw()
 
 func sync(state: Dictionary) -> void:
 	var next := str(state.get("mode","hub"))
@@ -85,14 +99,14 @@ func touch(index: int, p: Vector2, pressed: bool) -> void:
 		if menu_rect().has_point(p): action_requested.emit("start" if mode=="hub" else "hub")
 		return
 	if paused:
-		if menu_rect().has_point(p): paused=false
+		if menu_rect().has_point(p): toggle_pause()
 		return
+	if index==move_id or index==aim_id or action_ids.has(index): return
 	for action in button_positions():
 		if button_visible(action) and p.distance_to(button_positions()[action])<=30.0:
 			action_ids[index]=action
 			if action=="pause":
-				paused=true
-				reset()
+				toggle_pause()
 			else:
 				action_requested.emit(action)
 			return
@@ -102,6 +116,7 @@ func touch(index: int, p: Vector2, pressed: bool) -> void:
 	elif aim_id<0 and p.distance_to(right)<=RADIUS+20.0:
 		aim_id=index
 		firing=true
+		fire_pending=true
 		var direction := stick_value(p,right)
 		if direction!=Vector2.ZERO: aim_direction=direction.normalized()
 		else: aim_direction=Vector2.ZERO
@@ -112,7 +127,7 @@ func drag(index: int,p: Vector2) -> void:
 		movement=stick_value(p,left)
 	elif index==aim_id:
 		var direction := stick_value(p,right)
-		if direction!=Vector2.ZERO: aim_direction=direction.normalized()
+		aim_direction=direction.normalized()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -125,7 +140,9 @@ func _input(event: InputEvent) -> void:
 		queue_redraw()
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and mode=="run":
+		toggle_pause()
+	elif what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_APPLICATION_PAUSED:
 		reset()
 		if mode=="run": paused=true
 		queue_redraw()
