@@ -23,6 +23,15 @@ func run() -> void:
 	ok = ok and controls.movement==Vector2.ZERO and controls.firing
 	controls.touch(1,Vector2.ZERO,false)
 	ok = ok and not controls.firing
+	controls.consume_fire()
+	controls.touch(8,controls.right,true)
+	controls.touch(8,Vector2.ZERO,false)
+	ok = ok and not controls.firing and controls.consume_fire() and not controls.consume_fire()
+	controls.touch(9,controls.right+Vector2(45,0),true)
+	controls.drag(9,controls.right)
+	ok = ok and controls.aim_direction==Vector2.ZERO
+	controls.reset()
+	ok = ok and not controls.consume_fire()
 	controls.touch(3,controls.button_positions()["pause"],true)
 	ok = ok and controls.paused and not controls.firing and controls.movement==Vector2.ZERO
 	controls.touch(4,controls.menu_rect().get_center(),true)
