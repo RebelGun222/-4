@@ -2,7 +2,7 @@ extends Node2D
 
 const Art = preload("res://art.gd")
 const MobileControls = preload("res://mobile_controls.gd")
-var mobile: Node2D
+var mobile: MobileControls
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
 const RED := Color("#b9474b")
