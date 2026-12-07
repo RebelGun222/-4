@@ -38,6 +38,7 @@ pub struct Game {
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
     pub seed_text:String,pub merchant_cost:i32,
     pub attacking:bool,pub attack_phase:f32,pub attack_aim:V,pub strike_origin:V,pub strike_aim:V,pub release_id:u32,
+    pub move_aim:V,
     #[serde(skip)] pending_attack:bool,
     #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
     #[serde(skip)] door_delay:f32,
@@ -49,7 +50,7 @@ impl Default for Game {
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
             message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed_text:String::new(),merchant_cost:8,
-            attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,
+            attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
             seed:0,rng:Rng(0),memories:vec![],door_delay:0.}
     }
 }
@@ -193,6 +194,13 @@ impl Game {
             self.equip(incoming,ammo,reload);
         }
     }
+    fn evade(&mut self,m:V) {
+        if self.dash>0. {return}
+        if m.len()>0.01 {self.move_aim=m.unit();}
+        if self.pending_attack {self.cancel_attack();}
+        self.dash=1.5;self.invuln=self.invuln.max(0.25);
+        self.player=self.player.add(self.move_aim,92.).bound();
+    }
     pub fn command(&mut self,a:&str) {
         if self.mode=="hub" {
             if a=="start" {self.start(Self::random_seed());return}
@@ -200,9 +208,17 @@ impl Game {
         }
         if a=="hub"&&(self.mode=="dead"||self.mode=="win") {self.mode="hub".into();return}
         if self.mode!="run" {return}
+        if let Some(raw)=a.strip_prefix("dash:") {
+            if let Some((x,y))=raw.split_once(':') {
+                if let (Ok(x),Ok(y))=(x.parse::<f32>(),y.parse::<f32>()) {
+                    if x.is_finite()&&y.is_finite() {self.evade(V::new(x,y));}
+                }
+            }
+            return
+        }
         match a {
             "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
-            "dash"=>if self.dash<=0. {if self.pending_attack {self.cancel_attack();}self.dash=1.5;self.invuln=self.invuln.max(0.25);self.player=self.player.add(self.aim,92.).bound();},
+            "dash"=>self.evade(V::default()),
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
             "interact"=>self.interact(),
             _=>{}
@@ -230,7 +246,7 @@ impl Game {
         self.swing=(self.swing-dt).max(0.);self.boost=(self.boost-dt).max(0.);self.dash=(self.dash-dt).max(0.);
         self.door_delay=(self.door_delay-dt).max(0.);
         if self.reload>0. {self.reload-=dt;if self.reload<=0. {self.reload=0.;self.ammo=self.weapon.magazine;}}
-        let m=V::new(mx,my);self.player=self.player.add(if m.len()>1. {m.unit()}else{m},dt*210.).bound();
+        let m=V::new(mx,my);if m.len()>0.01 {self.move_aim=m.unit();}self.player=self.player.add(if m.len()>1. {m.unit()}else{m},dt*210.).bound();
         if self.door_check(m) {return}
         if self.map[self.room].kind==BOSS&&self.map[self.room].cleared&&self.player.sub(V::new(480.,215.)).len()<35.&&self.door_delay<=0. {
             if self.floor==3 {self.finish(true)}else{self.floor+=1;self.new_floor();}
@@ -494,4 +510,12 @@ mod tests {
         a.enemies.clear();a.map[boss].cleared=true;a.door_delay=0.;a.step(0.,0.,0.,0.,0.,false);
         assert_eq!(a.floor,2);assert_eq!(a.map.len(),8);
     }
+    #[test] fn mobile_dodge_follows_movement_not_aim() {
+        let mut g=Game::default();g.command("start:123");
+        g.player=V::new(480.,335.);g.aim=V::new(-1.,0.);
+        g.command("dash:1:1");
+        let d=g.player.sub(V::new(480.,335.));
+        assert!((d.len()-92.).abs()<0.001);assert!(d.x>0.&&d.y>0.);
+    }
+
 }
