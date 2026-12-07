@@ -48,6 +48,9 @@ func _ready() -> void:
 		return
 	core = ClassDB.instantiate("WatchCore")
 	if OS.has_feature("android") or "--mobile-test" in OS.get_cmdline_user_args():
+		if OS.has_feature("android"):
+			get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
+		get_viewport().size_changed.connect(center_mobile_world)
 		var layer := CanvasLayer.new()
 		layer.layer=10
 		add_child(layer)
@@ -70,6 +73,7 @@ func refresh() -> void:
 	var previous: Dictionary = state
 	state = parsed
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
+	if is_instance_valid(mobile): center_mobile_world()
 	update_visuals(previous)
 	if is_instance_valid(mobile): mobile.sync(state)
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
@@ -79,6 +83,11 @@ func refresh() -> void:
 		cfg.set_value("meta","bank",last_bank)
 		cfg.set_value("meta","rank",last_rank)
 		cfg.save(save_path)
+	queue_redraw()
+
+func center_mobile_world() -> void:
+	var visible := get_viewport().get_visible_rect()
+	position.x=maxf(0.0,(visible.size.x-960.0)*0.5)
 	queue_redraw()
 
 func mobile_action(action: String) -> void:
