@@ -134,7 +134,7 @@ func _physics_process(delta: float) -> void:
 			get_tree().quit(0 if state.get("mode") == "run" and state.get("enemies", []).size() > 0 else 1)
 		return
 	if is_instance_valid(mobile):
-		if state.get("mode")=="run": core.step(delta,mobile.movement,mobile_aim(),mobile.firing)
+		if state.get("mode")=="run": core.step(delta,mobile.movement,mobile_aim(),mobile.consume_fire())
 	else:
 		core.step(delta,desktop_movement(),get_local_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	refresh()
@@ -152,7 +152,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
-		KEY_ESCAPE: get_tree().quit()
+		KEY_ESCAPE:
+			if is_instance_valid(mobile) and state.get("mode")=="run":
+				mobile.toggle_pause()
+			else:
+				get_tree().quit()
 	if action != "":
 		core.command(action)
 		refresh()
@@ -215,7 +219,6 @@ func update_visuals(previous: Dictionary) -> void:
 		hit_sparks.clear()
 		return
 	var p := v(state.player)
-	var aim := v(state.aim)
 	if state.time>previous.time:
 		hero_moving = p.distance_to(v(previous.player)) > 0.2
 	if int(state.release_id)!=int(previous.release_id) and int(state.weapon.kind)==1:
@@ -224,7 +227,9 @@ func update_visuals(previous: Dictionary) -> void:
 		dash_from = v(previous.player)
 		dash_to = p
 		start_hero("dash",0.20)
-		add_fx("dash",v(previous.player),Vector2(115,66),0.35,aim.angle())
+		var dash_direction := dash_to-dash_from
+		if dash_direction.length_squared()<0.01: dash_direction=v(state.move_aim)
+		add_fx("dash",dash_from,Vector2(115,66),0.35,dash_direction.angle())
 	if float(state.hp)<float(previous.hp)-0.01:
 		start_hero("hurt",0.27)
 		add_fx("impact",p,Vector2(68,39),0.22)
@@ -439,6 +444,8 @@ func draw_hero(p: Vector2) -> void:
 	var clip := "walk" if hero_moving else "idle"
 	var frame := Art.loop_frame(sheet,clip,clock,10.0 if hero_moving else 5.0)
 	var direction: Vector2 = v(state.attack_aim) if state.attacking else v(state.aim)
+	if hero_action=="dash" and clock-hero_started<hero_duration:
+		direction=(dash_to-dash_from).normalized() if dash_to.distance_squared_to(dash_from)>0.01 else v(state.move_aim)
 	var flip := direction.x<0.0
 	var side := -1.0 if flip else 1.0
 	var hand := Vector2(12,9)
