@@ -304,8 +304,9 @@ impl Game {
             }
         }
         for s in &mut self.shots {
-            let old=s.p;s.p=s.p.add(s.v,dt);s.life-=dt;
             if s.life<=0. {continue}
+            let travel=dt.min(s.life);
+            let old=s.p;s.p=s.p.add(s.v,travel);
             if s.hostile {
                 if Self::segment_dist(old,s.p,self.player)<17. {hurt+=s.damage;s.life=0.;}
             }else{
@@ -322,6 +323,7 @@ impl Game {
                     Self::apply_hit(&mut self.enemies[i],s.damage,s.v.unit(),s.knockback,s.slow,&mut self.hits);s.life=0.;
                 }}
             }
+            s.life=(s.life-travel).max(0.);
             if s.p.x<35.||s.p.x>925.||s.p.y<105.||s.p.y>565. {s.life=0.;}
         }
         self.shots.retain(|s|s.life>0.);
@@ -516,6 +518,23 @@ mod tests {
         g.command("dash:1:1");
         let d=g.player.sub(V::new(480.,335.));
         assert!((d.len()-92.).abs()<0.001);assert!(d.x>0.&&d.y>0.);
+    }
+
+    #[test] fn projectile_checks_last_segment_without_exceeding_range() {
+        let mut g=Game::default();g.command("start:123");
+        g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.player=V::new(480.,400.);g.invuln=0.;
+        let shot=|p:V,life:f32| Shot{clip:"enemy_fire",p,v:V::new(200.,0.),life,damage:6.,hostile:true,slow:false,knockback:0.};
+        // With only 0.02 s of life, this shot reaches the hit radius during the final segment.
+        g.shots.push(shot(V::new(460.,400.),0.02));
+        let hp=g.hp;
+        g.step(0.05,0.,0.,600.,400.,false);
+        assert_eq!(g.hp,hp-6.);assert!(g.shots.is_empty());
+        // A shot ending before the hit radius must not travel for the entire frame.
+        g.invuln=0.;
+        g.shots.push(shot(V::new(457.,400.),0.02));
+        g.step(0.05,0.,0.,600.,400.,false);
+        assert_eq!(g.hp,hp-6.);assert!(g.shots.is_empty());
     }
 
 }
