@@ -69,11 +69,11 @@ jobs:
           set -euxo pipefail
           engine="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
           "$engine" --headless --path godot --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
-          ! grep -E "SCRIPT ERROR|Parse Error" "$RUNNER_TEMP/import.log"
+          if grep -E "SCRIPT ERROR|Parse Error" "$RUNNER_TEMP/import.log"; then exit 1; fi
           "$engine" --headless --path godot --script res://tests/art_test.gd
           "$engine" --headless --path godot --script res://tests/mobile_test.gd
           "$engine" --headless --path godot --quit-after 120 -- --smoke-test --mobile-test 2>&1 | tee "$RUNNER_TEMP/mobile.log"
-          ! grep -E "SCRIPT ERROR|Parse Error|Invalid atlas" "$RUNNER_TEMP/mobile.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid atlas" "$RUNNER_TEMP/mobile.log"; then exit 1; fi
       - name: Export signed test APK and verify native library
         shell: bash
         run: |
