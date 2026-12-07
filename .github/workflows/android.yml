@@ -8,7 +8,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -17,11 +17,11 @@ jobs:
           java-version: '17'
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-34 build-tools;34.0.0 ndk;23.2.8568313"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.1.13356709"
       - name: Test and compile native libraries
         shell: bash
         run: |
@@ -31,29 +31,33 @@ jobs:
           cargo build --locked --release
           mkdir -p godot/bin/android/arm64
           cp target/release/libcursed_watch.so godot/bin/
-          ndk="$ANDROID_HOME/ndk/23.2.8568313/toolchains/llvm/prebuilt/linux-x86_64"
+          ndk="$ANDROID_HOME/ndk/28.1.13356709/toolchains/llvm/prebuilt/linux-x86_64"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ndk/bin/aarch64-linux-android24-clang"
           export CLANG_PATH="$ndk/bin/clang"
           export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
           cargo build --locked --release --target aarch64-linux-android
           cp target/aarch64-linux-android/release/libcursed_watch.so godot/bin/android/arm64/
           "$ndk/bin/llvm-readelf" -h godot/bin/android/arm64/libcursed_watch.so
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$ndk/bin/x86_64-linux-android24-clang"
+          cargo build --locked --release --target x86_64-linux-android
+          mkdir -p godot/bin/android/x86_64
+          cp target/x86_64-linux-android/release/libcursed_watch.so godot/bin/android/x86_64/
       - name: Download Godot editor and matching export templates
         shell: bash
         run: |
           set -euxo pipefail
-          url=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
-          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/share/godot/export_templates/4.4.1.stable"
-          curl --retry 3 -fL "$url/Godot_v4.4.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          url=https://github.com/godotengine/godot-builds/releases/download/4.5.2-stable
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/share/godot/export_templates/4.5.2.stable"
+          curl --retry 3 -fL "$url/Godot_v4.5.2-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
-          curl --retry 3 -fL "$url/Godot_v4.4.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          curl --retry 3 -fL "$url/Godot_v4.5.2-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
           unzip -q "$RUNNER_TEMP/templates.zip" -d "$RUNNER_TEMP/godot"
-          cp -r "$RUNNER_TEMP/godot/templates/." "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
-          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          cp -r "$RUNNER_TEMP/godot/templates/." "$HOME/.local/share/godot/export_templates/4.5.2.stable/"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.5.2-stable_linux.x86_64"
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
           rm -f "$HOME/.android/debug.keystore"
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Cursed Watch,C=US" -keyalg RSA -keysize 2048 -validity 10000
-          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
+          cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
@@ -67,7 +71,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          engine="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          engine="$RUNNER_TEMP/godot/Godot_v4.5.2-stable_linux.x86_64"
           "$engine" --headless --path godot --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E "SCRIPT ERROR|Parse Error" "$RUNNER_TEMP/import.log"; then exit 1; fi
           "$engine" --headless --path godot --script res://tests/art_test.gd
@@ -78,7 +82,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          engine="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          engine="$RUNNER_TEMP/godot/Godot_v4.5.2-stable_linux.x86_64"
           mkdir -p dist/android
           sed -i "s/^version\/code=1$/version\/code=$GITHUB_RUN_NUMBER/" godot/export_presets.cfg
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
@@ -87,8 +91,42 @@ jobs:
           "$engine" --headless --path godot --export-debug Android ../dist/android/CursedWatch.apk
           test -s dist/android/CursedWatch.apk
           unzip -Z1 dist/android/CursedWatch.apk | grep -Fx 'lib/arm64-v8a/libcursed_watch.so'
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose dist/android/CursedWatch.apk
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging dist/android/CursedWatch.apk | sed -n '1,20p'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/android/CursedWatch.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/android/CursedWatch.apk | sed -n '1,20p'
+      - name: Check all APK native library page alignment
+        run: python scripts/check_android_apk.py dist/android/CursedWatch.apk
+      - name: Export matching x86_64 APK for Android emulator
+        shell: bash
+        run: |
+          set -euxo pipefail
+          engine="$RUNNER_TEMP/godot/Godot_v4.5.2-stable_linux.x86_64"
+          sed -i 's/^architectures\/arm64-v8a=true$/architectures\/arm64-v8a=false/;s/^architectures\/x86_64=false$/architectures\/x86_64=true/' godot/export_presets.cfg
+          printf '\nandroid.debug.x86_64 = "res://bin/android/x86_64/libcursed_watch.so"\nandroid.release.x86_64 = "res://bin/android/x86_64/libcursed_watch.so"\n' >> godot/watch.gdextension
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          "$engine" --headless --path godot --export-debug Android "$RUNNER_TEMP/CursedWatch-emulator.apk"
+          unzip -Z1 "$RUNNER_TEMP/CursedWatch-emulator.apk" | grep -Fx 'lib/x86_64/libcursed_watch.so'
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch APK on Android API 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/android_launch_test.sh "$RUNNER_TEMP/CursedWatch-emulator.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-launch-log
+          path: ${{ runner.temp }}/cw-android-logcat.txt
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: cursed-watch-android-arm64
