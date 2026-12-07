@@ -127,11 +127,29 @@ func _physics_process(delta: float) -> void:
 	damage_numbers = damage_numbers.filter(func(item): return clock-float(item.started)<0.72)
 	hit_sparks = hit_sparks.filter(func(item): return clock-float(item.started)<0.22)
 	if smoke_ticks >= 0:
-		core.step(delta,Vector2.RIGHT,Vector2(700,300),true)
+		if is_instance_valid(mobile):
+			# Exercise the same touch-to-core path used by the APK.
+			if smoke_ticks==0:
+				mobile.touch(0,mobile.left+Vector2(45,0),true)
+				mobile.touch(1,mobile.right+Vector2(25,-25),true)
+			elif smoke_ticks==5:
+				mobile.touch(2,mobile.button_positions()["dash"],true)
+				mobile.touch(2,Vector2.ZERO,false)
+			elif smoke_ticks==9:
+				mobile.touch(0,Vector2.ZERO,false)
+				mobile.touch(1,Vector2.ZERO,false)
+			core.step(delta,mobile.movement,mobile_aim(),mobile.consume_fire())
+		else:
+			core.step(delta,Vector2.RIGHT,Vector2(700,300),true)
 		refresh()
 		smoke_ticks += 1
 		if smoke_ticks >= 12:
-			get_tree().quit(0 if state.get("mode") == "run" and state.get("enemies", []).size() > 0 else 1)
+			var ok: bool = state.get("mode") == "run" and state.get("enemies", []).size() > 0
+			if is_instance_valid(mobile):
+				ok=ok and float(state.dash)>0.0 and float(state.player.x)>480.0 and mobile.movement==Vector2.ZERO and not mobile.firing
+			if ok: print("Game smoke test passed")
+			else: push_error("Game smoke test failed")
+			get_tree().quit(0 if ok else 1)
 		return
 	if is_instance_valid(mobile):
 		if state.get("mode")=="run": core.step(delta,mobile.movement,mobile_aim(),mobile.consume_fire())
