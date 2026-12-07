@@ -3,6 +3,8 @@ extends RefCounted
 ## All drawing uses the same world coordinates as the Rust simulation.
 
 const SHEETS = {
+	"wall_caps": preload("res://assets/wall_caps.webp"),
+	"hero_strike": preload("res://assets/hero_strike.webp"),
 	"hero_native": preload("res://assets/hero_native.webp"),
 	"doors": preload("res://assets/doors.webp"),
 	"weapons_clean": preload("res://assets/weapons_clean.webp"),
@@ -18,6 +20,8 @@ const SHEETS = {
 	"ui": preload("res://assets/ui.webp"),
 }
 const CELLS = {
+	"wall_caps": Vector2i(258,80),
+	"hero_strike": Vector2i(336,336),
 	"hero_native": Vector2i(336,336),
 	"doors": Vector2i(320,320),
 	"weapons_clean": Vector2i(256,256),
@@ -34,6 +38,7 @@ const CELLS = {
 }
 # [row, frame count]. Blank padded cells are never played.
 const ANIMS = {
+	"hero_strike": {"strike":[0,4]},
 	"hero_native": {"idle":[0,4],"walk":[1,4],"axe":[2,4],"hurt":[3,1],"death":[3,4]},
 	"hero": {"idle":[0,8],"walk":[1,8],"axe":[2,8],"staff":[3,8],"bow":[4,8],"dash":[5,8],"hurt":[6,4],"death":[7,8]},
 	"scarecrow": {"idle":[0,6],"walk":[1,8],"attack":[2,8],"hurt":[3,4],"death":[4,7]},
@@ -49,6 +54,8 @@ const STATIC = {
 	"ui": ["potion","mana","brew","amulet","relic","shard","mushroom","book","key","lock_key","axe","staff","bow","dash","merchant","chest","trap","boss","panel","banner"],
 }
 const EXPECTED = {
+	"wall_caps": Vector2i(1032,80),
+	"hero_strike": Vector2i(1344,336),
 	"hero_native": Vector2i(1344,1344),
 	"doors": Vector2i(1280,1280),
 	"weapons_clean": Vector2i(768,256),
@@ -158,17 +165,19 @@ static func anim(canvas: CanvasItem, sheet: String, clip: String, frame: int, p:
 	var entry: Array = ANIMS[sheet][clip]
 	region(canvas,sheet,Vector2i(clampi(frame,0,int(entry[1])-1),int(entry[0])),p,size,flip,tint,angle)
 
-# North, east, south, west. Atlas rows are front, right 3/4, left 3/4, low front.
-static func door_row(direction: int) -> int:
-	return [0,1,3,2][clampi(direction,0,3)]
+# Columns in wall_caps are masonry, open, barred and padlocked.
+static func wall_column(open: bool, locked: bool, exists: bool) -> int:
+	if not exists: return 0
+	if locked: return 3
+	return 1 if open else 2
 
-static func door_column(open: bool, locked: bool, exists: bool) -> int:
-	if not exists: return 3
-	if locked: return 2
-	return 0 if open else 1
+static func wall_cap(canvas: CanvasItem, column: int, p: Vector2, length: float, thickness: float, angle: float, tint: Color) -> void:
+	region(canvas,"wall_caps",Vector2i(column,0),p,Vector2(length,thickness),false,tint,angle)
 
-static func doorway(canvas: CanvasItem, direction: int, column: int, p: Vector2, size: Vector2, tint: Color = Color.WHITE) -> void:
-	region(canvas,"doors",Vector2i(clampi(column,0,3),door_row(direction)),p,size,false,tint)
+# Tight source rectangles keep the front-facing northern facade continuous.
+static func north_wall(canvas: CanvasItem, column: int, p: Vector2, size: Vector2, tint: Color) -> void:
+	var source := Rect2(979,67,280,245) if column==0 else Rect2((column-1)*320+23,17,273,298)
+	canvas.draw_texture_rect_region(SHEETS.doors,Rect2(p-size*0.5,size),source,tint)
 
 static func weapon_sprite(canvas: CanvasItem, kind: int, p: Vector2, size: float, angle: float = 0.0, tint: Color = Color.WHITE) -> void:
 	region(canvas,"weapons_clean",Vector2i(clampi(kind,0,2),0),p,Vector2(size,size),false,tint,angle)

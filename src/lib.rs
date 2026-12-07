@@ -2,6 +2,14 @@ mod dungeon;
 mod weapon;
 mod game;
 use game::Game;
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct Snapshot<'a> {
+    #[serde(flatten)]
+    game: &'a Game,
+    pickup_target: Option<usize>,
+}
 use godot::classes::RefCounted;
 use godot::prelude::*;
 
@@ -24,7 +32,7 @@ impl WatchCore {
     }
     #[func]
     fn snapshot(&self) -> GString {
-        GString::from(serde_json::to_string(&self.game).unwrap_or_default().as_str())
+        GString::from(serde_json::to_string(&Snapshot { game: &self.game, pickup_target: self.game.pickup_target() }).unwrap_or_default().as_str())
     }
     #[func]
     fn restore(&mut self, bank: i32, rank: i32) {
