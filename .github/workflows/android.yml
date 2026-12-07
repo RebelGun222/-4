@@ -19,11 +19,12 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
+      - uses: android-actions/setup-android@v3
       - name: Install Android SDK and NDK
         shell: bash
         run: |
           set -euxo pipefail
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
       - name: Test and compile native libraries
         shell: bash
         run: |
@@ -52,6 +53,7 @@ jobs:
           cp -r "$RUNNER_TEMP/godot/templates/." "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
           chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          rm -f "$HOME/.android/debug.keystore"
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Cursed Watch,C=US" -keyalg RSA -keysize 2048 -validity 10000
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
@@ -88,7 +90,7 @@ jobs:
           test -s dist/android/CursedWatch.apk
           unzip -Z1 dist/android/CursedWatch.apk | grep -Fx 'lib/arm64-v8a/libcursed_watch.so'
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose dist/android/CursedWatch.apk
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging dist/android/CursedWatch.apk | head -n 20
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging dist/android/CursedWatch.apk | sed -n '1,20p'
       - uses: actions/upload-artifact@v4
         with:
           name: cursed-watch-android-arm64
