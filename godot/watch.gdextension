@@ -8,3 +8,6 @@ linux.debug.x86_64 = "res://bin/libcursed_watch.so"
 linux.release.x86_64 = "res://bin/libcursed_watch.so"
 windows.debug.x86_64 = "res://bin/cursed_watch.dll"
 windows.release.x86_64 = "res://bin/cursed_watch.dll"
+
+android.debug.arm64 = "res://bin/android/libcursed_watch.so"
+android.release.arm64 = "res://bin/android/libcursed_watch.so"

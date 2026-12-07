@@ -77,3 +77,84 @@ jobs:
           name: cursed-watch-${{ matrix.platform }}-x86_64
           path: dist/${{ matrix.platform }}/
           if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-arm64
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;28.1.13356709'
+      - name: Install Android SDK and NDK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;28.1.13356709"
+          mkdir -p "$HOME/.android"
+          test -f "$HOME/.android/debug.keystore" || keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Build ARM64 native extension
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_HOME/ndk/28.1.13356709/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
+          cargo test
+          cargo build --release
+          cargo build --release --target aarch64-linux-android
+          mkdir -p godot/bin/android dist/android
+          cp target/release/libcursed_watch.so godot/bin/
+          cp target/aarch64-linux-android/release/libcursed_watch.so godot/bin/android/
+      - name: Install Godot and export templates
+        shell: bash
+        run: |
+          set -euxo pipefail
+          url=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          mkdir -p "$RUNNER_TEMP/godot" "$HOME/.local/share/godot/export_templates/4.4.1.stable" "$HOME/.config/godot"
+          curl -fL --retry 3 "$url/Godot_v4.4.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          curl -fL --retry 3 "$url/Godot_v4.4.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
+          unzip -q "$RUNNER_TEMP/templates.zip" -d "$RUNNER_TEMP/godot"
+          cp -r "$RUNNER_TEMP/godot/templates/." "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+      - name: Touch tests and Android APK export
+        shell: bash
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          set -euxo pipefail
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          engine="$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          "$engine" --headless --path godot --editor --import
+          "$engine" --headless --path godot --script res://tests/mobile_test.gd
+          "$engine" --headless --path godot --quit-after 120 -- --smoke-test --touch-test 2>&1 | tee "$RUNNER_TEMP/mobile.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Invalid atlas" "$RUNNER_TEMP/mobile.log"; then exit 1; fi
+          "$engine" --headless --path godot --export-debug Android ../dist/android/CursedWatch-arm64.apk
+          test -s dist/android/CursedWatch-arm64.apk
+          unzip -l dist/android/CursedWatch-arm64.apk | grep 'lib/arm64-v8a/libcursed_watch.so'
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose dist/android/CursedWatch-arm64.apk
+          (cd dist/android && sha256sum CursedWatch-arm64.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cursed-watch-android-arm64-apk
+          path: dist/android/
+          if-no-files-found: error

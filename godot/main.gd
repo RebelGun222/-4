@@ -1,6 +1,7 @@
 extends Node2D
 
 const Art = preload("res://art.gd")
+const MobileControls = preload("res://mobile_controls.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
 const RED := Color("#b9474b")
@@ -34,6 +35,7 @@ var damage_numbers: Array = []
 var hit_sparks: Array = []
 var smoke_ticks: int = -1
 var debug_hitboxes: bool = false
+var mobile: MobileControls
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -45,6 +47,14 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	core = ClassDB.instantiate("WatchCore")
+	if OS.has_feature("android") or "--touch-test" in OS.get_cmdline_user_args():
+		var layer := CanvasLayer.new()
+		layer.layer=10
+		add_child(layer)
+		mobile=MobileControls.new()
+		layer.add_child(mobile)
+		mobile.action_requested.connect(touch_action)
+		Input.mouse_mode=Input.MOUSE_MODE_HIDDEN
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		smoke_ticks = 0
 		core.command("start")
@@ -60,6 +70,7 @@ func refresh() -> void:
 		return
 	var previous: Dictionary = state
 	state = parsed
+	if is_instance_valid(mobile): mobile.sync(state)
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
 	update_visuals(previous)
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
@@ -71,9 +82,20 @@ func refresh() -> void:
 		cfg.save(save_path)
 	queue_redraw()
 
+func touch_action(action: String) -> void:
+	if core==null: return
+	core.command(action)
+	refresh()
+
+func read_movement() -> Vector2:
+	return Vector2(
+		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
+		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
+
 func _physics_process(delta: float) -> void:
 	if core == null:
 		return
+	if is_instance_valid(mobile) and mobile.paused: return
 	clock += delta
 	effects = effects.filter(func(item): return clock-float(item.started)<float(item.duration))
 	corpses = corpses.filter(func(item): return clock-float(item.started)<float(item.duration))
@@ -86,10 +108,11 @@ func _physics_process(delta: float) -> void:
 		if smoke_ticks >= 12:
 			get_tree().quit(0 if state.get("mode") == "run" and state.get("enemies", []).size() > 0 else 1)
 		return
-	var movement := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
-		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
-	core.step(delta,movement,get_local_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	if is_instance_valid(mobile):
+		var player := v(state.player)
+		core.step(delta,mobile.movement,mobile.aim(player,state.enemies),mobile.fire())
+	else:
+		core.step(delta,read_movement(),get_local_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	refresh()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -99,7 +122,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.physical_keycode:
 		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
 		KEY_R: action = "reload"
-		KEY_SPACE: action = "dash"
+		KEY_SPACE:
+			var m := read_movement()
+			action = "dash:%f:%f" % [m.x,m.y]
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
@@ -613,6 +638,9 @@ func draw_minimap() -> void:
 			draw_rect(Rect2(p-Vector2(5,5),Vector2(10,10)),PALE,false,2)
 
 func draw_hud() -> void:
+	if is_instance_valid(mobile):
+		draw_mobile_hud()
+		return
 	var top := Vector2(0,-ROOM_OFFSET_Y)
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,106),Color("#191521"))
 	draw_rect(Rect2(0,103-ROOM_OFFSET_Y,960,3),Color("#68513d"))
@@ -650,6 +678,35 @@ func draw_hud() -> void:
 	txt(str(state.message),Vector2(40,606),18,PALE)
 	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар    F2: хитбоксы",Vector2(40,637),12,GREEN)
 
+func draw_mobile_hud() -> void:
+	var top := Vector2(0,-ROOM_OFFSET_Y)
+	draw_rect(Rect2(top,Vector2(960,96)),Color("#191521"))
+	txt("Этаж %d · %d/%d" % [int(state.floor),int(state.room)+1,state.map.size()],top+Vector2(24,25),19,GOLD)
+	bar(top+Vector2(24,36),200,float(state.hp)/maxf(1.0,float(state.max_hp)),RED,12)
+	txt("%d / %d" % [int(state.hp),int(state.max_hp)],top+Vector2(24,72),19,PALE)
+	icon("shard",top+Vector2(259,33),34)
+	txt(str(int(state.loot)),top+Vector2(283,40),19,GOLD)
+	icon("key",top+Vector2(259,70),30)
+	txt(str(int(state.keys)),top+Vector2(283,77),19,GOLD)
+	var w: Dictionary = state.weapon
+	Art.weapon_sprite(self,int(w.kind),top+Vector2(357,44),55.0)
+	txt("%s · T%d" % [w.name,int(w.tier)],top+Vector2(395,30),18,GOLD)
+	if int(w.magazine)>0:
+		txt("Болты %d/%d" % [int(state.ammo),int(w.magazine)],top+Vector2(395,57),17,PALE)
+	else:
+		txt("%.1f урон" % float(w.damage),top+Vector2(395,57),17,PALE)
+	draw_minimap()
+	# Keep bottom center readable without covering the two thumb zones.
+	draw_rect(Rect2(255,583,450,69),Color(0.08,0.06,0.10,0.86))
+	if state.pickup_target!=null:
+		var item: Dictionary = state.pickups[int(state.pickup_target)]
+		txt("%s · T%d" % [item.weapon.name,int(item.weapon.tier)],Vector2(268,605),17,GOLD)
+		txt("Урон %.1f → %.1f · Взять" % [w.damage,item.weapon.damage],Vector2(268,630),15,PALE)
+	else:
+		var message := str(state.message)
+		var short := message if message.length()<=48 else message.substr(0,47)+"…"
+		txt(short,Vector2(268,615),15,PALE)
+
 func draw_menu() -> void:
 	draw_floor()
 	for direction in [0,1,2,3]:
@@ -671,11 +728,14 @@ func draw_menu() -> void:
 	if state.mode == "hub":
 		txt("Начальное оружие: топор",Vector2(425,340),19)
 		txt("Найди кузнеца на этаже",Vector2(425,365),17,GOLD)
-		txt("Enter — в забег",Vector2(425,410),23,GOLD)
+		if not is_instance_valid(mobile): txt("Enter — в забег",Vector2(425,410),23,GOLD)
 	else:
 		txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
-		txt("Enter — вернуться",Vector2(425,410),20)
-	txt("WASD • ЛКМ • E • Space • R • Q",Vector2(192,513),18)
+		if not is_instance_valid(mobile): txt("Enter — вернуться",Vector2(425,410),20)
+	if is_instance_valid(mobile):
+		txt("Два стика · удерживай атаку · рывок",Vector2(192,513),18)
+	else:
+		txt("WASD • ЛКМ • E • Space • R • Q",Vector2(192,513),18)
 
 func _draw() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,724),INK)
