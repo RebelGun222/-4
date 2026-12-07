@@ -5,9 +5,9 @@ func _initialize() -> void:
 	var ok: bool = Art.validate()
 	ok = ok and Art.count("hero_native","idle")==4
 	ok = ok and Art.count("hero_native","death")==4
-	ok = ok and Art.door_row(0)==0 and Art.door_row(1)==1 and Art.door_row(2)==3 and Art.door_row(3)==2
-	ok = ok and Art.door_column(true,false,true)==0 and Art.door_column(false,false,true)==1
-	ok = ok and Art.door_column(true,true,true)==2 and Art.door_column(true,false,false)==3
+	ok = ok and Art.count("hero_strike","strike")==4
+	ok = ok and Art.wall_column(true,false,true)==1 and Art.wall_column(false,false,true)==2
+	ok = ok and Art.wall_column(true,true,true)==3 and Art.wall_column(true,false,false)==0
 	ok = ok and Art.count("hero","axe")==8
 	ok = ok and Art.progress_frame("hero","death",0.0)==0
 	ok = ok and Art.progress_frame("hero","death",1.0)==7
@@ -18,5 +18,5 @@ func _initialize() -> void:
 		push_error("Art atlas validation failed")
 		quit(1)
 		return
-	print("Art atlas bounds and playback checks passed (13 textures)")
+	print("Art atlas bounds and playback checks passed (%d textures)" % Art.SHEETS.size())
 	quit(0)
