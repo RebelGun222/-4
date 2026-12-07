@@ -34,6 +34,13 @@ var damage_numbers: Array = []
 var hit_sparks: Array = []
 var smoke_ticks: int = -1
 var debug_hitboxes: bool = false
+var paused := false
+var fire_pending := false
+var suppress_fire := false
+const MENU_ACTION := Rect2(414,379,250,45)
+const PAUSE_RESUME := Rect2(340,280,280,46)
+const PAUSE_QUIT := Rect2(340,342,280,46)
+var confirm_quit := false
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -60,6 +67,10 @@ func refresh() -> void:
 		return
 	var previous: Dictionary = state
 	state = parsed
+	if state.get("mode")!="run":
+		paused=false
+		confirm_quit=false
+		fire_pending=false
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
 	update_visuals(previous)
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
@@ -71,8 +82,53 @@ func refresh() -> void:
 		cfg.save(save_path)
 	queue_redraw()
 
+func read_movement() -> Vector2:
+	return Vector2(
+		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
+		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
+
+func toggle_pause() -> void:
+	if state.get("mode")!="run": return
+	paused=not paused
+	confirm_quit=false
+	fire_pending=false
+	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	queue_redraw()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and state.get("mode")=="run" and not paused:
+		paused=true
+		confirm_quit=false
+		fire_pending=false
+		suppress_fire=true
+		queue_redraw()
+
+func _input(event: InputEvent) -> void:
+	if core==null or not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	if not event.pressed:
+		suppress_fire=false
+		return
+	var mouse := get_local_mouse_position()
+	if paused:
+		if PAUSE_RESUME.has_point(mouse):
+			toggle_pause()
+		elif PAUSE_QUIT.has_point(mouse):
+			if confirm_quit: get_tree().quit()
+			else: confirm_quit=true
+		suppress_fire=true
+		get_viewport().set_input_as_handled()
+		queue_redraw()
+	elif state.get("mode")!="run":
+		if MENU_ACTION.has_point(mouse):
+			core.command("start" if state.get("mode")=="hub" else "hub")
+			refresh()
+		suppress_fire=true
+		get_viewport().set_input_as_handled()
+	else:
+		fire_pending=true
+
 func _physics_process(delta: float) -> void:
-	if core == null:
+	if core == null or paused:
 		return
 	clock += delta
 	effects = effects.filter(func(item): return clock-float(item.started)<float(item.duration))
@@ -86,20 +142,25 @@ func _physics_process(delta: float) -> void:
 		if smoke_ticks >= 12:
 			get_tree().quit(0 if state.get("mode") == "run" and state.get("enemies", []).size() > 0 else 1)
 		return
-	var movement := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
-		float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
-	core.step(delta,movement,get_local_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var firing := not suppress_fire and (fire_pending or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	fire_pending=false
+	core.step(delta,read_movement(),get_local_mouse_position(),firing)
 	refresh()
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if core == null or not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if event.physical_keycode==KEY_ESCAPE and state.get("mode")=="run":
+		toggle_pause()
+		return
+	if paused: return
 	var action := ""
 	match event.physical_keycode:
 		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
 		KEY_R: action = "reload"
-		KEY_SPACE: action = "dash"
+		KEY_SPACE:
+			var direction := read_movement()
+			action = "dash:%f:%f" % [direction.x,direction.y]
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
@@ -166,7 +227,6 @@ func update_visuals(previous: Dictionary) -> void:
 		hit_sparks.clear()
 		return
 	var p := v(state.player)
-	var aim := v(state.aim)
 	if state.time>previous.time:
 		hero_moving = p.distance_to(v(previous.player)) > 0.2
 	if int(state.release_id)!=int(previous.release_id) and int(state.weapon.kind)==1:
@@ -175,7 +235,9 @@ func update_visuals(previous: Dictionary) -> void:
 		dash_from = v(previous.player)
 		dash_to = p
 		start_hero("dash",0.20)
-		add_fx("dash",v(previous.player),Vector2(115,66),0.35,aim.angle())
+		var dash_direction := dash_to-dash_from
+		if dash_direction.length_squared()<0.01: dash_direction=v(state.move_aim)
+		add_fx("dash",dash_from,Vector2(115,66),0.35,dash_direction.angle())
 	if float(state.hp)<float(previous.hp)-0.01:
 		start_hero("hurt",0.27)
 		add_fx("impact",p,Vector2(68,39),0.22)
@@ -390,6 +452,8 @@ func draw_hero(p: Vector2) -> void:
 	var clip := "walk" if hero_moving else "idle"
 	var frame := Art.loop_frame(sheet,clip,clock,10.0 if hero_moving else 5.0)
 	var direction: Vector2 = v(state.attack_aim) if state.attacking else v(state.aim)
+	if hero_action=="dash" and clock-hero_started<hero_duration:
+		direction=(dash_to-dash_from).normalized() if dash_to.distance_squared_to(dash_from)>0.01 else v(state.move_aim)
 	var flip := direction.x<0.0
 	var side := -1.0 if flip else 1.0
 	var hand := Vector2(12,9)
@@ -648,7 +712,7 @@ func draw_hud() -> void:
 		draw_weapon_card(state.pickups[int(state.pickup_target)])
 		return
 	txt(str(state.message),Vector2(40,606),18,PALE)
-	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар    F2: хитбоксы",Vector2(40,637),12,GREEN)
+	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар    Esc: пауза",Vector2(40,637),12,GREEN)
 
 func draw_menu() -> void:
 	draw_floor()
@@ -671,11 +735,30 @@ func draw_menu() -> void:
 	if state.mode == "hub":
 		txt("Начальное оружие: топор",Vector2(425,340),19)
 		txt("Найди кузнеца на этаже",Vector2(425,365),17,GOLD)
-		txt("Enter — в забег",Vector2(425,410),23,GOLD)
+		draw_menu_button(MENU_ACTION,"Начать забег · Enter")
 	else:
 		txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
-		txt("Enter — вернуться",Vector2(425,410),20)
+		draw_menu_button(MENU_ACTION,"Вернуться · Enter")
 	txt("WASD • ЛКМ • E • Space • R • Q",Vector2(192,513),18)
+
+func draw_menu_button(rect: Rect2, caption: String) -> void:
+	var hover := rect.has_point(get_local_mouse_position())
+	draw_rect(rect,Color("#40313a") if hover else Color("#2d2530"))
+	draw_rect(rect,GOLD,false,1.5)
+	var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+	txt(caption,rect.get_center()+Vector2(-width*0.5,6),18,GOLD)
+
+func draw_pause() -> void:
+	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.78))
+	draw_rect(Rect2(298,207,364,230),Color("#211b2a"))
+	draw_rect(Rect2(298,207,364,230),GOLD,false,2)
+	txt("ПАУЗА",Vector2(425,257),27,GOLD)
+	draw_menu_button(PAUSE_RESUME,"Продолжить · Esc")
+	draw_menu_button(PAUSE_QUIT,"Подтвердить выход" if confirm_quit else "Выйти из игры")
+	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,418),14,PALE)
+
+func _process(_delta: float) -> void:
+	if paused or state.get("mode")!="run": queue_redraw()
 
 func _draw() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,724),INK)
@@ -685,5 +768,6 @@ func _draw() -> void:
 	if state.mode == "run":
 		draw_run()
 		draw_hud()
+		if paused: draw_pause()
 	else:
 		draw_menu()
