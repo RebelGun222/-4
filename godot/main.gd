@@ -38,6 +38,7 @@ var smoke_ticks: int = -1
 var debug_hitboxes: bool = false
 
 func _ready() -> void:
+	print("CW_STARTUP: scene ready")
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if not Art.validate():
 		get_tree().quit(1)
@@ -46,7 +47,12 @@ func _ready() -> void:
 		push_error("WatchCore GDExtension missing. Build Rust library first.")
 		get_tree().quit(1)
 		return
+	print("CW_STARTUP: atlases and WatchCore class verified")
 	core = ClassDB.instantiate("WatchCore")
+	if core==null:
+		push_error("WatchCore instantiation failed")
+		get_tree().quit(1)
+		return
 	if OS.has_feature("android") or "--mobile-test" in OS.get_cmdline_user_args():
 		if OS.has_feature("android"):
 			get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
@@ -65,6 +71,13 @@ func _ready() -> void:
 		if cfg.load(save_path) == OK:
 			core.restore(int(cfg.get_value("meta", "bank", 0)), int(cfg.get_value("meta", "rank", 0)))
 	refresh()
+	if OS.has_feature("android"):
+		report_android_ready()
+
+func report_android_ready() -> void:
+	await RenderingServer.frame_post_draw
+	if state.get("mode")=="hub" and is_instance_valid(mobile):
+		print("CW_STARTUP_READY")
 
 func refresh() -> void:
 	var parsed = JSON.parse_string(core.snapshot())
