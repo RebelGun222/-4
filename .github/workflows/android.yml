@@ -26,6 +26,7 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
+          cargo generate-lockfile
           cargo test --locked
           cargo build --locked --release
           mkdir -p godot/bin/android/arm64
