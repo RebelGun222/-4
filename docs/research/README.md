@@ -58,3 +58,5 @@
 - [№ 18 — Crab Champions](dossiers/018-crab-champions.md), экономика первого магазина и награда за движение.
 - [№ 19 — The Binding of Isaac (2011)](dossiers/019-the-binding-of-isaac.md), необязательные тайники и границы оригинального демо.
 - [№ 20 — Gunfire Reborn](dossiers/020-gunfire-reborn.md), слои сборки и проверка изменений при сохранении.
+- [№ 21 — Vampire Crawlers](dossiers/021-vampire-crawlers.md), очередность действий и завершение боя.
+- [№ 22 — Halls of Torment](dossiers/022-halls-of-torment.md), вынос находок и сохранение последствий.
