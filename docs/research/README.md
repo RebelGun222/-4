@@ -44,3 +44,5 @@
 - [№ 4 — The Binding of Isaac: Rebirth](dossiers/004-isaac-rebirth.md), прямой ориентир по комнатам и взаимодействию эффектов.
 - [№ 5 — R.E.P.O.](dossiers/005-repo.md), цена перевозки и состояния перехода.
 - [№ 6 — Dead Cells](dossiers/006-dead-cells.md), атаки, генерация и отдельные правила помощи.
+- [№ 7 — PEAK](dossiers/007-peak.md), понятная цель, повторяемые маршруты и цена ошибки.
+- [№ 8 — Risk of Rain 2](dossiers/008-risk-of-rain-2.md), эскалация, синергии и защита от циклических эффектов.
