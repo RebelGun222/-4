@@ -40,3 +40,5 @@
 
 - [№ 1 — Hades](dossiers/001-hades.md), исследование по официальным материалам начато.
 - [№ 2 — Vampire Survivors](dossiers/002-vampire-survivors.md), документальный разбор начат, браузерный запуск не дошёл до меню.
+- [№ 3 — Deep Rock Galactic](dossiers/003-deep-rock-galactic.md), пограничный ориентир по задаче, ролям и возвращению.
+- [№ 4 — The Binding of Isaac: Rebirth](dossiers/004-isaac-rebirth.md), прямой ориентир по комнатам и взаимодействию эффектов.
