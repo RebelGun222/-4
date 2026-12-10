@@ -42,3 +42,5 @@
 - [№ 2 — Vampire Survivors](dossiers/002-vampire-survivors.md), документальный разбор начат, браузерный запуск не дошёл до меню.
 - [№ 3 — Deep Rock Galactic](dossiers/003-deep-rock-galactic.md), пограничный ориентир по задаче, ролям и возвращению.
 - [№ 4 — The Binding of Isaac: Rebirth](dossiers/004-isaac-rebirth.md), прямой ориентир по комнатам и взаимодействию эффектов.
+- [№ 5 — R.E.P.O.](dossiers/005-repo.md), цена перевозки и состояния перехода.
+- [№ 6 — Dead Cells](dossiers/006-dead-cells.md), атаки, генерация и отдельные правила помощи.
