@@ -52,3 +52,5 @@
 - [№ 12 — HoloCure](dossiers/012-holocure.md), сочетания оружия и граница между основным и побочным контентом.
 - [№ 13 — Content Warning](dossiers/013-content-warning.md), риск, доставка результата и повторное получение награды.
 - [№ 14 — Muck](dossiers/014-muck.md), подготовка до смены угрозы и цена дневного выбора.
+- [№ 15 — Noita](dossiers/015-noita.md), читаемые цепочки и предел сложности симуляции.
+- [№ 16 — Enter the Gungeon](dossiers/016-enter-the-gungeon.md), переход между комнатами, уклонение и награды.
