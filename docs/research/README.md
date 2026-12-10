@@ -54,3 +54,5 @@
 - [№ 14 — Muck](dossiers/014-muck.md), подготовка до смены угрозы и цена дневного выбора.
 - [№ 15 — Noita](dossiers/015-noita.md), читаемые цепочки и предел сложности симуляции.
 - [№ 16 — Enter the Gungeon](dossiers/016-enter-the-gungeon.md), переход между комнатами, уклонение и награды.
+- [№ 17 — Megabonk](dossiers/017-megabonk.md), порядок эффектов и захват ввода при открытии меню.
+- [№ 18 — Crab Champions](dossiers/018-crab-champions.md), экономика первого магазина и награда за движение.
