@@ -60,3 +60,5 @@
 - [№ 20 — Gunfire Reborn](dossiers/020-gunfire-reborn.md), слои сборки и проверка изменений при сохранении.
 - [№ 21 — Vampire Crawlers](dossiers/021-vampire-crawlers.md), очередность действий и завершение боя.
 - [№ 22 — Halls of Torment](dossiers/022-halls-of-torment.md), вынос находок и сохранение последствий.
+- [№ 23 — Skul](dossiers/023-skul-the-hero-slayer.md), смена боевой роли и границы инвентаря.
+- [№ 24 — BlazBlue Entropy Effect](dossiers/024-blazblue-entropy-effect.md), воспроизводимые проверки приёмов и отделение эффектов от косметики.
