@@ -1,6 +1,8 @@
 extends Node2D
 
 const Art = preload("res://art.gd")
+const WATCHHOUSE_FLOOR: Texture2D = preload("res://assets/watchhouse_floor.webp")
+const WATCHHOUSE_TIMBER: Texture2D = preload("res://assets/watchhouse_timber.webp")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
 const RED := Color("#b9474b")
@@ -324,16 +326,24 @@ func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
 	var shade: Color = [Color("#acb9a2"),Color("#cba8aa"),Color("#aa9ac6")][floor_number-1]
 	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
-	var width: float = 884.0/12.0
-	var height: float = 450.0/6.0
-	for y in range(6):
-		for x in range(12):
-			var variant: int = (x*17+y*23+floor_number*3)%11
-			var tile: int = variant%5 if variant<6 else 0
-			if floor_number==3 and variant==8:
-				tile=5
-			# No overlap: all tiles use the same exact grid.
-			prop("floor"+str(tile),Vector2(38+(float(x)+0.5)*width,108+(float(y)+0.5)*height),Vector2(width,height),shade)
+	if is_watchhouse():
+		draw_texture_rect(WATCHHOUSE_FLOOR,Rect2(38,108,884,450),false)
+		# A cooler shadow at the edge, leaving actor silhouettes unaffected.
+		for i in range(10):
+			var inset := float(i)*4.0
+			var edge := Rect2(38+inset,108+inset,884-2.0*inset,450-2.0*inset)
+			draw_rect(edge,Color(0.054,0.091,0.13,0.20-float(i)*0.014),false,4)
+	else:
+		var width: float = 884.0/12.0
+		var height: float = 450.0/6.0
+		for y in range(6):
+			for x in range(12):
+				var variant: int = (x*17+y*23+floor_number*3)%11
+				var tile: int = variant%5 if variant<6 else 0
+				if floor_number==3 and variant==8:
+					tile=5
+				# No overlap: all tiles use the same exact grid.
+				prop("floor"+str(tile),Vector2(38+(float(x)+0.5)*width,108+(float(y)+0.5)*height),Vector2(width,height),shade)
 	# Flat floor detail is always under actors.
 	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
 	prop("skull",Vector2(870,497),Vector2(36,36))
@@ -347,6 +357,9 @@ func draw_floor() -> void:
 			var center := Vector2(480,557) if d==2 else Vector2(38 if d==3 else 922,333)
 			var sill := Vector2(96,27) if d==2 else Vector2(27,96)
 			prop("floor0",center,sill,wall_tint().darkened(0.18))
+
+func is_watchhouse() -> bool:
+	return state.get("mode") == "run" and int(state.get("floor",0)) == 1 and int(state.get("room",-1)) == 0
 
 func room_data() -> Dictionary:
 	return state.map[int(state.room)] if state.get("mode")=="run" and not state.map.is_empty() else {}
@@ -362,6 +375,9 @@ func draw_wall(direction: int) -> void:
 	var column := Art.wall_column(open,locked,exists)
 	var tint := wall_tint()
 	if direction==0:
+		if is_watchhouse():
+			draw_watchhouse_north(exists,column)
+			return
 		# North faces the player. Its lower edge meets the rear edge of the floor.
 		var cell := 912.0/9.0
 		for i in 9:
@@ -381,9 +397,32 @@ func draw_wall(direction: int) -> void:
 	for side in [-1,1]:
 		for i in (4 if south else 2):
 			var offset: float = side*(gate_span*0.5+(i+0.5)*segment)
-			Art.wall_cap(self,0,center+axis*offset,segment+1,thickness,angle,tint)
+			if is_watchhouse():
+				draw_watchhouse_beam(center+axis*offset,segment+1,thickness,angle)
+			else:
+				Art.wall_cap(self,0,center+axis*offset,segment+1,thickness,angle,tint)
 	if exists:
 		Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
+
+func draw_watchhouse_north(has_door: bool, column: int) -> void:
+	var rect := Rect2(24,73,912,54)
+	draw_texture_rect(WATCHHOUSE_TIMBER,rect,false)
+	draw_rect(Rect2(24,73,912,4),Color("#504136"))
+	draw_rect(Rect2(24,119,912,8),Color("#242023"))
+	for x in [45,221,411,549,739,915]:
+		draw_rect(Rect2(x-8,72,16,57),Color("#2a211e"))
+		draw_line(Vector2(x-5,75),Vector2(x-5,125),Color("#625043"),2)
+		draw_circle(Vector2(x+2,83),2,Color("#97816b"))
+	if has_door:
+		Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),Color("#c1aa91"))
+
+func draw_watchhouse_beam(center: Vector2, width: float, thickness: float, angle: float) -> void:
+	draw_set_transform(center,angle)
+	var rect := Rect2(-width*0.5,-thickness*0.5,width,thickness)
+	draw_texture_rect(WATCHHOUSE_TIMBER,rect,false,Color("#a99b89"))
+	draw_line(rect.position,rect.position+Vector2(width,0),Color("#645449"),2)
+	draw_line(rect.end-Vector2(width,0),rect.end,Color("#231c1b"),3)
+	draw_set_transform(Vector2.ZERO)
 
 func prop_at_feet(name: String, feet: Vector2, limit: Vector2, tint: Color = Color.WHITE) -> void:
 	var size: Vector2 = Art.prop_size(name,limit)
@@ -584,7 +623,7 @@ func draw_run() -> void:
 	draw_floor()
 	for direction in [0,1,3]:
 		draw_wall(direction)
-	if int(state.floor) == 1 and int(state.room) == 0:
+	if is_watchhouse():
 		draw_opening_hearth()
 	for t in state.traps:
 		var p := v(t)
@@ -715,43 +754,52 @@ func draw_minimap() -> void:
 		if i==int(state.room):
 			draw_rect(Rect2(p-Vector2(5,5),Vector2(10,10)),PALE,false,2)
 
+func hud_note() -> String:
+	if not opening_prompt().is_empty() and not state.get("book_open",false):
+		return "У очага лежит лист. Прочитай его или отбейся."
+	return str(state.get("message",""))
+
 func draw_hud() -> void:
 	var top := Vector2(0,-ROOM_OFFSET_Y)
-	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,106),Color("#191521"))
-	draw_rect(Rect2(0,103-ROOM_OFFSET_Y,960,3),Color("#68513d"))
-	draw_rect(Rect2(0,578,960,80),Color("#191521"))
-	draw_rect(Rect2(0,578,960,2),Color("#68513d"))
-	txt("ЭТАЖ %d / 3  •  КОМНАТА %d/%d" % [int(state.floor),int(state.room)+1,state.map.size()],top+Vector2(35,24),17,GOLD)
-	bar(top+Vector2(38,35),235,float(state.hp)/float(state.max_hp),RED,11)
-	txt("HP %d/%d" % [int(state.hp),int(state.max_hp)],top+Vector2(38,67),15)
-	txt("SID: "+str(state.seed_text),top+Vector2(38,90),13,PALE)
-	icon("shard",top+Vector2(307,38),33)
-	txt(str(int(state.loot)),top+Vector2(328,44),17,GOLD)
-	icon("key",top+Vector2(307,78),33)
-	txt(str(int(state.keys)),top+Vector2(328,84),17,GOLD)
+	draw_rect(Rect2(24,top.y+11,239,77),Color("#151c22"))
+	draw_line(top+Vector2(24,89),top+Vector2(263,89),Color("#4a4941"),1)
+	txt("Жизнь дозорного",top+Vector2(40,34),16,PALE)
+	var health := clampf(float(state.hp)/maxf(1.0,float(state.max_hp)),0.0,1.0)
+	draw_rect(Rect2(top+Vector2(40,44),Vector2(200,8)),Color("#342a29"))
+	draw_rect(Rect2(top+Vector2(40,44),Vector2(200.0*health,8)),Color("#d07960"))
+	txt("%d / %d" % [int(state.hp),int(state.max_hp)],top+Vector2(40,73),15,PALE)
+	txt("Этаж %d из 3" % int(state.floor),top+Vector2(152,73),14,Color("#b2a292"))
 	var weapon: Dictionary = state.weapon
-	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(392,45),57.0)
-	txt("%s · T%d" % [weapon.name,int(weapon.tier)],top+Vector2(425,31),17,GOLD)
-	txt("%.1f урон · %.2f с · %d дальн." % [float(state.current_damage),float(weapon.cooldown),int(weapon.range)],top+Vector2(425,55),14,PALE)
+	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(309,49),47.0)
+	txt(str(weapon.name),top+Vector2(339,35),17,PALE)
+	var info := "Урон  %s" % str(snappedf(float(state.current_damage),0.1))
 	if int(weapon.magazine)>0:
-		if float(state.reload)>0.0:
-			txt("Перезарядка · %.1f с" % float(state.reload),top+Vector2(425,80),14,GOLD)
-		else:
-			txt("R · Болты %d/%d" % [int(state.ammo),int(weapon.magazine)],top+Vector2(425,80),14,GREEN)
-	icon("amulet",top+Vector2(660,35),37)
-	txt("+%s%%" % str(snappedf(float(state.passive)*4.5,0.1)),top+Vector2(636,76),13,GOLD)
-	icon("brew",top+Vector2(708,35),37)
-	txt("Q / %d" % int(state.active),top+Vector2(689,76),13,GOLD)
+		info += "  ·  %d/%d болтов" % [int(state.ammo),int(weapon.magazine)]
+	if float(state.reload)>0.0:
+		info = "Перезарядка · %.1f с" % float(state.reload)
+	txt(info,top+Vector2(339,61),15,Color("#c5ae91"))
+	if debug_hitboxes:
+		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(294,88),13,PALE)
+	icon("shard",top+Vector2(575,29),26)
+	txt(str(int(state.loot)),top+Vector2(594,35),16,GOLD)
+	if int(state.keys)>0:
+		icon("key",top+Vector2(639,29),25)
+		txt(str(int(state.keys)),top+Vector2(657,35),16,GOLD)
+	icon("brew",top+Vector2(575,66),26)
+	txt("Отвар  %d" % int(state.active),top+Vector2(593,72),14,PALE)
+	icon("dash",top+Vector2(667,66),26,Color.WHITE if float(state.dash)<=0.0 else Color("#64656b"))
+	txt("Рывок" if float(state.dash)<=0.0 else "%.1f с" % float(state.dash),top+Vector2(686,72),14,PALE)
 	if float(state.boost)>0.0:
-		txt("+20%% · %.1f с" % float(state.boost),top+Vector2(677,95),12,GREEN)
-	icon("dash",top+Vector2(754,35),37,Color.WHITE if float(state.dash)<=0.0 else Color(0.45,0.45,0.52,1))
-	txt("Space",top+Vector2(735,76),12,PALE)
+		txt("Отвар  ·  %.1f с" % float(state.boost),top+Vector2(554,91),13,GREEN)
 	draw_minimap()
 	if state.pickup_target!=null:
 		draw_weapon_card(state.pickups[int(state.pickup_target)])
 		return
-	txt(str(state.message),Vector2(40,606),18,PALE)
-	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар    Esc: пауза",Vector2(40,637),12,GREEN)
+	var note := hud_note()
+	if not note.is_empty():
+		txt(note,Vector2(32,606),18,PALE)
+	if is_watchhouse():
+		txt("WASD · идти      ЛКМ · бить      Space · рывок      Esc · пауза",Vector2(32,635),14,Color("#b2a292"))
 
 func menu_action_rect() -> Rect2:
 	return HUB_ACTION if state.get("mode") == "hub" else MENU_ACTION
@@ -810,7 +858,7 @@ func draw_hub() -> void:
 	txt("WASD · идти      ЛКМ · бить      Space · рывок",Vector2(67,627),16,PALE)
 
 func opening_prompt() -> String:
-	if state.get("mode") != "run" or int(state.get("floor",0)) != 1 or int(state.get("room",-1)) != 0:
+	if not is_watchhouse():
 		return ""
 	if state.get("name_fate") != "found" or state.get("book_open",false) or paused:
 		return ""

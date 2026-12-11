@@ -36,15 +36,19 @@ func run() -> void:
 	root.add_child(scene)
 	if not check(scene.state.mode == "hub" and scene.has_method("opening_prompt"), "Opening must expose a state-based prompt"):
 		return
-	if not check(scene.opening_prompt() == "", "No interact marker in hub"):
+	if not check(scene.opening_prompt() == "" and not scene.is_watchhouse(), "No interact marker or watchhouse in hub"):
 		return
 	if not check(await sample("new-hub.png"), "Failed to capture hub"):
 		return
 	key(scene, KEY_ENTER)
-	if not check(scene.state.mode == "run" and scene.opening_prompt().begins_with("B"), "The first room shows B before combat"):
+	if not check(scene.state.mode == "run" and scene.is_watchhouse() and scene.opening_prompt().begins_with("B") and "У очага" in scene.hud_note(), "The first room shows the watchhouse and B before combat"):
 		return
 	if not check(await sample("new-room.png"), "Failed to capture room"):
 		return
+	key(scene, KEY_F2)
+	if not check(scene.debug_hitboxes, "F2 restores debug information"):
+		return
+	key(scene, KEY_F2)
 	key(scene, KEY_B)
 	if not check(scene.state.book_open and scene.opening_prompt() == "", "Book opens and hides world prompt"):
 		return
