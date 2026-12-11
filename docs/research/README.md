@@ -78,3 +78,5 @@
 - [№ 38 — Gamble With Your Friends](dossiers/038-gamble-with-your-friends.md), общий запас и непротиворечивое подтверждение расхода.
 - [№ 39 — Downwell](dossiers/039-downwell.md), одно действие с двумя заметными последствиями.
 - [№ 40 — Spelunky 2](dossiers/040-spelunky-2.md), взаимосвязанные маршруты и приоритет предупреждения об атаке.
+- [№ 41 — Picayune Dreams](dossiers/041-picayune-dreams.md), сюжетный сигнал и смена боевой нагрузки.
+- [№ 42 — SYNTHETIK: Legion Rising](dossiers/042-synthetik-legion-rising.md), фазы действия, расход и восстановление после ошибки.
