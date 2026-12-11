@@ -10,6 +10,8 @@ const RED := Color("#b9474b")
 const GREEN := Color("#7db79a")
 const INK := Color("#13181d")
 const ROOM_OFFSET_Y := 52.0
+const MINIMAP_PANEL := Rect2(775,8-ROOM_OFFSET_Y,161,88)
+const FINAL_BOSS_PANEL := Rect2(634,580,302,48)
 const FERRYMAN_CELL_SIZE := Vector2(82,82)
 # Grip points are relative to the 82px rendered sprite center.
 const FERRYMAN_GRIPS := {
@@ -742,14 +744,7 @@ func draw_enemy(e: Dictionary) -> void:
 func draw_enemy_label(e: Dictionary) -> void:
 	var p := v(e.p)
 	var size := enemy_size(enemy_sheet(e,int(state.floor)))
-	if int(e.kind)==3:
-		var rect := Rect2(312,53,336,41)
-		draw_rect(rect,Color(0.10,0.08,0.08,0.92))
-		var title := "Печь на ногах"
-		var width := font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
-		txt(title,Vector2(480-width*0.5,70),16,GOLD)
-		bar(Vector2(326,80),308.0,float(e.hp)/float(e.max),RED,5)
-		return
+	if int(e.kind)==3: return
 	var radius: float = 31.0 if int(e.kind)==2 else 17.0
 	bar(p+Vector2(-radius,-size.y*0.53),radius*2.0,float(e.hp)/float(e.max),RED,5)
 	if int(e.kind)==2:
@@ -880,32 +875,57 @@ func draw_effect(fx: Dictionary) -> void:
 	var frame := Art.progress_frame("effects",fx.clip,(clock-float(fx.started))/float(fx.duration))
 	Art.anim(self,"effects",fx.clip,frame,fx.p,fx.size,false,Color.WHITE,float(fx.angle))
 
-func draw_minimap() -> void:
-	var current: Dictionary = state.map[int(state.room)]
-	var neighbours := PackedInt32Array(current.doors)
-	var origin := Vector2(835,51-ROOM_OFFSET_Y)
-	var cell: float = 12.0
-	for i in range(state.map.size()):
-		var room: Dictionary = state.map[i]
-		var visible: bool = bool(room.visited) or neighbours.has(i)
-		if not visible:
+# Fit the discovered shape without anchoring it on the current room.
+func minimap_centers(map: Array, current_index: int) -> Dictionary:
+	var neighbours := PackedInt32Array(map[current_index].doors)
+	var coords := {}
+	var low := Vector2.INF
+	var high := -Vector2.INF
+	for i in map.size():
+		var room: Dictionary = map[i]
+		if i != current_index and not room.visited and not neighbours.has(i):
 			continue
-		var p := origin+Vector2(float(room.x-current.x),float(room.y-current.y))*cell
-		for n in room.doors:
-			if int(n)<0:
-				continue
-			var other: Dictionary = state.map[int(n)]
-			if not other.visited and not neighbours.has(int(n)):
-				continue
-			var q := origin+Vector2(float(other.x-current.x),float(other.y-current.y))*cell
-			draw_line(p,q,Color("#806d75"),2)
+		var point := Vector2(float(room.x),float(room.y))
+		coords[i] = point
+		low = low.min(point)
+		high = high.max(point)
+	var span := high-low
+	var usable := MINIMAP_PANEL.size-Vector2(18,18)
+	var cell := minf(12.0,minf(usable.x/maxf(span.x,1.0),usable.y/maxf(span.y,1.0)))
+	var center := (high+low)*0.5
+	for i in coords:
+		coords[i] = MINIMAP_PANEL.get_center()+(coords[i]-center)*cell
+	return coords
+
+func draw_minimap() -> void:
+	var current := int(state.room)
+	var centers := minimap_centers(state.map,current)
+	draw_rect(MINIMAP_PANEL,Color(0.06,0.09,0.11,0.88))
+	draw_rect(MINIMAP_PANEL,Color("#4a4941"),false)
+	for i in centers:
+		for n in state.map[i].doors:
+			if int(n)>i and centers.has(int(n)):
+				draw_line(centers[i],centers[int(n)],Color("#806d75"),2)
+	for i in centers:
+		var room: Dictionary = state.map[i]
+		var p: Vector2 = centers[i]
 		var color := Color("#6a5a66") if not room.visited else (GREEN if room.cleared else RED)
 		if int(room.kind)==1: color=GOLD
 		if int(room.kind)==2: color=Color("#68bbd4")
 		if int(room.kind)==3: color=Color("#c27aff")
-		draw_rect(Rect2(p-Vector2(4,4),Vector2(8,8)),color)
-		if i==int(state.room):
-			draw_rect(Rect2(p-Vector2(5,5),Vector2(10,10)),PALE,false,2)
+		draw_rect(Rect2(p-Vector2(3.5,3.5),Vector2(7,7)),color)
+		if i==current:
+			draw_rect(Rect2(p-Vector2(4.5,4.5),Vector2(9,9)),PALE,false,1.5)
+
+func draw_final_boss_hud() -> void:
+	for enemy in state.enemies:
+		if int(enemy.kind)!=3: continue
+		var p := FINAL_BOSS_PANEL.position
+		draw_rect(FINAL_BOSS_PANEL,Color(0.12,0.09,0.09,0.94))
+		draw_rect(FINAL_BOSS_PANEL,Color("#66534a"),false)
+		txt("Печь на ногах",p+Vector2(14,20),16,GOLD)
+		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
+		return
 
 func hud_note() -> String:
 	if not opening_prompt().is_empty() and not state.get("book_open",false):
@@ -952,6 +972,7 @@ func draw_hud() -> void:
 	if float(state.boost)>0.0:
 		txt("Отвар  ·  %.1f с" % float(state.boost),top+Vector2(554,91),13,GREEN)
 	draw_minimap()
+	draw_final_boss_hud()
 	if state.pickup_target!=null:
 		draw_weapon_card(state.pickups[int(state.pickup_target)])
 		return
