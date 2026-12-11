@@ -245,11 +245,12 @@ impl Game {
                 }
                 "return" => {
                     self.name_fate = "return";
+                    dungeon::lower_pier_bridge(&mut self.map);
                     self.merchant_cost -= 4;
                     if self.map.iter().any(|room| room.kind == MERCHANT && room.upgraded) {
                         self.loot += 4;
                     }
-                    self.message = "Дарья вспомнила дорогу домой. Кузнец вернул ей долг.".into();
+                    self.message = "Дарья показала, как опустить настил. Кузнец ждёт.".into();
                 }
                 "close_book" => {}
                 _ => return,
@@ -718,6 +719,66 @@ mod name_tests {
             assert_eq!(g.merchant_cost, 10);
             g.start(26);
             assert_eq!(g.name_fate, "found");
+        }
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    fn distance(g: &Game, kind: u8) -> Option<usize> {
+        let mut q = std::collections::VecDeque::from([(0, 0)]);
+        let mut seen = vec![false; g.map.len()];
+        while let Some((id, d)) = q.pop_front() {
+            if seen[id] { continue }
+            seen[id] = true;
+            if g.map[id].kind == kind { return Some(d) }
+            for &n in &g.map[id].doors {
+                if n >= 0 && !g.map[n as usize].locked {
+                    q.push_back((n as usize, d + 1));
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn first_floor_shortcut_saves_two_rooms_without_locking_progress() {
+        for seed in 0..128 {
+            let mut g = Game::default();
+            g.start(seed);
+            assert_eq!(g.map[0].doors[1], -1);
+            let detour = (distance(&g, MERCHANT).unwrap(), distance(&g, BOSS).unwrap());
+            assert!(detour.0 >= 4 && detour.1 >= 4);
+            g.command("book");
+            g.command("close_book");
+            assert_eq!(g.map[0].doors[1], -1);
+            g.command("book");
+            g.command("burn");
+            assert_eq!((distance(&g, MERCHANT), distance(&g, BOSS)), (Some(detour.0), Some(detour.1)));
+            assert_eq!(g.map[0].doors[1], -1);
+            g.start(seed);
+            g.command("book");
+            g.command("return");
+            let junction = g.map[0].doors[1];
+            assert_eq!(junction, 3);
+            assert_eq!(g.map[junction as usize].doors[3], 0);
+            assert_eq!(g.map[0].doors[0], 1);
+            assert_eq!((distance(&g, MERCHANT), distance(&g, BOSS)), (Some(detour.0-2), Some(detour.1-2)));
+            g.door_delay = 0.;
+            assert!(!g.move_room(1));
+            g.map[0].cleared = true;
+            assert!(g.move_room(1));
+            assert_eq!(g.room, 3);
+            g.map[3].cleared = true;
+            assert!(!g.move_room(3));
+            g.door_delay = 0.;
+            assert!(g.move_room(3));
+            assert_eq!((g.room, g.keys), (0, 0));
+            g.start(seed);
+            assert_eq!(g.map[0].doors[1], -1);
+            assert_eq!(g.map[3].doors[3], -1);
         }
     }
 }

@@ -5,6 +5,13 @@ pub const COMBAT:u8=0;
 pub const TREASURE:u8=1;
 pub const MERCHANT:u8=2;
 pub const BOSS:u8=3;
+pub const PIER_HEARTH:usize=0;
+pub const PIER_JUNCTION:usize=3;
+
+pub fn lower_pier_bridge(rooms:&mut [Room]) {
+    rooms[PIER_HEARTH].doors[1]=PIER_JUNCTION as i32;
+    rooms[PIER_JUNCTION].doors[3]=PIER_HEARTH as i32;
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Room {
@@ -36,9 +43,20 @@ pub fn generate(seed:u64,floor:u8)->Vec<Room> {
     let target=6+usize::from(floor);
     let mut rooms=vec![Room::new(0,0)];
     let mut depths=vec![0usize];
+    // Keep a predictable choice at the hearth; the rest of the floor varies by seed.
+    // The missing edge from the hearth to the junction is the raised bridge.
+    let grown_from=if floor==1 {
+        rooms.extend([Room::new(0,-1),Room::new(1,-1),Room::new(1,0)]);
+        for (from,dir,to) in [(0,0,1),(1,1,2),(2,2,3)] {
+            rooms[from].doors[dir]=to as i32;
+            rooms[to].doors[(dir+2)%4]=from as i32;
+        }
+        depths.extend([1,2,3]);
+        PIER_JUNCTION
+    } else {0};
     while rooms.len()<target {
         let mut candidates=Vec::new();
-        for (i,r) in rooms.iter().enumerate() {
+        for (i,r) in rooms.iter().enumerate().skip(grown_from) {
             for (d,(dx,dy)) in DIRS.iter().enumerate() {
                 let x=r.x+dx;let y=r.y+dy;
                 if !rooms.iter().any(|q|q.x==x&&q.y==y) && x.abs()<=4 && y.abs()<=4 {
@@ -54,7 +72,7 @@ pub fn generate(seed:u64,floor:u8)->Vec<Room> {
     }
     let boss=(1..rooms.len()).max_by_key(|&i|(depths[i],i)).unwrap();
     rooms[boss].kind=BOSS;
-    let mut special:Vec<usize>=(1..rooms.len()).filter(|&i|i!=boss).collect();
+    let mut special:Vec<usize>=((grown_from+1)..rooms.len()).filter(|&i|i!=boss).collect();
     // Prefer dead-end special rooms, but never block the boss route with a lock.
     let shop_candidates:Vec<_>=special.iter().copied().filter(|&i|rooms[i].doors.iter().filter(|&&d|d>=0).count()==1).collect();
     let shop=if shop_candidates.is_empty(){special[rng.index(special.len())]}else{shop_candidates[rng.index(shop_candidates.len())]};

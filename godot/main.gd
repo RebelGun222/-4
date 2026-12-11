@@ -353,6 +353,32 @@ func draw_floor() -> void:
 			if floor_number == 1: prop("floor0",center,sill,wall_tint().darkened(0.18))
 			else: LowerFloors.threshold(self,floor_number,center,sill)
 
+		for d in 4:
+			var label := route_label(d)
+			if label.is_empty() or label == "Настил поднят": continue
+			draw_route_threshold(d,label == "Соляной обход")
+
+func route_label(direction: int) -> String:
+	var room := room_data()
+	if room.is_empty() or int(state.floor) != 1: return ""
+	var id := int(state.room)
+	if (id == 0 and direction == 0) or (id == 1 and direction == 2):
+		return "Соляной обход"
+	if (id == 0 and direction == 1) or (id == 3 and direction == 3):
+		return "Короткий настил" if int(room.doors[direction]) >= 0 else "Настил поднят"
+	return ""
+
+func draw_route_threshold(direction: int, salt: bool) -> void:
+	var gate: Vector2 = [Vector2(480,124),Vector2(906,333),Vector2(480,546),Vector2(54,333)][direction]
+	var along: Vector2 = [Vector2.DOWN,Vector2.LEFT,Vector2.UP,Vector2.RIGHT][direction]
+	var across := Vector2(-along.y,along.x)
+	var base := Color("#4d615d") if salt else Color("#5e4838")
+	var edge := Color("#8aa4a0") if salt else Color("#bd8c58")
+	for i in range(4):
+		var center := gate+along*(6.0+i*9.0)
+		draw_line(center-across*39,center+across*39,base.darkened(i*0.06),7.0)
+		draw_line(center-across*39-along*3,center+across*39-along*3,edge,1.0,true)
+
 func floor_visual_id() -> String:
 	if state.get("mode") != "run":
 		return ""
@@ -378,9 +404,10 @@ func wall_tint() -> Color:
 func draw_wall(direction: int) -> void:
 	var room := room_data()
 	var exists: bool = not room.is_empty() and int(room.doors[direction])>=0
+	var physical_door := exists or route_label(direction) == "Настил поднят"
 	var locked: bool = exists and bool(state.map[int(room.doors[direction])].locked)
 	var open: bool = exists and bool(room.cleared)
-	var column := Art.wall_column(open,locked,exists)
+	var column := Art.wall_column(open,locked,physical_door)
 	var depth := clampi(int(state.get("floor",1)),1,3)
 	var tint := Color("#a8b5b2") if depth == 1 else LowerFloors.tint(depth)
 	if direction==0:
@@ -396,7 +423,7 @@ func draw_wall(direction: int) -> void:
 	var axis := Vector2.RIGHT if south else Vector2.DOWN
 	var center := Vector2(480,557) if south else Vector2(38 if direction==3 else 922,333)
 	var half_span := 456.0 if south else 214.0
-	var gate_span := 200.0 if exists else 0.0
+	var gate_span := 200.0 if physical_door else 0.0
 	var segment := (half_span-gate_span*0.5)/(4.0 if south else 2.0)
 	var angle := 0.0 if south else PI*0.5
 	var thickness := 27.0
@@ -407,7 +434,7 @@ func draw_wall(direction: int) -> void:
 				FloodedStreet.rail(self,center+axis*offset,segment+1,thickness,angle)
 			else:
 				LowerFloors.rail(self,depth,center+axis*offset,segment+1,thickness,angle)
-	if exists:
+	if physical_door:
 		Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
 
 func prop_at_feet(name: String, feet: Vector2, limit: Vector2, tint: Color = Color.WHITE) -> void:
@@ -439,6 +466,13 @@ func draw_exits() -> void:
 	var centers := [Vector2(480,177),Vector2(854,333),Vector2(480,504),Vector2(106,333)]
 	for d in range(4):
 		var next: int = int(room.doors[d])
+		var label := route_label(d)
+		if not label.is_empty():
+			var tag_center: Vector2 = [Vector2(480,175),Vector2(831,305),Vector2(480,497),Vector2(130,305)][d]
+			var text_width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+			var tone := Color("#d6e9e6") if d % 2 == 0 else (Color("#b9aaa0") if next < 0 else GOLD)
+			draw_rect(Rect2(tag_center-Vector2(text_width*0.5+7,11),Vector2(text_width+14,22)),Color("#181f24"))
+			txt(label,tag_center+Vector2(-text_width*0.5,5),14,tone)
 		if next < 0: continue
 		var target: Dictionary = state.map[next]
 		var p: Vector2 = centers[d]
@@ -899,7 +933,8 @@ func draw_name_book() -> void:
 	txt("Книга имён · Дарья",Vector2(148,205),28,GOLD)
 	txt("В золе у очага уцелел лист. На обороте — клеймо кузнеца.",Vector2(148,246),18)
 	txt("1 · Сжечь имя. Огонь даст +20% урона до конца забега.",Vector2(148,291),19)
-	txt("2 · Вернуть. Дарья ждёт с отваром у кузнеца. Скидка — 4 осколка.",Vector2(148,329),19)
+	txt("2 · Вернуть имя. Дарья покажет короткий настил.",Vector2(148,329),19)
+	txt("У кузнеца она даст отвар, а цена снизится на 4 осколка.",Vector2(173,354),17)
 	txt("Имя одно.  Esc · отложить лист",Vector2(148,382),17,GOLD)
 
 func draw_pause() -> void:
