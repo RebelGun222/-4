@@ -110,3 +110,5 @@
 - [№ 70 — Windowkill](dossiers/070-windowkill.md), подтверждения и удерживаемый ввод после возврата фокуса.
 - [№ 71 — The Void Rains Upon Her Heart](dossiers/071-the-void-rains-upon-her-heart.md), различимые варианты атак и очистка последней фазы.
 - [№ 72 — Mortal Sin](dossiers/072-mortal-sin.md), окно риска при сочетании нескольких видов защиты.
+- [№ 73 — Escape From Duckov](dossiers/073-escape-from-duckov.md), граница между находкой и подтверждённой наградой.
+- [№ 74 — Relic Hunters Zero: Remix](dossiers/074-relic-hunters-zero-remix.md), раздельные правила прогресса для обычной вылазки и тренировки.
