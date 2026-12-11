@@ -80,3 +80,5 @@
 - [№ 40 — Spelunky 2](dossiers/040-spelunky-2.md), взаимосвязанные маршруты и приоритет предупреждения об атаке.
 - [№ 41 — Picayune Dreams](dossiers/041-picayune-dreams.md), сюжетный сигнал и смена боевой нагрузки.
 - [№ 42 — SYNTHETIK: Legion Rising](dossiers/042-synthetik-legion-rising.md), фазы действия, расход и восстановление после ошибки.
+- [№ 43 — Soulstone Survivors](dossiers/043-soulstone-survivors.md), совпадение предупреждений и фактического попадания.
+- [№ 44 — Magicraft](dossiers/044-magicraft.md), восстановление составных заклинаний и проверка сочетаний.
