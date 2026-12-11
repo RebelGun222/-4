@@ -15,7 +15,11 @@ impl V {
     fn bound(self)->Self {Self::new(self.x.clamp(54.,906.),self.y.clamp(124.,546.))}
 }
 #[derive(Clone,Serialize)]
-pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32}
+pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>}
+#[derive(Clone,Serialize)]
+pub struct Windup {pub remaining:f32,pub duration:f32,pub reach:f32,pub directions:Vec<V>}
+const HOSTILE_SHOT_SPEED:f32=215.;
+const HOSTILE_SHOT_LIFE:f32=3.;
 #[derive(Clone,Serialize)]
 pub struct Shot {pub clip:&'static str,pub p:V,pub v:V,pub life:f32,pub damage:f32,pub hostile:bool,pub slow:bool,pub knockback:f32}
 #[derive(Clone,Serialize)]
@@ -74,7 +78,7 @@ impl Game {
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
         let id=self.next_enemy_id;self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.});
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None});
     }
     fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
         self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon,ammo:weapon.map_or(0, |w| w.magazine),reload:0.});
@@ -103,7 +107,11 @@ impl Game {
             _=>"Зачисти комнату. Двери откроются.",
         }.into();
         if let Some(m)=self.memories[id].take() {
-            self.enemies=m.enemies;self.crates=m.crates;self.traps=m.traps;self.pickups=m.pickups;
+            self.enemies=m.enemies;
+            for e in &mut self.enemies {
+                if e.windup.take().is_some() {e.cd=e.cd.max(0.25);}
+            }
+            self.crates=m.crates;self.traps=m.traps;self.pickups=m.pickups;
             return
         }
         // Every room has its own RNG; exploration order does not change initial room contents.
@@ -283,8 +291,14 @@ impl Game {
     fn apply_hit(e:&mut Enemy,damage:f32,dir:V,knockback:f32,slow:bool,hits:&mut Vec<Hit>) {
         if e.hp<=0. {return}
         e.hp-=damage;e.hit=0.15;
-        let kb=if e.kind>=2 {knockback*0.2}else{knockback};
-        e.p=e.p.add(dir,kb).bound();
+        let boss_braced=e.windup.is_some()&&e.kind==3&&e.hp>0.;
+        if e.kind!=3||e.hp<=0. {
+            if e.windup.take().is_some() {e.cd=0.65;}
+        }
+        if !boss_braced {
+            let kb=if e.kind>=2 {knockback*0.2}else{knockback};
+            e.p=e.p.add(dir,kb).bound();
+        }
         if slow {e.slow=1.35;}
         hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.});
     }
@@ -346,17 +360,31 @@ impl Game {
         let mut hurt=0.;
         for e in &mut self.enemies {
             if e.hp<=0. {continue}
-            e.cd-=dt;e.slow=(e.slow-dt).max(0.);
+            e.slow=(e.slow-dt).max(0.);
+            if let Some(windup)=&mut e.windup {
+                windup.remaining-=dt;
+                if windup.remaining<=0. {
+                    for dir in e.windup.take().unwrap().directions {
+                        self.shots.push(Shot{clip:"enemy_fire",p:e.p,v:V::new(dir.x*HOSTILE_SHOT_SPEED,dir.y*HOSTILE_SHOT_SPEED),life:HOSTILE_SHOT_LIFE,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
+                    }
+                }
+                continue;
+            }
+            e.cd-=dt;
             let d=self.player.sub(e.p);let dist=d.len();let v=d.unit();
             let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
             if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
             if e.cd<=0.&&e.hit<=0. {
                 if e.kind==1||e.kind==3 {
-                    for k in if e.kind==3 {-1..=1}else{0..=0} {
-                        let angle=k as f32*0.28;let dir=V::new(v.x*angle.cos()-v.y*angle.sin(),v.x*angle.sin()+v.y*angle.cos());
-                        self.shots.push(Shot{clip:"enemy_fire",p:e.p,v:V::new(dir.x*215.,dir.y*215.),life:3.,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
-                    }
-                    e.cd=if e.kind==3 {1.15}else{1.9};
+                    let (duration,period,spread)=if e.kind==3 {(0.55,1.15,-1..=1)}else{(0.45,1.9,0..=0)};
+                    let offset=self.player.sub(e.p);
+                    let locked=if offset.len()>1. {offset.unit()}else if dist>0.1 {v}else {V::new(0.,1.)};
+                    let directions=spread.map(|k| {
+                        let angle=k as f32*0.28;
+                        V::new(locked.x*angle.cos()-locked.y*angle.sin(),locked.x*angle.sin()+locked.y*angle.cos())
+                    }).collect();
+                    e.windup=Some(Windup{remaining:duration,duration,reach:HOSTILE_SHOT_LIFE*HOSTILE_SHOT_SPEED,directions});
+                    e.cd=period-duration;
                 }else if dist<38. {hurt+=if e.kind==2 {10.}else{7.};e.cd=1.1;}
             }
         }
@@ -780,5 +808,88 @@ mod route_tests {
             assert_eq!(g.map[0].doors[1], -1);
             assert_eq!(g.map[3].doors[3], -1);
         }
+    }
+}
+
+#[cfg(test)]
+mod ranged_tell_tests {
+    use super::*;
+
+    fn isolated(kind:u8)->Game {
+        let mut g=Game::default();
+        g.start(26);
+        g.enemies.clear();
+        g.player=V::new(600.,330.);
+        g.spawn(kind,V::new(360.,330.));
+        g.enemies[0].cd=0.;
+        g
+    }
+    fn tick(g:&mut Game,dt:f32,dy:f32) {g.step(dt,0.,dy,480.,330.,false);}
+
+    #[test]
+    fn caster_holds_aim_and_the_book_freezes_the_windup() {
+        let mut g=isolated(1);
+        tick(&mut g,0.01,0.);
+        assert!(g.shots.is_empty(),"the caster fired before the warning");
+        let mark=g.enemies[0].windup.clone().unwrap();
+        let p=g.enemies[0].p;
+        g.book_open=true;
+        tick(&mut g,1.,1.);
+        assert_eq!(g.enemies[0].windup.as_ref().unwrap().remaining,mark.remaining);
+        g.book_open=false;
+        tick(&mut g,0.2,1.);
+        assert!(g.shots.is_empty());
+        assert!(g.player.y>350.);
+        assert_eq!(mark.reach,645.);
+        assert_eq!(g.enemies[0].p.sub(p).len(),0.);
+        tick(&mut g,0.3,0.);
+        assert_eq!(g.shots.len(),1);
+        assert!(g.shots[0].v.unit().sub(mark.directions[0]).len()<0.001);
+        assert_eq!(g.hp,100.);
+        tick(&mut g,0.2,0.);
+        assert_eq!(g.shots.len(),1);
+    }
+
+    #[test]
+    fn reentering_a_room_does_not_restore_a_pending_shot() {
+        let mut g=isolated(1);
+        tick(&mut g,0.01,0.);
+        assert!(g.enemies[0].windup.is_some());
+        g.save_room();
+        g.enter(0,V::new(600.,330.));
+        assert!(g.enemies[0].windup.is_none());
+        tick(&mut g,0.2,0.);
+        assert!(g.shots.is_empty());
+    }
+
+    #[test]
+    fn hit_interrupts_caster_but_boss_fan_is_fixed_until_death_or_fire() {
+        let mut g=isolated(1);
+        tick(&mut g,0.01,0.);
+        Game::apply_hit(&mut g.enemies[0],1.,V::new(1.,0.),18.,false,&mut g.hits);
+        assert!(g.enemies[0].windup.is_none());
+        tick(&mut g,0.5,0.);
+        assert!(g.shots.is_empty());
+
+        let mut boss=isolated(3);
+        tick(&mut boss,0.01,0.);
+        let origin=boss.enemies[0].p;
+        let mark=boss.enemies[0].windup.clone().unwrap();
+        assert_eq!(mark.directions.len(),3);
+        Game::apply_hit(&mut boss.enemies[0],1.,V::new(1.,0.),40.,false,&mut boss.hits);
+        tick(&mut boss,0.25,1.);
+        assert!(boss.shots.is_empty());
+        assert_eq!(boss.enemies[0].p.sub(origin).len(),0.);
+        tick(&mut boss,0.35,0.);
+        assert_eq!(boss.shots.len(),3);
+        for (shot,dir) in boss.shots.iter().zip(mark.directions) {
+            assert!(shot.v.unit().sub(dir).len()<0.001);
+        }
+
+        let mut dying=isolated(3);
+        tick(&mut dying,0.01,0.);
+        Game::apply_hit(&mut dying.enemies[0],999.,V::new(1.,0.),40.,false,&mut dying.hits);
+        tick(&mut dying,0.7,0.);
+        assert!(dying.enemies.is_empty() && dying.shots.is_empty());
     }
 }

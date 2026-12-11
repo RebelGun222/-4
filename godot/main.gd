@@ -613,6 +613,36 @@ func draw_ellipse_shadow(p: Vector2, radius: float) -> void:
 	draw_circle(Vector2.ZERO,radius,Color(0.02,0.01,0.04,0.40))
 	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
 
+# The core has already locked the vector. Only clip it to the visible floor.
+func ranged_marks(enemy: Dictionary) -> Array:
+	var windup = enemy.get("windup")
+	if windup == null: return []
+	var at := v(enemy.p)
+	var result := []
+	for raw in windup.directions:
+		var direction := v(raw)
+		var tx := INF if absf(direction.x)<0.001 else ((921.0 if direction.x>0 else 39.0)-at.x)/direction.x
+		var ty := INF if absf(direction.y)<0.001 else ((557.0 if direction.y>0 else 109.0)-at.y)/direction.y
+		var length := minf(minf(tx,ty),float(windup.reach))
+		if length>8.0 and is_finite(length):
+			result.append([at,at+direction*length])
+	return result
+
+func draw_ranged_tell(enemy: Dictionary) -> void:
+	var windup = enemy.get("windup")
+	if windup == null: return
+	var at := v(enemy.p)
+	var charge := clampf(1.0-float(windup.remaining)/float(windup.duration),0.0,1.0)
+	var ink := Color(0.16,0.07,0.06,0.66)
+	var warning := Color(1.0,0.48+0.18*charge,0.34,0.67+0.33*charge)
+	for mark in ranged_marks(enemy):
+		var origin: Vector2 = mark[0]
+		var limit: Vector2 = mark[1]
+		draw_dashed_line(origin,limit,ink,5.0,10.0,true)
+		draw_dashed_line(origin,limit,warning,2.0,10.0,true)
+	var radius := 18.0 if int(enemy.kind)==1 else 31.0
+	draw_arc(at,radius,-PI*0.5,-PI*0.5+TAU*maxf(0.05,charge),32,warning,2.8,true)
+
 func draw_enemy(e: Dictionary) -> void:
 	var p := v(e.p)
 	var sheet := enemy_sheet(e,int(state.floor))
@@ -623,7 +653,8 @@ func draw_enemy(e: Dictionary) -> void:
 	if not entry.is_empty() and str(entry.get("clip",""))!="" and clock-float(entry.started)<float(entry.duration):
 		clip = str(entry.clip)
 		frame = Art.progress_frame(sheet,clip,(clock-float(entry.started))/maxf(float(entry.duration),0.01))
-	var flip: bool = p.x>float(state.player.x)
+	var windup = e.get("windup")
+	var flip: bool = p.x>float(state.player.x) if windup==null else float(windup.directions[int(windup.directions.size()/2.0)].x)<0.0
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
@@ -675,6 +706,7 @@ func draw_run() -> void:
 	draw_ellipse_shadow(v(state.player),20.0)
 	for e in state.enemies: draw_ellipse_shadow(v(e.p),31.0 if int(e.kind)>=2 else 18.0)
 	for item in state.pickups: draw_ellipse_shadow(v(item.p),12.0)
+	for e in state.enemies: draw_ranged_tell(e)
 	if float(state.boost)>0.0:
 		draw_circle(v(state.player)+Vector2(0,9),23,Color(0.2,0.9,0.65,0.16))
 	if hero_action=="dash" and clock-hero_started<hero_duration:
