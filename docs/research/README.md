@@ -98,3 +98,5 @@
 - [№ 58 — Wizard of Legend](dossiers/058-wizard-of-legend.md), раздельная проверка двух приёмов, комбинации и снятия эффекта.
 - [№ 59 — Death Road to Canada](dossiers/059-death-road-to-canada.md), условия событий и последствия выбора на переправе.
 - [№ 60 — Dungreed](dossiers/060-dungreed.md), добровольный уход, гибель и завершение первой вылазки.
+- [№ 61 — Shape of Dreams](dossiers/061-shape-of-dreams.md), совпадение подсказки, индикатора и реальной готовности приёма.
+- [№ 62 — Dead Estate](dossiers/062-dead-estate.md), видимый выход и предупреждение в тесной боевой комнате.
