@@ -15,7 +15,9 @@ impl V {
     fn bound(self)->Self {Self::new(self.x.clamp(54.,906.),self.y.clamp(124.,546.))}
 }
 #[derive(Clone,Serialize)]
-pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>}
+pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>,pub melee:Option<MeleeWindup>}
+#[derive(Clone,Serialize)]
+pub struct MeleeWindup {pub remaining:f32,pub duration:f32,pub origin:V,pub aim:V,pub radius:f32,pub half:f32}
 #[derive(Clone,Serialize)]
 pub struct Windup {pub remaining:f32,pub duration:f32,pub reach:f32,pub directions:Vec<V>}
 const HOSTILE_SHOT_SPEED:f32=215.;
@@ -78,7 +80,7 @@ impl Game {
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
         let id=self.next_enemy_id;self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None});
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None,melee:None});
     }
     fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
         self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon,ammo:weapon.map_or(0, |w| w.magazine),reload:0.});
@@ -109,7 +111,9 @@ impl Game {
         if let Some(m)=self.memories[id].take() {
             self.enemies=m.enemies;
             for e in &mut self.enemies {
-                if e.windup.take().is_some() {e.cd=e.cd.max(0.25);}
+                let had_ranged=e.windup.take().is_some();
+                let had_melee=e.melee.take().is_some();
+                if had_ranged||had_melee {e.cd=e.cd.max(0.25);}
             }
             self.crates=m.crates;self.traps=m.traps;self.pickups=m.pickups;
             return
@@ -291,7 +295,10 @@ impl Game {
     fn apply_hit(e:&mut Enemy,damage:f32,dir:V,knockback:f32,slow:bool,hits:&mut Vec<Hit>) {
         if e.hp<=0. {return}
         e.hp-=damage;e.hit=0.15;
-        let boss_braced=e.windup.is_some()&&e.kind==3&&e.hp>0.;
+        let boss_braced=e.hp>0.&&((e.kind==3&&e.windup.is_some())||(e.kind==2&&e.melee.is_some()));
+        if e.kind!=2||e.hp<=0. {
+            if e.melee.take().is_some() {e.cd=0.45;}
+        }
         if e.kind!=3||e.hp<=0. {
             if e.windup.take().is_some() {e.cd=0.65;}
         }
@@ -370,6 +377,16 @@ impl Game {
                 }
                 continue;
             }
+            if let Some(mark)=&mut e.melee {
+                mark.remaining-=dt;
+                if mark.remaining<=0. {
+                    if Self::in_attack_sector(self.player.sub(mark.origin),mark.aim,mark.radius,mark.half) {
+                        hurt+=if e.kind==2 {10.}else{7.};
+                    }
+                    e.melee=None;
+                }
+                continue;
+            }
             e.cd-=dt;
             let d=self.player.sub(e.p);let dist=d.len();let v=d.unit();
             let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
@@ -385,7 +402,15 @@ impl Game {
                     }).collect();
                     e.windup=Some(Windup{remaining:duration,duration,reach:HOSTILE_SHOT_LIFE*HOSTILE_SHOT_SPEED,directions});
                     e.cd=period-duration;
-                }else if dist<38. {hurt+=if e.kind==2 {10.}else{7.};e.cd=1.1;}
+                }else{
+                    let (duration,radius,half)=if e.kind==2 {(0.54,56.,1.04)}else{(0.34,42.,0.82)};
+                    let offset=self.player.sub(e.p);
+                    if offset.len()<radius-4. {
+                        let aim=if offset.len()>0.001 {offset.unit()}else{V::new(0.,1.)};
+                        e.melee=Some(MeleeWindup{remaining:duration,duration,origin:e.p,aim,radius,half});
+                        e.cd=1.1-duration;
+                    }
+                }
             }
         }
         for s in &mut self.shots {
@@ -891,5 +916,64 @@ mod ranged_tell_tests {
         Game::apply_hit(&mut dying.enemies[0],999.,V::new(1.,0.),40.,false,&mut dying.hits);
         tick(&mut dying,0.7,0.);
         assert!(dying.enemies.is_empty() && dying.shots.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod melee_tell_tests {
+    use super::*;
+
+    fn isolated(kind:u8)->Game {
+        let mut g=Game::default();
+        g.start(26);
+        g.enemies.clear();
+        g.player=V::new(510.,330.);
+        g.spawn(kind,V::new(480.,330.));
+        g.enemies[0].cd=0.;
+        g
+    }
+
+    #[test]
+    fn melee_warns_before_damage_and_will_not_track_around_the_enemy() {
+        for kind in [0,2] {
+            let mut g=isolated(kind);
+            g.step(0.01,0.,0.,0.,0.,false);
+            assert_eq!(g.hp,100.,"damage occurred without a warning");
+            let mark=g.enemies[0].melee.clone().expect("melee warning");
+            assert!(g.player.sub(mark.origin).len()<mark.radius);
+            g.book_open=true;
+            g.step(1.,0.,0.,0.,0.,false);
+            assert_eq!(g.enemies[0].melee.as_ref().unwrap().remaining,mark.remaining);
+            g.book_open=false;
+            g.step(mark.duration+0.01,0.,0.,0.,0.,false);
+            assert_eq!(g.hp,if kind==2 {90.}else{93.});
+            assert!(g.enemies[0].melee.is_none());
+            g.step(0.05,0.,0.,0.,0.,false);
+            assert_eq!(g.hp,if kind==2 {90.}else{93.});
+
+            let mut side=isolated(kind);
+            side.step(0.01,0.,0.,0.,0.,false);
+            let mark=side.enemies[0].melee.clone().unwrap();
+            // The player stays within reach but sidesteps behind the fixed origin.
+            side.player=mark.origin.add(mark.aim,-20.);
+            side.step(mark.duration,0.,0.,0.,0.,false);
+            assert_eq!(side.hp,100.);
+        }
+    }
+
+    #[test]
+    fn melee_interrupts_the_small_enemy_but_not_a_surviving_guard() {
+        for kind in [0,2] {
+            let mut g=isolated(kind);
+            g.step(0.01,0.,0.,0.,0.,false);
+            let mark=g.enemies[0].melee.clone().unwrap();
+            Game::apply_hit(&mut g.enemies[0],2.,V::new(1.,0.),12.,false,&mut g.hits);
+            assert_eq!(g.enemies[0].melee.is_some(),kind==2);
+            if kind==2 {assert_eq!(g.enemies[0].p.sub(mark.origin).len(),0.);}
+            Game::apply_hit(&mut g.enemies[0],999.,V::new(1.,0.),12.,false,&mut g.hits);
+            g.step(0.6,0.,0.,0.,0.,false);
+            assert!(g.enemies.is_empty());
+            assert_eq!(g.hp,100.);
+        }
     }
 }

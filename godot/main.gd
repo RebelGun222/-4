@@ -296,7 +296,9 @@ func update_visuals(previous: Dictionary) -> void:
 		var sheet := enemy_sheet(e,int(state.floor))
 		var old: Dictionary = old_enemies.get(id,{})
 		if not old.is_empty():
-			if float(e.cd)>float(old.cd)+0.01:
+			if old.get("melee")!=null and e.get("melee")==null and float(e.hp)>=float(old.hp)-0.01:
+				enemy_actions[id] = {"clip":"attack","started":clock-0.15,"duration":0.28}
+			elif e.get("melee")==null and old.get("melee")==null and float(e.cd)>float(old.cd)+0.01:
 				var clip: String = "cast" if sheet == "temnogob" else "attack"
 				enemy_actions[id] = {"clip":clip,"started":clock,"duration":0.48}
 			if float(e.hp)<float(old.hp)-0.01:
@@ -656,6 +658,29 @@ func draw_ranged_tell(enemy: Dictionary) -> void:
 	var radius := 18.0 if int(enemy.kind)==1 else 31.0
 	draw_arc(at,radius,-PI*0.5,-PI*0.5+TAU*maxf(0.05,charge),32,warning,2.8,true)
 
+func melee_polygon(mark: Dictionary) -> PackedVector2Array:
+	var origin := v(mark.origin)
+	var axis: float = v(mark.aim).angle()
+	var half := float(mark.half)
+	var radius := float(mark.radius)
+	var sector := PackedVector2Array([origin])
+	for i in range(25):
+		sector.append(origin+Vector2.from_angle(axis-half+2.0*half*float(i)/24.0)*radius)
+	return sector
+
+func draw_foe_melee(enemy: Dictionary) -> void:
+	var mark = enemy.get("melee")
+	if mark==null: return
+	var charge := clampf(1.0-float(mark.remaining)/float(mark.duration),0.0,1.0)
+	var edge := Color(1.0,0.48+0.15*charge,0.33,0.78+0.22*charge)
+	var floor_clip := PackedVector2Array([Vector2(39,109),Vector2(921,109),Vector2(921,557),Vector2(39,557)])
+	for sector in Geometry2D.intersect_polygons(melee_polygon(mark),floor_clip):
+		draw_colored_polygon(sector,Color(0.84,0.21,0.12,0.24+0.19*charge))
+		var loop: PackedVector2Array = sector.duplicate()
+		loop.append(sector[0])
+		draw_polyline(loop,Color(0.13,0.04,0.02,0.86),5.0,true)
+		draw_polyline(loop,edge,2.4,true)
+
 func draw_enemy(e: Dictionary) -> void:
 	var p := v(e.p)
 	var sheet := enemy_sheet(e,int(state.floor))
@@ -668,6 +693,12 @@ func draw_enemy(e: Dictionary) -> void:
 		frame = Art.progress_frame(sheet,clip,(clock-float(entry.started))/maxf(float(entry.duration),0.01))
 	var windup = e.get("windup")
 	var flip: bool = p.x>float(state.player.x) if windup==null else float(windup.directions[int(windup.directions.size()/2.0)].x)<0.0
+	var mark = e.get("melee")
+	if mark!=null:
+		var charge := clampf(1.0-float(mark.remaining)/float(mark.duration),0.0,1.0)
+		clip="attack"
+		frame=Art.progress_frame(sheet,clip,0.46*charge)
+		flip=float(mark.aim.x)<0.0
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
@@ -719,7 +750,9 @@ func draw_run() -> void:
 	draw_ellipse_shadow(v(state.player),20.0)
 	for e in state.enemies: draw_ellipse_shadow(v(e.p),31.0 if int(e.kind)>=2 else 18.0)
 	for item in state.pickups: draw_ellipse_shadow(v(item.p),12.0)
-	for e in state.enemies: draw_ranged_tell(e)
+	for e in state.enemies:
+		draw_ranged_tell(e)
+		draw_foe_melee(e)
 	if float(state.boost)>0.0:
 		draw_circle(v(state.player)+Vector2(0,9),23,Color(0.2,0.9,0.65,0.16))
 	if hero_action=="dash" and clock-hero_started<hero_duration:
