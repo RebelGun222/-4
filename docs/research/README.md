@@ -108,3 +108,5 @@
 - [№ 68 — Star of Providence](dossiers/068-star-of-providence.md), источник платы у тайника и доступность обязательного выхода.
 - [№ 69 — One Step From Eden](dossiers/069-one-step-from-eden.md), перемирие не подтверждается под незаметным уроном.
 - [№ 70 — Windowkill](dossiers/070-windowkill.md), подтверждения и удерживаемый ввод после возврата фокуса.
+- [№ 71 — The Void Rains Upon Her Heart](dossiers/071-the-void-rains-upon-her-heart.md), различимые варианты атак и очистка последней фазы.
+- [№ 72 — Mortal Sin](dossiers/072-mortal-sin.md), окно риска при сочетании нескольких видов защиты.
