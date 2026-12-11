@@ -44,10 +44,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/godot" godot/bin "dist/${{ matrix.platform }}"
           cp "target/release/${{ matrix.library }}" godot/bin/
           url=https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable
+          extract_zip() {
+            if [ "${{ matrix.platform }}" = windows ]; then
+              POD_ZIP="$1" POD_DIR="$2" pwsh -NoLogo -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath $env:POD_ZIP -DestinationPath $env:POD_DIR -Force -ErrorAction Stop'
+            else
+              unzip -q "$1" -d "$2"
+            fi
+          }
           curl --retry 3 -fL "$url/${{ matrix.godot_zip }}" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          extract_zip "$RUNNER_TEMP/godot.zip" "$RUNNER_TEMP/godot"
           curl --retry 3 -fL "$url/Godot_v4.4.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.zip"
-          unzip -q "$RUNNER_TEMP/templates.zip" -d "$RUNNER_TEMP/godot"
+          extract_zip "$RUNNER_TEMP/templates.zip" "$RUNNER_TEMP/godot"
           if [ "${{ matrix.platform }}" = windows ]; then
             templates="$(cygpath -u "$APPDATA")/Godot/export_templates/4.4.1.stable"
           else
