@@ -21,6 +21,8 @@ const FINAL_BOSS_PANEL := Rect2(634,580,302,48)
 const FERRYMAN_CELL_SIZE := Vector2(82,82)
 const DARYA_SPRITE: Texture2D = preload("res://assets/darya_forge.webp")
 const DARYA_HEIGHT := 66.0
+const SMITH_SPRITE: Texture2D = preload("res://assets/forgekeeper.webp")
+const SMITH_HEIGHT := 71.0
 # Grip points are relative to the 82px rendered sprite center.
 const FERRYMAN_GRIPS := {
 	"idle": [Vector2(12.5,4.8),Vector2(11.5,4.5),Vector2(13.1,6.1),Vector2(12.8,4.8)],
@@ -578,7 +580,9 @@ func world_props() -> Array:
 				result.append({"y":226.0,"type":"forge_bench","p":Vector2(291,226)})
 			else:
 				result.append({"y":257.0,"type":"prop","name":"rune_totem","p":Vector2(424,257),"size":Vector2(66,95)})
-			result.append({"y":260.0,"type":"merchant","p":Vector2(480,260)})
+			if state.get("smith_position") != null:
+				var feet := v(state.smith_position)
+				result.append({"y":feet.y,"type":"smith","p":feet})
 		3:
 			if room.cleared: result.append({"y":215.0,"type":"prop","name":"stairs","p":Vector2(480,215),"size":Vector2(110,92)})
 	return result
@@ -604,9 +608,11 @@ func draw_exits() -> void:
 		elif int(target.kind)==2: icon("merchant",p,26)
 		elif int(target.kind)==1: icon("chest",p,26)
 	if int(room.kind)==2:
-		txt("Кузнец",Vector2(447,174),17,GOLD)
 		if state.get("smith_offer") == null and not (darya_is_present() and darya_prompt_visible(v(state.darya_position))):
-			txt("Подойди к верстаку",Vector2(408,293),16,PALE)
+			if state.get("smith_position") != null:
+				var sign := "Подойди к кузнецу"
+				var widths := font.get_string_size(sign,HORIZONTAL_ALIGNMENT_LEFT,-1,16)
+				txt(sign,v(state.smith_position)+Vector2(-widths.x*0.5,31),16,PALE)
 	elif int(room.kind)==3 and room.cleared:
 		txt("Следующий этаж" if int(state.floor)<3 else "Победа",Vector2(415,270),17,GOLD)
 
@@ -971,6 +977,17 @@ func draw_darya(feet: Vector2) -> void:
 	if darya_prompt_visible(feet):
 		txt("F · поговорить" if state.darya_gave_brew else "F · взять отвар",feet+Vector2(rect.size.x*0.5+7,-25),15,PALE)
 
+func smith_sprite_rect(feet: Vector2) -> Rect2:
+	var width := SMITH_HEIGHT*SMITH_SPRITE.get_width()/SMITH_SPRITE.get_height()
+	return Rect2(feet+Vector2(-width*0.5,2.0-SMITH_HEIGHT),Vector2(width,SMITH_HEIGHT))
+
+func draw_smith(feet: Vector2) -> void:
+	var rect := smith_sprite_rect(feet)
+	draw_ellipse_shadow(feet,17)
+	draw_texture_rect(SMITH_SPRITE,rect,false)
+	var text_width := font.get_string_size("Кузнец",HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	txt("Кузнец",feet+Vector2(-text_width*0.5,-SMITH_HEIGHT-9),16,GOLD)
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock)
@@ -1041,7 +1058,7 @@ func draw_run() -> void:
 			"darya":
 				draw_darya(actor.p)
 			"forge_bench": FloodedStreet.forge_bench(self,actor.p,clock)
-			"merchant": icon("merchant",actor.p+Vector2(0,-35),74)
+			"smith": draw_smith(actor.p)
 			"corpse":
 				var c: Dictionary = actor.data
 				var size := enemy_size(str(c.sheet))

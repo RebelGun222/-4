@@ -301,6 +301,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						goal = smith
 						if p.distance_to(smith) < 42:
 							shop_visits[floor_number] = true
+							var anchors: Array = scene.world_props().filter(func(prop): return prop.type=="smith")
+							if anchors.size() != 1 or s.get("smith_position") == null or anchors[0].p != scene.v(s.smith_position):
+								push_error("Visible smith is not at the live purchase target")
+								return false
+							if capture_dir != "" and floor_number > 1 and not await capture(capture_dir.path_join("%s-%s-forge-%d.png" % [seed,label,floor_number])):
+								return false
 							var quote = s.get("smith_offer")
 							if quote == null or quote.cost != s.merchant_cost:
 								push_error("Missing live smith quote at the bench")

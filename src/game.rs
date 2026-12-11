@@ -213,7 +213,7 @@ impl Game {
             TREASURE=>"Кладовая. Подбери оружие клавишей E.",
             MERCHANT if self.map[id].upgraded=>"Кузнец уже помог на этом этаже.",
             MERCHANT if self.floor == 1 && self.name_fate == "return" => "Кузнец: Дарья дома. С тебя четыре осколка вместо восьми.",
-            MERCHANT=>"Кузнец. Подойди и нажми E.",
+            MERCHANT=>"Кузнец берёт за работу осколки.",
             BOSS if self.map[id].cleared=>"Этаж зачищен. Подойди к лестнице.",
             BOSS if final_arena=>"Темногоб. Светлые соляные дорожки не трескаются.",
             BOSS=>"Страж этажа.",
@@ -312,8 +312,11 @@ impl Game {
             self.message = "Дарья: Ты вернул мне имя. Держи отвар. Q — выпить в бою.".into();
         }
     }
+    pub fn smith_position(&self) -> Option<V> {
+        (self.mode=="run" && self.map[self.room].kind==MERCHANT).then(|| V::new(480.,260.))
+    }
     fn near_smith(&self)->bool {
-        self.mode=="run" && self.map[self.room].kind==MERCHANT && self.player.sub(V::new(480.,260.)).len()<82.
+        self.smith_position().is_some_and(|feet| self.player.sub(feet).len()<82.)
     }
     pub fn pickup_target(&self)->Option<usize> {
         if self.mode!="run" || self.near_smith() {return None}
@@ -737,6 +740,31 @@ mod tests {
         g.command("interact");assert_eq!(g.loot,100);
         g.player=V::new(480.,345.);
         assert!(g.smith_offer().is_none());
+    }
+    #[test] fn smith_visual_anchor_matches_the_action_on_each_floor() {
+        let mut g = Game::default();
+        assert!(g.smith_position().is_none());
+        g.command("start:1A");
+        for floor in 1..=3 {
+            assert_eq!(g.floor,floor);
+            assert!(g.smith_position().is_none());
+            let shop=g.map.iter().position(|room|room.kind==MERCHANT).unwrap();
+            g.enter(shop,V::new(480.,345.));
+            let anchor=g.smith_position().unwrap();
+            assert_eq!((anchor.x,anchor.y),(480.,260.));
+            assert!(g.smith_offer().is_none());
+            g.loot=100;
+            g.weapon=Weapon::new(0,0,1);
+            g.command("interact");
+            assert_eq!(g.loot,100);
+            g.player=anchor;
+            assert_eq!(g.smith_offer().unwrap().status,"ready");
+            let price=g.merchant_cost;
+            g.command("interact");
+            assert_eq!(g.loot,100-price);
+            assert_eq!(g.smith_offer().unwrap().status,"done");
+            if floor < 3 { g.floor+=1;g.new_floor(); }
+        }
     }
     #[test] fn merchant_is_once_per_floor() {
         let mut g=Game::default();g.command("start:123");

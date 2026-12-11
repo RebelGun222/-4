@@ -63,6 +63,17 @@ func run() -> void:
 					push_error("Darya needs an authored, grounded NPC sprite")
 					quit(1)
 					return
+				if not scene.has_method("smith_sprite_rect"):
+					push_error("The world forge needs a grounded smith instead of the map token")
+					quit(1)
+					return
+				var smith_feet: Vector2 = scene.v(scene.state.smith_position)
+				var smith_shape: Rect2 = scene.smith_sprite_rect(smith_feet)
+				var smith_image: Image = scene.SMITH_SPRITE.get_image()
+				if scene.world_props().filter(func(prop): return prop.type == "smith" and prop.p == smith_feet).size() != 1 or smith_shape.size.y < 65.0 or not is_equal_approx(smith_shape.end.y,smith_feet.y+2.0) or smith_image.get_pixel(0,0).a > 0.01:
+					push_error("Smith actor is missing, off anchor, or not a cutout")
+					quit(1)
+					return
 				var feet: Vector2 = scene.v(scene.state.darya_position)
 				var sprite: Rect2 = scene.darya_sprite_rect(feet)
 				if not scene.darya_is_present() or not scene.darya_prompt_visible(feet) or sprite.size.y < 60.0 or not is_equal_approx(sprite.end.y,feet.y+2.0) or not is_equal_approx(sprite.get_center().x,feet.x):
@@ -90,7 +101,7 @@ func run() -> void:
 						push_error("Forge window capture failed")
 						quit(1)
 						return
-				print("Darya art: grounded alpha actor, real forge walk, F twice gave one brew and Q activated it. Room ",s.room)
+				print("Forgekeeper and Darya: grounded alpha actors, real forge walk, F twice gave one brew and Q activated it. Room ",s.room)
 				scene.floor_ambience.sync(0)
 				scene.queue_free()
 				await create_timer(0.18).timeout
