@@ -603,12 +603,33 @@ func draw_exits() -> void:
 		elif int(target.kind)==1: icon("chest",p,26)
 	if int(room.kind)==2:
 		txt("Кузнец",Vector2(447,174),17,GOLD)
-		var label: String = "Улучшено" if room.upgraded else "E · %d осколков" % int(state.merchant_cost)
-		if int(state.weapon.tier)==3 and not room.upgraded:
-			label = "Оружие высшего тира"
-		txt(label,Vector2(425,293),16,PALE)
+		if state.get("smith_offer") == null:
+			txt("Подойди к верстаку",Vector2(408,293),16,PALE)
 	elif int(room.kind)==3 and room.cleared:
 		txt("Следующий этаж" if int(state.floor)<3 else "Победа",Vector2(415,270),17,GOLD)
+
+func forge_offer_lines(offer: Dictionary) -> Array[String]:
+	match offer.status:
+		"done": return ["На этом этаже оружие уже улучшено."]
+		"max": return ["Это оружие уже высшего тира."]
+	var price := str(int(offer.cost))
+	var action := "E · Улучшить за %s оск." % price if offer.status == "ready" else "Цена %s оск. · не хватает %d" % [price,int(offer.missing)]
+	var effect := "Урон: %.1f → %.1f" % [float(offer.before),float(offer.after)]
+	var heal := float(offer.heal)
+	if heal >= 0.1:
+		var amount := str(roundi(heal)) if is_equal_approx(heal,roundf(heal)) else "%.1f" % heal
+		effect += "    +%s здоровья" % amount
+	return [action, effect]
+
+func draw_forge_offer() -> void:
+	var offer = state.get("smith_offer")
+	if offer == null or paused or state.get("book_open"): return
+	var lines := forge_offer_lines(offer)
+	var panel := Rect2(65,458,318,68 if lines.size() > 1 else 42)
+	draw_rect(panel,Color("#181f25"))
+	draw_rect(panel,Color("#8d7651"),false,1.5)
+	for index in lines.size():
+		txt(lines[index],panel.position+Vector2(13,26+index*24),16,GOLD if index == 0 and offer.status=="ready" else PALE)
 
 func draw_pickup(item: Dictionary) -> void:
 	var p := v(item.p)
@@ -1332,6 +1353,7 @@ func _draw() -> void:
 	if state.mode == "run":
 		draw_run()
 		draw_hud()
+		draw_forge_offer()
 		draw_opening_marker()
 		if state.get("book_open"): draw_name_book()
 		if paused: draw_pause()

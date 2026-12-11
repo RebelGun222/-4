@@ -132,6 +132,16 @@ pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool}
 #[derive(Clone,Default)]
 struct Memory {enemies:Vec<Enemy>,crates:Vec<CrateObj>,traps:Vec<V>,pickups:Vec<Pickup>}
 #[derive(Serialize)]
+pub struct SmithOffer {
+    pub status: &'static str,
+    pub cost: i32,
+    pub missing: i32,
+    pub before: f32,
+    pub after: f32,
+    pub heal: f32,
+}
+
+#[derive(Serialize)]
 pub struct Game {
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
     pub bank:i32,pub loot:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
@@ -312,12 +322,28 @@ impl Game {
             .min_by(|(_,a),(_,b)| a.p.sub(self.player).len().total_cmp(&b.p.sub(self.player).len()))
             .map(|(i,_)| i)
     }
+    pub fn smith_offer(&self) -> Option<SmithOffer> {
+        if !self.near_smith() {return None}
+        let missing=(self.merchant_cost-self.loot-self.bank).max(0);
+        let before=self.current_damage();
+        let status=if self.map[self.room].upgraded {"done"} else if self.weapon.tier==3 {"max"} else if missing>0 {"short"} else {"ready"};
+        let available=status=="ready" || status=="short";
+        Some(SmithOffer{
+            status, cost:self.merchant_cost, missing,
+            before,
+            after:if available {self.damage_at(self.weapon.upgrade(), (self.rank+1).min(20))} else {before},
+            heal:if available {(self.max_hp-self.hp).clamp(0.,12.)} else {0.},
+        })
+    }
     fn interact(&mut self) {
-        if self.near_smith() {
-            if self.map[self.room].upgraded {self.message="Кузнец уже помог на этом этаже.".into();return}
-            if self.weapon.tier==3 {self.message="Оружие уже высшего тира. Принеси другое.".into();return}
-            if self.loot+self.bank<self.merchant_cost {self.message=format!("Нужно {} осколков.",self.merchant_cost);return}
-            let spend=self.loot.min(self.merchant_cost);self.loot-=spend;self.bank-=self.merchant_cost-spend;
+        if let Some(offer)=self.smith_offer() {
+            match offer.status {
+                "done" => {self.message="Кузнец уже помог на этом этаже.".into();return}
+                "max" => {self.message="Оружие уже высшего тира. Принеси другое.".into();return}
+                "short" => {self.message=format!("Нужно {} осколков.",offer.cost);return}
+                _ => {}
+            }
+            let spend=self.loot.min(offer.cost);self.loot-=spend;self.bank-=offer.cost-spend;
             self.map[self.room].upgraded=true;self.rank=(self.rank+1).min(20);
             self.equip(self.weapon.upgrade(),self.ammo,self.reload);self.hp=(self.hp+12.).min(self.max_hp);
             self.message="Кузнец улучшил оружие и восстановил здоровье.".into();return
@@ -340,9 +366,10 @@ impl Game {
     fn fire_multiplier(&self) -> f32 {
         if self.name_fate == "burn" { 1.2 } else { 1.0 }
     }
-    pub fn current_damage(&self) -> f32 {
-        self.weapon.damage*self.fire_multiplier()*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.}
+    fn damage_at(&self, weapon: Weapon, rank: i32) -> f32 {
+        weapon.damage*self.fire_multiplier()*(1.+0.045*f32::from(self.passive.min(12))+0.01*rank.min(10) as f32)*if self.boost>0. {1.20}else{1.}
     }
+    pub fn current_damage(&self) -> f32 { self.damage_at(self.weapon,self.rank) }
     pub fn near_name(&self) -> bool {
         self.mode == "run" && self.floor == 1 && self.room == 0 && self.name_fate == "found"
             && self.player.sub(V::new(480., 400.)).len() <= 75.
@@ -673,6 +700,43 @@ mod tests {
         let p=g.player;let w=Weapon::new(2,1,2);g.drop_item(1,p,1,Some(w));
         g.command("interact");assert_eq!(g.weapon,w);assert_eq!(g.ammo,4);
         assert!(g.pickups.iter().any(|p|p.weapon.is_some_and(|w|w.kind==0)));
+    }
+    #[test] fn smith_preview_matches_each_purchase_without_spending() {
+        for fate in ["burn", "return", "found"] {
+            for kind in 0..3 { for variant in 0..3 { for tier in 1..=2 {
+                let mut g=Game::default();
+                g.command("start:1A");
+                if fate!="found" { g.command("book"); g.command(fate); }
+                let cost=if fate=="return" {4} else {8};
+                let shop=g.map.iter().position(|r|r.kind==MERCHANT).unwrap();
+                assert!(g.smith_offer().is_none());
+                g.enter(shop,V::new(480.,260.));g.weapon=Weapon::new(kind,variant,tier);
+                g.bank=2;g.loot=cost-3;g.hp=71.;g.boost=1.0;g.rank=7;
+                let quote=g.smith_offer().unwrap();
+                assert_eq!(quote.status,"short");
+                assert_eq!(quote.cost,cost);assert_eq!(quote.missing,1);
+                g.command("interact");assert_eq!(g.loot,cost-3);
+                g.loot+=1;
+                let quote=g.smith_offer().unwrap();
+                assert_eq!(quote.status,"ready");
+                assert_eq!(quote.before,g.current_damage());
+                assert_eq!(g.loot,cost-2);assert_eq!(g.bank,2);
+                assert_eq!(quote.heal,12.);
+                g.command("interact");
+                assert_eq!((g.loot,g.bank),(0,0));
+                assert_eq!(g.current_damage(),quote.after);
+                assert_eq!(g.hp,83.);
+                assert_eq!(g.smith_offer().unwrap().status,"done");
+                g.command("interact");assert_eq!(g.rank,8);
+            }}}
+        }
+        let mut g=Game::default();g.command("start:1A");
+        let shop=g.map.iter().position(|r|r.kind==MERCHANT).unwrap();
+        g.enter(shop,V::new(480.,260.));g.weapon=Weapon::new(2,0,3);g.loot=100;
+        assert_eq!(g.smith_offer().unwrap().status,"max");
+        g.command("interact");assert_eq!(g.loot,100);
+        g.player=V::new(480.,345.);
+        assert!(g.smith_offer().is_none());
     }
     #[test] fn merchant_is_once_per_floor() {
         let mut g=Game::default();g.command("start:123");

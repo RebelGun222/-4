@@ -298,9 +298,22 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						goal = smith
 						if p.distance_to(smith) < 42:
 							shop_visits[floor_number] = true
+							var quote = s.get("smith_offer")
+							if quote == null or quote.cost != s.merchant_cost:
+								push_error("Missing live smith quote at the bench")
+								return false
+							var captions: Array[String] = scene.forge_offer_lines(quote)
+							if (quote.status=="ready") != captions[0].begins_with("E"):
+								push_error("Smith offer should mention E only when purchase is possible")
+								return false
+							if capture_dir != "" and floor_number == 1 and not await capture(capture_dir.path_join(seed+"-"+label+"-forge-offer.png")):
+								return false
 							key(scene,KEY_E)
 							if s.weapon.tier < 3 and s.loot+s.bank >= s.merchant_cost:
 								var remaining: float = scene.state.loot+scene.state.bank
+								if not is_equal_approx(float(scene.state.current_damage),float(quote.after)) or scene.state.smith_offer.status!="done":
+									push_error("Live purchase does not match the displayed damage")
+									return false
 								key(scene,KEY_E)
 								if scene.state.weapon.tier != s.weapon.tier+1 or remaining != s.loot+s.bank-s.merchant_cost or remaining != scene.state.loot+scene.state.bank:
 									push_error("Smith price/tier/deduplication mismatch")
