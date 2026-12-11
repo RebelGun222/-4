@@ -1,0 +1,86 @@
+extends SceneTree
+const Art = preload("res://art.gd")
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func fail(message: String) -> void:
+	push_error(message)
+	quit(1)
+
+func capture(args: PackedStringArray, frame: String) -> bool:
+	if args.size()<2 or args[0]!="--capture-ferryman": return true
+	await process_frame
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image().save_png(args[1].path_join("ferryman-"+frame+".png"))==OK
+
+func run() -> void:
+	if not Art.SHEETS.has("ferryman"):
+		return fail("Expected the new ferryman atlas")
+	for clip in ["idle","walk","strike","hurt","death"]:
+		var count := 1 if clip=="hurt" else 4
+		if Art.count("ferryman",clip)!=count:
+			return fail("Missing frame count for "+clip)
+	var atlas: Image = Art.SHEETS["ferryman"].get_image()
+	var cell := Vector2i(256,256)
+	if atlas.get_size()!=cell*4 or not atlas.detect_alpha():
+		return fail("Wrong atlas size or missing transparency")
+	for row in range(4):
+		for col in range(4):
+			var tile := atlas.get_region(Rect2i(Vector2i(col,row)*cell,cell))
+			var bounds := tile.get_used_rect()
+			if bounds.size.x<50 or bounds.size.y<65 or bounds.end.y!=239 or not Rect2i(4,4,248,248).encloses(bounds):
+				return fail("Frame footprint or padding is invalid: %d,%d: %s" % [col,row,bounds])
+
+	var scene = load("res://main.tscn").instantiate()
+	root.add_child(scene)
+	scene.set_physics_process(false)
+	scene.core.command("start:1A")
+	scene.refresh()
+	for clip in ["idle","walk","strike","hurt"]:
+		var offsets: Array = scene.FERRYMAN_GRIPS[clip]
+		for frame in offsets.size():
+			var local := Vector2i(Vector2(128,128)+offsets[frame]*(256.0/82.0))
+			var point := Vector2i(frame,int(Art.ANIMS["ferryman"][clip][0]))*cell+local
+			if atlas.get_pixelv(point).a<0.5: return fail("Grip is outside the glove: %s %d" % [clip,frame])
+	if scene.ferryman_pose().clip!="idle": return fail("Expected idle")
+	var args := OS.get_cmdline_user_args()
+	if not await capture(args,"idle"): return fail("Could not capture idle")
+	scene.core.step(0.1,Vector2.RIGHT,Vector2(750,400),false)
+	scene.clock+=0.1
+	scene.refresh()
+	if scene.ferryman_pose().clip!="walk": return fail("Expected walk")
+	if not await capture(args,"walk"): return fail("Could not capture walk")
+	scene.core.step(1.0/60.0,Vector2.ZERO,Vector2(750,400),true)
+	scene.clock+=1.0/60.0
+	scene.refresh()
+	if scene.ferryman_pose().clip!="strike": return fail("Expected attack")
+	for tick in range(20):
+		scene.core.step(1.0/60.0,Vector2.ZERO,Vector2(750,400),false)
+		scene.clock+=1.0/60.0
+		scene.refresh()
+		if scene.ferryman_pose().frame==2: break
+	if scene.ferryman_pose().frame!=2: return fail("Release frame did not appear")
+	if not await capture(args,"strike"): return fail("Could not capture release")
+	scene.core.command("dash:-1:0")
+	scene.refresh()
+	var dash: Dictionary = scene.ferryman_pose()
+	if dash.clip!="walk" or not dash.flip or is_zero_approx(dash.rotation):
+		return fail("Expected dash bank to the left")
+	if not await capture(args,"dash"): return fail("Could not capture dash")
+	var hurt_seen := false
+	for tick in range(3600):
+		scene.core.step(1.0/60.0,Vector2.ZERO,Vector2(750,400),false)
+		scene.clock+=1.0/60.0
+		scene.refresh()
+		if scene.state.mode=="dead": break
+		if not hurt_seen and scene.ferryman_pose().clip=="hurt":
+			hurt_seen=true
+			if not await capture(args,"hurt"): return fail("Could not capture damage reaction")
+	if not hurt_seen or scene.state.mode!="dead":
+		return fail("Test never reached the damage and death states")
+	scene.clock+=1.2
+	scene.queue_redraw()
+	if not await capture(args,"end"): return fail("Could not capture the defeat screen")
+	print("Ferryman atlas; real idle, walk, release, dash, hurt and defeat passed.")
+	quit(0)

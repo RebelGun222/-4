@@ -4,8 +4,7 @@ extends RefCounted
 
 const SHEETS = {
 	"wall_caps": preload("res://assets/wall_caps.webp"),
-	"hero_strike": preload("res://assets/hero_strike.webp"),
-	"hero_native": preload("res://assets/hero_native.webp"),
+	"ferryman": preload("res://assets/ferryman.webp"),
 	"doors": preload("res://assets/doors.webp"),
 	"weapons_clean": preload("res://assets/weapons_clean.webp"),
 	"hero": preload("res://assets/hero.webp"),
@@ -21,8 +20,7 @@ const SHEETS = {
 }
 const CELLS = {
 	"wall_caps": Vector2i(258,80),
-	"hero_strike": Vector2i(336,336),
-	"hero_native": Vector2i(336,336),
+	"ferryman": Vector2i(256,256),
 	"doors": Vector2i(320,320),
 	"weapons_clean": Vector2i(256,256),
 	"hero": Vector2i(180,136),
@@ -38,8 +36,7 @@ const CELLS = {
 }
 # [row, frame count]. Blank padded cells are never played.
 const ANIMS = {
-	"hero_strike": {"strike":[0,4]},
-	"hero_native": {"idle":[0,4],"walk":[1,4],"axe":[2,4],"hurt":[3,1],"death":[3,4]},
+	"ferryman": {"idle":[0,4],"walk":[1,4],"strike":[2,4],"hurt":[3,1],"death":[3,4]},
 	"hero": {"idle":[0,8],"walk":[1,8],"axe":[2,8],"staff":[3,8],"bow":[4,8],"dash":[5,8],"hurt":[6,4],"death":[7,8]},
 	"scarecrow": {"idle":[0,6],"walk":[1,8],"attack":[2,8],"hurt":[3,4],"death":[4,7]},
 	"skeleton": {"idle":[0,6],"walk":[1,8],"attack":[2,8],"hurt":[3,4],"death":[4,8]},
@@ -55,8 +52,7 @@ const STATIC = {
 }
 const EXPECTED = {
 	"wall_caps": Vector2i(1032,80),
-	"hero_strike": Vector2i(1344,336),
-	"hero_native": Vector2i(1344,1344),
+	"ferryman": Vector2i(1024,1024),
 	"doors": Vector2i(1280,1280),
 	"weapons_clean": Vector2i(768,256),
 	"hero": Vector2i(1440,1088),

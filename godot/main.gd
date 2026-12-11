@@ -9,7 +9,14 @@ const RED := Color("#b9474b")
 const GREEN := Color("#7db79a")
 const INK := Color("#13181d")
 const ROOM_OFFSET_Y := 52.0
-const STRIKE_HANDS := [Vector2(3,12), Vector2(-14,5), Vector2(27,6), Vector2(-2,13)]
+const FERRYMAN_CELL_SIZE := Vector2(82,82)
+# Grip points are relative to the 82px rendered sprite center.
+const FERRYMAN_GRIPS := {
+	"idle": [Vector2(12.5,4.8),Vector2(11.5,4.5),Vector2(13.1,6.1),Vector2(12.8,4.8)],
+	"walk": [Vector2(17.3,2.6),Vector2(11.2,2.9),Vector2(13.8,4.2),Vector2(9.0,4.2)],
+	"strike": [Vector2(14.7,3.8),Vector2(-18.6,-8.6),Vector2(28.8,-13.8),Vector2(15.1,1.6)],
+	"hurt": [Vector2(16.7,-9.6)],
+}
 # Grip positions in the three 256 px weapon cells, in axe, staff, crossbow order.
 const WEAPON_GRIPS := [Vector2(76,195),Vector2(85,184),Vector2(91,161)]
 const WEAPON_AXES := [-1.12,-1.06,-0.87]
@@ -533,29 +540,28 @@ func draw_item_hint() -> void:
 	draw_rect(Rect2(at,Vector2(273,24)),INK)
 	txt(tip,at+Vector2(7,17),13,GREEN)
 
-func draw_hero(p: Vector2) -> void:
-	var sheet := "hero_native"
+func ferryman_pose() -> Dictionary:
+	var sheet := "ferryman"
 	var clip := "walk" if hero_moving else "idle"
 	var frame := Art.loop_frame(sheet,clip,clock,10.0 if hero_moving else 5.0)
 	var direction: Vector2 = v(state.attack_aim) if state.attacking else v(state.aim)
-	if hero_action=="dash" and clock-hero_started<hero_duration:
+	var elapsed := clock-hero_started
+	var is_dashing := hero_action=="dash" and elapsed<hero_duration
+	if is_dashing:
 		direction=(dash_to-dash_from).normalized() if dash_to.distance_squared_to(dash_from)>0.01 else v(state.move_aim)
 	var flip := direction.x<0.0
 	var side := -1.0 if flip else 1.0
-	var hand := Vector2(12,9)
-	var center := p+Vector2(0,-26)
 	var rotation := 0.0
-	var elapsed := clock-hero_started
+	var travel := Vector2.ZERO
 	if hero_action=="hurt" and elapsed<hero_duration:
 		clip="hurt"
 		frame=0
 		rotation=-side*0.12*(1.0-elapsed/hero_duration)
-	elif hero_action=="dash" and elapsed<hero_duration:
+	elif is_dashing:
 		clip="walk"
 		frame=Art.progress_frame(sheet,clip,elapsed/hero_duration)
 		rotation=side*0.22*(1.0-elapsed/hero_duration)
 	elif state.attacking:
-		sheet="hero_strike"
 		clip="strike"
 		var phase := float(state.attack_phase)
 		var release := float(state.weapon.release_phase)
@@ -563,9 +569,16 @@ func draw_hero(p: Vector2) -> void:
 		elif phase<release: frame=1
 		elif phase<release+(1.0-release)*0.46: frame=2
 		else: frame=3
-		hand=STRIKE_HANDS[frame]
-		center+=direction*(3.0 if frame==2 else 0.0)
-	var grip := center+Vector2(hand.x*side,hand.y).rotated(rotation)
+		travel=direction*(3.0 if frame==2 else 0.0)
+	return {"clip":clip,"frame":frame,"direction":direction,"flip":flip,"side":side,"rotation":rotation,"travel":travel}
+
+func draw_hero(p: Vector2) -> void:
+	var pose := ferryman_pose()
+	var direction: Vector2 = pose.direction
+	var side: float = pose.side
+	var hand: Vector2 = FERRYMAN_GRIPS[pose.clip][pose.frame]
+	var center: Vector2 = p+Vector2(0,10)+Vector2(0,-36).rotated(pose.rotation)+pose.travel
+	var grip := center+Vector2(hand.x*side,hand.y).rotated(pose.rotation)
 	var tint := Color.WHITE
 	if float(state.invuln)>0.0 and int(clock*24.0)%2==0:
 		tint = Color(1.0,0.75,0.76,0.82)
@@ -581,7 +594,7 @@ func draw_hero(p: Vector2) -> void:
 		size=50.0
 	var behind := sin(angle)<-0.25
 	if behind: draw_held_weapon(grip,angle,size,tint)
-	Art.anim(self,sheet,clip,frame,center,Vector2(82,82),flip,tint,rotation)
+	Art.anim(self,"ferryman",pose.clip,pose.frame,center,FERRYMAN_CELL_SIZE,pose.flip,tint,pose.rotation)
 	if not behind: draw_held_weapon(grip,angle,size,tint)
 
 func draw_held_weapon(grip: Vector2, angle: float, size: float, tint: Color) -> void:
@@ -713,7 +726,7 @@ func draw_run() -> void:
 		var fade := 1.0-(clock-hero_started)/hero_duration
 		for fraction in [0.2,0.55]:
 			var trail := dash_from.lerp(dash_to,fraction)+Vector2(0,-26)
-			Art.anim(self,"hero_native","walk",2,trail,Vector2(82,82),dash_to.x<dash_from.x,Color(0.52,0.80,0.83,0.34*fade))
+			Art.anim(self,"ferryman","walk",2,trail,Vector2(82,82),dash_to.x<dash_from.x,Color(0.52,0.80,0.83,0.34*fade))
 	draw_melee_sector()
 	for fx in effects:
 		if fx.clip in ["dash","rune","heal"]: draw_effect(fx)
@@ -938,13 +951,12 @@ func draw_menu() -> void:
 	draw_rect(Rect2(110,85,740,470),GOLD,false,2)
 	prop("candles",Vector2(152,520),Vector2(72,72))
 	prop("candles",Vector2(808,520),Vector2(72,72))
-	txt("ПРОКЛЯТЫЙ ДОЗОР",Vector2(173,160),44,GOLD)
-	txt("Я стою на страже проклятого мира.",Vector2(192,202),23)
-	txt("Цель: уничтожить Темногоба.",Vector2(192,234),21)
+	txt("ПОДПЕЧЬЕ",Vector2(173,160),44,GOLD)
+	txt("Под деревней всё ещё горит окно.",Vector2(192,207),21)
 	var dead: bool = state.mode=="dead"
 	var clip: String = "death" if dead else "idle"
-	var frame: int = Art.progress_frame("hero_native",clip,(clock-mode_started)/1.1) if dead else Art.loop_frame("hero_native",clip,clock,5.0)
-	Art.anim(self,"hero_native",clip,frame,Vector2(275,355),Vector2(220,220))
+	var frame: int = Art.progress_frame("ferryman",clip,(clock-mode_started)/1.1) if dead else Art.loop_frame("ferryman",clip,clock,5.0)
+	Art.anim(self,"ferryman",clip,frame,Vector2(275,355),Vector2(220,220))
 	prop("portal",Vector2(723,365),Vector2(150,150))
 	txt("Осколки: %d    Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(425,295),19,GREEN)
 	txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
