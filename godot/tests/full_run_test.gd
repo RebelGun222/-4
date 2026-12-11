@@ -141,6 +141,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var took_brew := false
 	var saw_fracture := false
 	var saw_impact := false
+	var heard_bell: Array[String] = []
+	scene.bell_cue.connect(func(cue: String): heard_bell.append(cue))
 	var saw_bell_warning := false
 	var saw_bell_impact := false
 	var visited_room := -1
@@ -262,7 +264,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
-	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and saw_bell_warning and saw_bell_impact and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	print("  bell audio cues=%s" % [heard_bell])
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:

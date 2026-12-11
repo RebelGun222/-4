@@ -4,6 +4,7 @@ const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const FinalArena = preload("res://final_arena.gd")
 const BellRing = preload("res://bell_ring.gd")
+const BellVoice = preload("res://bell_voice.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -57,6 +58,11 @@ const PAUSE_RESUME := Rect2(340,280,280,46)
 const PAUSE_QUIT := Rect2(340,342,280,46)
 var confirm_quit := false
 
+signal bell_cue(cue: String)
+var bell_audio: AudioStreamPlayer
+var bell_warning: AudioStreamWAV
+var bell_strike: AudioStreamWAV
+
 func _ready() -> void:
 	get_window().title = "Подпечье"
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -68,6 +74,10 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	core = ClassDB.instantiate("WatchCore")
+	bell_audio = AudioStreamPlayer.new()
+	add_child(bell_audio)
+	bell_warning = BellVoice.sample(false)
+	bell_strike = BellVoice.sample(true)
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		smoke_ticks = 0
 		core.command("start")
@@ -89,6 +99,7 @@ func refresh() -> void:
 		fire_pending=false
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
 	update_visuals(previous)
+	update_bell_audio(previous)
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
 		last_bank = int(state.bank)
 		last_rank = int(state.rank)
@@ -98,6 +109,31 @@ func refresh() -> void:
 		cfg.save(save_path)
 	queue_redraw()
 
+# The Rust snapshot is authoritative; sound never drives damage or changes the tell.
+func bell_phase(snapshot: Dictionary) -> String:
+	for enemy in snapshot.enemies:
+		var ring = enemy.get("ring")
+		if ring != null:
+			return "strike" if ring.active else "warning"
+	return ""
+
+func update_bell_audio(previous: Dictionary) -> void:
+	if state.get("mode") != "run" or state.get("floor") != 2 or previous.get("mode") != "run" or previous.get("floor") != 2 or previous.get("room") != state.get("room"):
+		bell_audio.stop()
+		bell_audio.stream_paused = paused
+		return
+	var cue := bell_phase(state)
+	var before := bell_phase(previous)
+	if cue == before:
+		return
+	if cue.is_empty():
+		if before == "warning": bell_audio.stop()
+		return
+	# One channel: the impact takes over the wind-up; never stack repeats.
+	bell_audio.stream = bell_strike if cue == "strike" else bell_warning
+	bell_audio.play()
+	bell_cue.emit(cue)
+
 func read_movement() -> Vector2:
 	return Vector2(
 		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -106,6 +142,7 @@ func read_movement() -> Vector2:
 func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
+	bell_audio.stream_paused = paused
 	confirm_quit=false
 	fire_pending=false
 	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -117,6 +154,7 @@ func _notification(what: int) -> void:
 			core.command("close_book")
 			refresh()
 		paused=true
+		bell_audio.stream_paused = true
 		confirm_quit=false
 		fire_pending=false
 		suppress_fire=true
