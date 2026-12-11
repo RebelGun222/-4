@@ -72,3 +72,5 @@
 - [№ 32 — Rabbit and Steel](dossiers/032-rabbit-and-steel.md), порядок предупреждений и отдельная проверка начала боя.
 - [№ 33 — Risk of Rain (2013)](dossiers/033-risk-of-rain-2013.md), цена времени и право спокойно читать.
 - [№ 34 — Nova Drift](dossiers/034-nova-drift.md), цена отложенного расхода и изоляция тренировочных правил.
+- [№ 35 — Disfigure](dossiers/035-disfigure.md), граница видимости и читаемость источника угрозы.
+- [№ 36 — Sephiria](dossiers/036-sephiria.md), замена действия предметом и проверка коллизий.
