@@ -97,6 +97,9 @@ func toggle_pause() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and state.get("mode")=="run" and not paused:
+		if state.get("book_open"):
+			core.command("close_book")
+			refresh()
 		paused=true
 		confirm_quit=false
 		fire_pending=false
@@ -109,6 +112,9 @@ func _input(event: InputEvent) -> void:
 		suppress_fire=false
 		return
 	var mouse := get_local_mouse_position()
+	if state.get("book_open"):
+		suppress_fire=true
+		return
 	if paused:
 		if PAUSE_RESUME.has_point(mouse):
 			toggle_pause()
@@ -128,7 +134,7 @@ func _input(event: InputEvent) -> void:
 		fire_pending=true
 
 func _physics_process(delta: float) -> void:
-	if core == null or paused:
+	if core == null or paused or state.get("book_open"):
 		return
 	clock += delta
 	effects = effects.filter(func(item): return clock-float(item.started)<float(item.duration))
@@ -149,6 +155,21 @@ func _physics_process(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if core == null or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if state.get("book_open"):
+		match event.physical_keycode:
+			KEY_ESCAPE: core.command("close_book")
+			KEY_1: core.command("burn")
+			KEY_2: core.command("return")
+			_: return
+		fire_pending=false
+		suppress_fire=suppress_fire or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		refresh()
+		return
+	if not paused and event.physical_keycode==KEY_B and state.get("near_name"):
+		fire_pending=false
+		core.command("book")
+		refresh()
 		return
 	if event.physical_keycode==KEY_ESCAPE and state.get("mode")=="run":
 		toggle_pause()
@@ -693,7 +714,7 @@ func draw_hud() -> void:
 	var weapon: Dictionary = state.weapon
 	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(392,45),57.0)
 	txt("%s · T%d" % [weapon.name,int(weapon.tier)],top+Vector2(425,31),17,GOLD)
-	txt("%.1f урон · %.2f с · %d дальн." % [float(weapon.damage),float(weapon.cooldown),int(weapon.range)],top+Vector2(425,55),14,PALE)
+	txt("%.1f урон · %.2f с · %d дальн." % [float(state.current_damage),float(weapon.cooldown),int(weapon.range)],top+Vector2(425,55),14,PALE)
 	if int(weapon.magazine)>0:
 		if float(state.reload)>0.0:
 			txt("Перезарядка · %.1f с" % float(state.reload),top+Vector2(425,80),14,GOLD)
@@ -748,6 +769,16 @@ func draw_menu_button(rect: Rect2, caption: String) -> void:
 	var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
 	txt(caption,rect.get_center()+Vector2(-width*0.5,6),18,GOLD)
 
+func draw_name_book() -> void:
+	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.85))
+	draw_rect(Rect2(122,162,716,250),Color("#211b2a"))
+	draw_rect(Rect2(122,162,716,250),GOLD,false,2)
+	txt("Книга имён · Дарья",Vector2(148,205),28,GOLD)
+	txt("В золе у очага уцелел лист. На обороте — клеймо кузнеца.",Vector2(148,246),18)
+	txt("1 · Сжечь имя. Огонь даст +20% урона до конца забега.",Vector2(148,291),19)
+	txt("2 · Вернуть имя. Кузнец первого этажа уступит 4 осколка.",Vector2(148,329),19)
+	txt("Имя одно.  Esc · отложить лист",Vector2(148,382),17,GOLD)
+
 func draw_pause() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.78))
 	draw_rect(Rect2(298,207,364,230),Color("#211b2a"))
@@ -768,6 +799,9 @@ func _draw() -> void:
 	if state.mode == "run":
 		draw_run()
 		draw_hud()
+		if state.get("near_name"):
+			txt("B · Лист с именем",Vector2(414,382),17,GOLD)
+		if state.get("book_open"): draw_name_book()
 		if paused: draw_pause()
 	else:
 		draw_menu()

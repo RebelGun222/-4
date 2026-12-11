@@ -36,6 +36,7 @@ pub struct Game {
     pub ammo:u8,pub reload:f32,pub attack:f32,pub invuln:f32,pub enemies:Vec<Enemy>,pub shots:Vec<Shot>,
     pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
+    pub name_fate: &'static str, pub book_open: bool,
     pub seed_text:String,pub merchant_cost:i32,
     pub attacking:bool,pub attack_phase:f32,pub attack_aim:V,pub strike_origin:V,pub strike_aim:V,pub release_id:u32,
     pub move_aim:V,
@@ -49,7 +50,7 @@ impl Default for Game {
             bank:0,loot:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
             message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
-            aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,seed_text:String::new(),merchant_cost:8,
+            aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
             seed:0,rng:Rng(0),memories:vec![],door_delay:0.}
     }
@@ -94,6 +95,7 @@ impl Game {
         self.message=match kind {
             TREASURE=>"Кладовая. Подбери оружие клавишей E.",
             MERCHANT if self.map[id].upgraded=>"Кузнец уже помог на этом этаже.",
+            MERCHANT if self.floor == 1 && self.name_fate == "return" => "Кузнец: Дарья дома. С тебя четыре осколка вместо восьми.",
             MERCHANT=>"Кузнец. Подойди и нажми E.",
             BOSS if self.map[id].cleared=>"Этаж зачищен. Подойди к лестнице.",
             BOSS=>"Страж этажа.",
@@ -201,6 +203,16 @@ impl Game {
         self.dash=1.5;self.invuln=self.invuln.max(0.25);
         self.player=self.player.add(self.move_aim,92.).bound();
     }
+    fn fire_multiplier(&self) -> f32 {
+        if self.name_fate == "burn" { 1.2 } else { 1.0 }
+    }
+    pub fn current_damage(&self) -> f32 {
+        self.weapon.damage*self.fire_multiplier()*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.}
+    }
+    pub fn near_name(&self) -> bool {
+        self.mode == "run" && self.floor == 1 && self.room == 0 && self.name_fate == "found"
+            && self.player.sub(V::new(480., 400.)).len() <= 75.
+    }
     pub fn command(&mut self,a:&str) {
         if self.mode=="hub" {
             if a=="start" {self.start(Self::random_seed());return}
@@ -208,6 +220,31 @@ impl Game {
         }
         if a=="hub"&&(self.mode=="dead"||self.mode=="win") {self.mode="hub".into();return}
         if self.mode!="run" {return}
+        if self.book_open {
+            match a {
+                "burn" => {
+                    self.name_fate = "burn";
+                    self.message = "Имя сгорело. Огонь усиливает каждый удар на 20%.".into();
+                }
+                "return" => {
+                    self.name_fate = "return";
+                    self.merchant_cost -= 4;
+                    if self.map.iter().any(|room| room.kind == MERCHANT && room.upgraded) {
+                        self.loot += 4;
+                    }
+                    self.message = "Дарья вспомнила дорогу домой. Кузнец вернул ей долг.".into();
+                }
+                "close_book" => {}
+                _ => return,
+            }
+            self.book_open = false;
+            return;
+        }
+        if a == "book" && self.near_name() {
+            self.cancel_attack();
+            self.book_open = true;
+            return;
+        }
         if let Some(raw)=a.strip_prefix("dash:") {
             if let Some((x,y))=raw.split_once(':') {
                 if let (Ok(x),Ok(y))=(x.parse::<f32>(),y.parse::<f32>()) {
@@ -241,6 +278,7 @@ impl Game {
     }
     pub fn step(&mut self,dt:f32,mx:f32,my:f32,ax:f32,ay:f32,fire:bool) {
         if self.mode!="run" {return}
+        if self.book_open {return}
         self.hits.clear();self.time+=dt;
         self.attack=(self.attack-dt).max(0.);self.invuln=(self.invuln-dt).max(0.);
         self.swing=(self.swing-dt).max(0.);self.boost=(self.boost-dt).max(0.);self.dash=(self.dash-dt).max(0.);
@@ -260,7 +298,7 @@ impl Game {
             if self.pending_attack&&self.attack_phase>=w.release_phase {
                 self.pending_attack=false;self.release_id=self.release_id.wrapping_add(1);
                 self.strike_origin=self.player;self.strike_aim=self.attack_aim;
-                let damage=w.damage*(1.+0.045*f32::from(self.passive.min(12))+0.01*self.rank.min(10) as f32)*if self.boost>0. {1.20}else{1.};
+                let damage=self.current_damage();
                 if w.kind==0 {
                     self.swing=0.13;
                     for e in &mut self.enemies {
@@ -537,4 +575,92 @@ mod tests {
         assert_eq!(g.hp,hp-6.);assert!(g.shots.is_empty());
     }
 
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn named_fire_matches_damage_shown_and_both_choices_reach_final_stairs() {
+        for (choice, expected) in [("burn", 12.0), ("return", 10.0)] {
+            let mut g = Game::default();
+            g.command("start:1A");
+            g.command("book");
+            g.command(choice);
+            g.enemies.clear();
+            g.spawn(0, V::new(530.,400.));
+            g.step(0.,0.,0.,600.,400.,true);
+            g.step(0.25,0.,0.,600.,400.,false);
+            assert_eq!(g.hits[0].damage, expected);
+            assert_eq!(g.current_damage(), expected);
+            for floor in 1..=3 {
+                assert_eq!(g.floor, floor);
+                let boss = g.map.iter().position(|r|r.kind == BOSS).unwrap();
+                let mut paths = vec![(0, Vec::new())];
+                let mut seen = vec![false; g.map.len()];
+                let route = loop {
+                    let (room, path) = paths.pop().expect("boss reachable without locked doors");
+                    if room == boss {break path}
+                    if seen[room] {continue}
+                    seen[room] = true;
+                    for (dir, &next) in g.map[room].doors.iter().enumerate() {
+                        if next >= 0 && !g.map[next as usize].locked {
+                            let mut branch = path.clone();
+                            branch.push(dir);
+                            paths.push((next as usize, branch));
+                        }
+                    }
+                };
+                for dir in route {
+                    g.map[g.room].cleared = true;
+                    g.door_delay = 0.;
+                    assert!(g.move_room(dir));
+                }
+                g.map[boss].cleared = true;
+                g.enemies.clear();
+                g.door_delay = 0.;
+                g.player = V::new(480., 215.);
+                g.step(0.,0.,0.,480.,180.,false);
+            }
+            assert_eq!(g.mode, "win");
+        }
+    }
+
+    #[test]
+    fn name_is_spent_once_and_only_at_the_first_hearth() {
+        for (choice, other, cost) in [("burn", "return", 8), ("return", "burn", 4)] {
+            let mut g = Game::default();
+            g.command("start:1A");
+            g.command(choice);
+            assert_eq!(g.name_fate, "found");
+            g.command("book");
+            assert!(g.book_open);
+            let t = g.time;
+            g.step(0.05, 1., 0., 900., 400., true);
+            assert_eq!(g.time, t);
+            g.command("close_book");
+            assert_eq!(g.name_fate, "found");
+            g.command("book");
+            g.command(choice);
+            assert!(!g.book_open);
+            g.command(choice);
+            g.command(other);
+            let map = g.map.clone();
+            let shop = map.iter().position(|r| r.kind == MERCHANT).unwrap();
+            g.enter(shop, V::new(480., 300.));
+            assert_eq!(g.merchant_cost, cost);
+            g.enter(0, V::new(480., 400.));
+            g.command("book");
+            assert!(!g.book_open);
+            assert_eq!(g.name_fate, choice);
+            assert_eq!(g.fire_multiplier(), if choice == "burn" {1.2} else {1.0});
+            assert_eq!(g.map.iter().map(|r|r.doors).collect::<Vec<_>>(), map.iter().map(|r|r.doors).collect::<Vec<_>>());
+            g.floor = 2;
+            g.new_floor();
+            assert_eq!(g.merchant_cost, 10);
+            g.start(26);
+            assert_eq!(g.name_fate, "found");
+        }
+    }
 }
