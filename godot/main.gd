@@ -184,6 +184,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			action = "dash:%f:%f" % [direction.x,direction.y]
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
+		KEY_F: action = "talk_darya"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
 		KEY_ESCAPE: get_tree().quit()
 	if action != "":
@@ -588,6 +589,9 @@ func draw_run() -> void:
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
 	var actors: Array = world_props()
+	if state.darya_position != null:
+		var darya := v(state.darya_position)
+		actors.append({"type":"darya", "y":darya.y, "p":darya})
 	for c in state.crates:
 		actors.append({"y":float(c.p.y)+10.0,"type":"crate","data":c})
 	for e in state.enemies:
@@ -621,6 +625,15 @@ func draw_run() -> void:
 			"enemy": draw_enemy(actor.data)
 			"pickup": draw_pickup(actor.data)
 			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
+			"darya":
+				var feet: Vector2 = actor.p
+				draw_ellipse_shadow(feet,14)
+				draw_colored_polygon(PackedVector2Array([feet+Vector2(-14,0),feet+Vector2(0,-40),feet+Vector2(14,0)]),Color("#4f7168"))
+				draw_circle(feet+Vector2(0,-36),8,PALE)
+				draw_polyline(PackedVector2Array([feet+Vector2(-8,-31),feet+Vector2(-7,-41),feet+Vector2(0,-46),feet+Vector2(7,-41),feet+Vector2(10,-24)]),RED,5)
+				txt("Дарья",feet+Vector2(-20,-52),16,GOLD)
+				if feet.distance_to(v(state.player)) <= 65:
+					txt("F · поговорить" if state.darya_gave_brew else "F · взять отвар",feet+Vector2(18,-15),15,PALE)
 			"merchant": icon("merchant",actor.p+Vector2(0,-35),74)
 			"corpse":
 				var c: Dictionary = actor.data
@@ -776,7 +789,7 @@ func draw_name_book() -> void:
 	txt("Книга имён · Дарья",Vector2(148,205),28,GOLD)
 	txt("В золе у очага уцелел лист. На обороте — клеймо кузнеца.",Vector2(148,246),18)
 	txt("1 · Сжечь имя. Огонь даст +20% урона до конца забега.",Vector2(148,291),19)
-	txt("2 · Вернуть имя. Кузнец первого этажа уступит 4 осколка.",Vector2(148,329),19)
+	txt("2 · Вернуть. Дарья ждёт с отваром у кузнеца. Скидка — 4 осколка.",Vector2(148,329),19)
 	txt("Имя одно.  Esc · отложить лист",Vector2(148,382),17,GOLD)
 
 func draw_pause() -> void:

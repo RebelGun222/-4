@@ -8,6 +8,7 @@ use serde::Serialize;
 struct Snapshot<'a> {
     #[serde(flatten)]
     game: &'a Game,
+    darya_position: Option<game::V>,
     near_name: bool,
     current_damage: f32,
     pickup_target: Option<usize>,
@@ -34,7 +35,7 @@ impl WatchCore {
     }
     #[func]
     fn snapshot(&self) -> GString {
-        GString::from(serde_json::to_string(&Snapshot { game: &self.game, near_name: self.game.near_name(), current_damage: self.game.current_damage(), pickup_target: self.game.pickup_target() }).unwrap_or_default().as_str())
+        GString::from(serde_json::to_string(&Snapshot { game: &self.game, darya_position: self.game.darya_position(), near_name: self.game.near_name(), current_damage: self.game.current_damage(), pickup_target: self.game.pickup_target() }).unwrap_or_default().as_str())
     }
     #[func]
     fn restore(&mut self, bank: i32, rank: i32) {

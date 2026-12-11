@@ -36,7 +36,7 @@ pub struct Game {
     pub ammo:u8,pub reload:f32,pub attack:f32,pub invuln:f32,pub enemies:Vec<Enemy>,pub shots:Vec<Shot>,
     pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
-    pub name_fate: &'static str, pub book_open: bool,
+    pub name_fate: &'static str, pub book_open: bool, pub darya_gave_brew: bool,
     pub seed_text:String,pub merchant_cost:i32,
     pub attacking:bool,pub attack_phase:f32,pub attack_aim:V,pub strike_origin:V,pub strike_aim:V,pub release_id:u32,
     pub move_aim:V,
@@ -50,7 +50,7 @@ impl Default for Game {
             bank:0,loot:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
             message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
-            aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,seed_text:String::new(),merchant_cost:8,
+            aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
             seed:0,rng:Rng(0),memories:vec![],door_delay:0.}
     }
@@ -168,6 +168,23 @@ impl Game {
         self.weapon=w; self.ammo=ammo; self.reload=reload; self.attack=0.15;
         self.message=format!("{} • T{} • {:.1} урон",w.name,w.tier,w.damage);
     }
+    pub fn darya_position(&self) -> Option<V> {
+        (self.mode == "run" && self.floor == 1 && self.name_fate == "return"
+            && self.map[self.room].kind == MERCHANT).then(|| V::new(575., 260.))
+    }
+    fn talk_to_darya(&mut self) {
+        let Some(p) = self.darya_position() else {return};
+        if self.player.sub(p).len() > 65. {return}
+        if self.darya_gave_brew {
+            self.message = "Дарья: Я ещё разожгу печь. Иди.".into();
+        } else if self.active == u8::MAX {
+            self.message = "Дарья: Сумка полна. Отвар побудет у меня.".into();
+        } else {
+            self.darya_gave_brew = true;
+            self.active += 1;
+            self.message = "Дарья: Ты вернул мне имя. Держи отвар. Q — выпить в бою.".into();
+        }
+    }
     fn near_smith(&self)->bool {
         self.mode=="run" && self.map[self.room].kind==MERCHANT && self.player.sub(V::new(480.,260.)).len()<82.
     }
@@ -257,6 +274,7 @@ impl Game {
             "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
             "dash"=>self.evade(V::default()),
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
+            "talk_darya"=>self.talk_to_darya(),
             "interact"=>self.interact(),
             _=>{}
         }
@@ -580,6 +598,45 @@ mod tests {
 #[cfg(test)]
 mod name_tests {
     use super::*;
+
+    #[test]
+    fn darya_offers_a_single_combat_brew_in_the_first_forge() {
+        for fate in ["return", "burn"] {
+            let mut g = Game::default();
+            g.command("start:1A");
+            g.command("book");
+            g.command(fate);
+            g.command("talk_darya");
+            assert_eq!(g.active, 0);
+            let forge = g.map.iter().position(|r| r.kind == MERCHANT).unwrap();
+            g.enter(forge, V::new(100., 400.));
+            g.command("talk_darya");
+            assert_eq!(g.active, 0);
+            g.player = V::new(575., 260.);
+            g.command("talk_darya");
+            g.command("talk_darya");
+            if fate == "return" {
+                assert_eq!(g.active, 1);
+                assert_eq!(g.merchant_cost, 4);
+                g.hp = 50.;
+                g.command("active");
+                assert_eq!((g.active, g.hp, g.boost), (0, 70., 4.));
+                g.enter(0, V::new(480.,400.));
+                g.enter(forge, V::new(575.,260.));
+                g.command("talk_darya");
+                assert_eq!(g.active, 0);
+            } else {
+                assert_eq!(g.active, 0);
+                assert_eq!(g.merchant_cost, 8);
+            }
+            g.floor = 2;
+            g.new_floor();
+            let shop = g.map.iter().position(|r| r.kind == MERCHANT).unwrap();
+            g.enter(shop, V::new(575.,260.));
+            g.command("talk_darya");
+            assert_eq!(g.active, 0);
+        }
+    }
 
     #[test]
     fn named_fire_matches_damage_shown_and_both_choices_reach_final_stairs() {
