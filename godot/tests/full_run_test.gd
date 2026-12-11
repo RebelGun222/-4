@@ -301,6 +301,16 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						goal = smith
 						if p.distance_to(smith) < 42:
 							shop_visits[floor_number] = true
+							var workshop: String = ["forge_bench","salt_workshop","ash_workshop"][floor_number-1]
+							var props: Array = scene.world_props()
+							if props.filter(func(prop): return prop.type == workshop).size() != 1 or props.any(func(prop): return prop.get("name") == "rune_totem"):
+								push_error("Each floor needs its own readable workshop instead of the rune totem")
+								return false
+							if floor_number > 1:
+								var texture: Texture2D = scene.SALT_WORKSHOP if floor_number == 2 else scene.ASH_WORKSHOP
+								if texture == null or texture.get_width() < 250 or texture.get_width() < texture.get_height()*1.5:
+									push_error("Deep workshop texture has the wrong shape")
+									return false
 							var anchors: Array = scene.world_props().filter(func(prop): return prop.type=="smith")
 							if anchors.size() != 1 or s.get("smith_position") == null or anchors[0].p != scene.v(s.smith_position):
 								push_error("Visible smith is not at the live purchase target")

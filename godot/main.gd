@@ -23,6 +23,8 @@ const DARYA_SPRITE: Texture2D = preload("res://assets/darya_forge.webp")
 const DARYA_HEIGHT := 66.0
 const SMITH_SPRITE: Texture2D = preload("res://assets/forgekeeper.webp")
 const SMITH_HEIGHT := 71.0
+const SALT_WORKSHOP: Texture2D = preload("res://assets/salt_workshop.webp")
+const ASH_WORKSHOP: Texture2D = preload("res://assets/ash_workshop.webp")
 # Grip points are relative to the 82px rendered sprite center.
 const FERRYMAN_GRIPS := {
 	"idle": [Vector2(12.5,4.8),Vector2(11.5,4.5),Vector2(13.1,6.1),Vector2(12.8,4.8)],
@@ -579,7 +581,8 @@ func world_props() -> Array:
 			if uses_flooded_art():
 				result.append({"y":226.0,"type":"forge_bench","p":Vector2(291,226)})
 			else:
-				result.append({"y":257.0,"type":"prop","name":"rune_totem","p":Vector2(424,257),"size":Vector2(66,95)})
+				var style := "salt_workshop" if int(state.floor) == 2 else "ash_workshop"
+				result.append({"y":252.0,"type":style,"p":Vector2(347,252)})
 			if state.get("smith_position") != null:
 				var feet := v(state.smith_position)
 				result.append({"y":feet.y,"type":"smith","p":feet})
@@ -981,6 +984,12 @@ func smith_sprite_rect(feet: Vector2) -> Rect2:
 	var width := SMITH_HEIGHT*SMITH_SPRITE.get_width()/SMITH_SPRITE.get_height()
 	return Rect2(feet+Vector2(-width*0.5,2.0-SMITH_HEIGHT),Vector2(width,SMITH_HEIGHT))
 
+func draw_deep_workshop(kind: String, anchor: Vector2) -> void:
+	var texture := SALT_WORKSHOP if kind == "salt_workshop" else ASH_WORKSHOP
+	var width := 178.0 if kind == "salt_workshop" else 186.0
+	var height := width * texture.get_height() / texture.get_width()
+	draw_texture_rect(texture,Rect2(anchor+Vector2(-width*0.5,-height),Vector2(width,height)),false)
+
 func draw_smith(feet: Vector2) -> void:
 	var rect := smith_sprite_rect(feet)
 	draw_ellipse_shadow(feet,17)
@@ -1058,6 +1067,7 @@ func draw_run() -> void:
 			"darya":
 				draw_darya(actor.p)
 			"forge_bench": FloodedStreet.forge_bench(self,actor.p,clock)
+			"salt_workshop", "ash_workshop": draw_deep_workshop(str(actor.type),actor.p)
 			"smith": draw_smith(actor.p)
 			"corpse":
 				var c: Dictionary = actor.data
