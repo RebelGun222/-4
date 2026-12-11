@@ -222,8 +222,8 @@ func bar(p: Vector2, w: float, ratio: float, color: Color, h: float = 8.0) -> vo
 
 func enemy_sheet(e: Dictionary, floor_number: int) -> String:
 	match int(e.kind):
-		0: return ["scarecrow","skeleton","wolf"][clampi(floor_number-1,0,2)]
-		1: return "spirit"
+		0: return ["wicker","skeleton","wolf"][clampi(floor_number-1,0,2)]
+		1: return "salt_widow" if floor_number==1 else "spirit"
 		2: return "lieutenant"
 		_: return "furnace"
 
@@ -232,6 +232,8 @@ func enemy_size(sheet: String) -> Vector2:
 		"lieutenant": return Vector2(142,105)
 		"furnace": return Vector2(174,174)
 		"wolf": return Vector2(90,71)
+		"wicker": return Vector2(88,88)
+		"salt_widow": return Vector2(80,80)
 		_: return Vector2(82,65)
 
 func add_fx(clip: String, p: Vector2, size: Vector2, duration: float, angle: float = 0.0) -> void:
@@ -483,7 +485,7 @@ func draw_exits() -> void:
 		var next: int = int(room.doors[d])
 		var label := route_label(d)
 		if not label.is_empty():
-			var tag_center: Vector2 = [Vector2(480,175),Vector2(831,305),Vector2(480,497),Vector2(130,305)][d]
+			var tag_center: Vector2 = [Vector2(480,72),Vector2(831,305),Vector2(480,497),Vector2(130,305)][d]
 			var text_width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
 			var tone := Color("#d6e9e6") if d % 2 == 0 else (Color("#b9aaa0") if next < 0 else GOLD)
 			draw_rect(Rect2(tag_center-Vector2(text_width*0.5+7,11),Vector2(text_width+14,22)),Color("#181f24"))
@@ -688,7 +690,7 @@ func draw_foe_melee(enemy: Dictionary) -> void:
 		draw_polyline(loop,edge,2.4,true)
 
 func enemy_center(sheet: String, feet: Vector2, size: Vector2) -> Vector2:
-	if sheet=="furnace":
+	if sheet in ["furnace","wicker","salt_widow"]:
 		return feet+Vector2(0,8.0-size.y*(239.0/256.0-0.5))
 	return feet+Vector2(0,-size.y*0.16)
 
@@ -705,6 +707,18 @@ func furnace_pose(e: Dictionary, entry: Dictionary, rupture) -> Dictionary:
 		return {"clip":"hurt","frame":0}
 	var clip := "walk" if bool(entry.get("moving",false)) else "idle"
 	return {"clip":clip,"frame":Art.loop_frame("furnace",clip,clock,7.0 if clip=="walk" else 3.0)}
+
+func drowned_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary:
+	var mark = e.get("melee") if int(e.kind)==0 else e.get("windup")
+	if mark != null:
+		var charge := clampf(1.0-float(mark.remaining)/float(mark.duration),0.0,1.0)
+		return {"clip":"attack","frame":Art.progress_frame(sheet,"attack",charge)}
+	if float(e.hit)>0.0:
+		return {"clip":"hurt","frame":0}
+	if entry.get("clip","")=="attack" and clock-float(entry.started)<float(entry.duration):
+		return {"clip":"attack","frame":1}
+	var clip := "walk" if bool(entry.get("moving",false)) else "idle"
+	return {"clip":clip,"frame":Art.loop_frame(sheet,clip,clock+float(e.id)*0.13,9.0)}
 
 func draw_furnace_ember(shot: Dictionary) -> void:
 	var at := v(shot.p)
@@ -737,6 +751,10 @@ func draw_enemy(e: Dictionary) -> void:
 		clip="attack"
 		frame=Art.progress_frame(sheet,clip,0.46*charge)
 		flip=float(mark.aim.x)<0.0
+	if sheet in ["wicker","salt_widow"]:
+		var pose := drowned_pose(sheet,e,entry)
+		clip=pose.clip
+		frame=pose.frame
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
@@ -746,10 +764,15 @@ func draw_enemy(e: Dictionary) -> void:
 
 func draw_enemy_label(e: Dictionary) -> void:
 	var p := v(e.p)
-	var size := enemy_size(enemy_sheet(e,int(state.floor)))
+	var sheet := enemy_sheet(e,int(state.floor))
+	var size := enemy_size(sheet)
 	if int(e.kind)==3: return
+	var ratio := float(e.hp)/float(e.max)
+	var drowned: bool = sheet in ["wicker","salt_widow"]
+	if drowned and ratio>=1.0: return
 	var radius: float = 31.0 if int(e.kind)==2 else 17.0
-	bar(p+Vector2(-radius,-size.y*0.53),radius*2.0,float(e.hp)/float(e.max),RED,5)
+	var height := -size.y*0.81-3.0 if drowned else -size.y*0.53
+	bar(p+Vector2(-radius,height),radius*2.0,ratio,RED,5)
 	if int(e.kind)==2:
 		txt("Приспешник",p+Vector2(-45,-size.y*0.53-8),15,GOLD)
 
