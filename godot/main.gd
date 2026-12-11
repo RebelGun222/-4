@@ -224,12 +224,13 @@ func enemy_sheet(e: Dictionary, floor_number: int) -> String:
 	match int(e.kind):
 		0: return ["wicker","skeleton","wolf"][clampi(floor_number-1,0,2)]
 		1: return "salt_widow" if floor_number==1 else "spirit"
-		2: return "lieutenant"
+		2: return "gatekeeper" if floor_number==1 else "chained_bell"
 		_: return "furnace"
 
 func enemy_size(sheet: String) -> Vector2:
 	match sheet:
 		"lieutenant": return Vector2(142,105)
+		"gatekeeper","chained_bell": return Vector2(144,144)
 		"furnace": return Vector2(174,174)
 		"wolf": return Vector2(90,71)
 		"wicker": return Vector2(88,88)
@@ -690,7 +691,7 @@ func draw_foe_melee(enemy: Dictionary) -> void:
 		draw_polyline(loop,edge,2.4,true)
 
 func enemy_center(sheet: String, feet: Vector2, size: Vector2) -> Vector2:
-	if sheet in ["furnace","wicker","salt_widow"]:
+	if sheet in ["furnace","wicker","salt_widow","gatekeeper","chained_bell"]:
 		return feet+Vector2(0,8.0-size.y*(239.0/256.0-0.5))
 	return feet+Vector2(0,-size.y*0.16)
 
@@ -719,6 +720,24 @@ func drowned_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary
 		return {"clip":"attack","frame":1}
 	var clip := "walk" if bool(entry.get("moving",false)) else "idle"
 	return {"clip":clip,"frame":Art.loop_frame(sheet,clip,clock+float(e.id)*0.13,9.0)}
+
+func guard_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary:
+	var mark = e.get("melee")
+	if mark != null:
+		var charge := 1.0-float(mark.remaining)/float(mark.duration)
+		return {"clip":"attack","frame":0 if charge<0.50 else 1}
+	if float(e.hit)>0.0:
+		return {"clip":"hurt","frame":0}
+	if entry.get("clip","")=="attack" and clock-float(entry.started)<float(entry.duration):
+		return {"clip":"attack","frame":2}
+	var clip := "walk" if bool(entry.get("moving",false)) else "idle"
+	return {"clip":clip,"frame":Art.loop_frame(sheet,clip,clock,5.0)}
+
+func boss_name(enemy: Dictionary, floor_number: int) -> String:
+	match int(enemy.kind):
+		2: return "Сторож шлюза" if floor_number==1 else "Колокол на цепях"
+		3: return "Печь на ногах"
+		_: return ""
 
 func draw_furnace_ember(shot: Dictionary) -> void:
 	var at := v(shot.p)
@@ -755,6 +774,10 @@ func draw_enemy(e: Dictionary) -> void:
 		var pose := drowned_pose(sheet,e,entry)
 		clip=pose.clip
 		frame=pose.frame
+	elif sheet in ["gatekeeper","chained_bell"]:
+		var pose := guard_pose(sheet,e,entry)
+		clip=pose.clip
+		frame=pose.frame
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
@@ -766,15 +789,13 @@ func draw_enemy_label(e: Dictionary) -> void:
 	var p := v(e.p)
 	var sheet := enemy_sheet(e,int(state.floor))
 	var size := enemy_size(sheet)
-	if int(e.kind)==3: return
+	if int(e.kind)>=2: return
 	var ratio := float(e.hp)/float(e.max)
 	var drowned: bool = sheet in ["wicker","salt_widow"]
 	if drowned and ratio>=1.0: return
-	var radius: float = 31.0 if int(e.kind)==2 else 17.0
+	var radius := 17.0
 	var height := -size.y*0.81-3.0 if drowned else -size.y*0.53
 	bar(p+Vector2(-radius,height),radius*2.0,ratio,RED,5)
-	if int(e.kind)==2:
-		txt("Приспешник",p+Vector2(-45,-size.y*0.53-8),15,GOLD)
 
 func draw_run() -> void:
 	if uses_flooded_art():
@@ -945,11 +966,12 @@ func draw_minimap() -> void:
 
 func draw_final_boss_hud() -> void:
 	for enemy in state.enemies:
-		if int(enemy.kind)!=3: continue
+		var name_in_hud := boss_name(enemy,int(state.floor))
+		if name_in_hud.is_empty(): continue
 		var p := FINAL_BOSS_PANEL.position
 		draw_rect(FINAL_BOSS_PANEL,Color(0.12,0.09,0.09,0.94))
 		draw_rect(FINAL_BOSS_PANEL,Color("#66534a"),false)
-		txt("Печь на ногах",p+Vector2(14,20),16,GOLD)
+		txt(name_in_hud,p+Vector2(14,20),16,GOLD)
 		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
 		return
 
@@ -959,7 +981,10 @@ func hud_note() -> String:
 	var rupture = state.get("arena_strike")
 	if rupture != null and not rupture.active:
 		return "Пол трещит. Выйди из полосы или встань на светлую соль."
-	return str(state.get("message","")).replace("Темногоб. Светлые", "Печь на ногах. Светлые")
+	var note := str(state.get("message",""))
+	if note == "Страж этажа.":
+		return "Следи за замахом. Шагни из отмеченного сектора."
+	return note.replace("Темногоб. Светлые", "Печь на ногах. Светлые")
 
 func draw_hud() -> void:
 	var top := Vector2(0,-ROOM_OFFSET_Y)

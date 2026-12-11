@@ -26,11 +26,11 @@ def horizontal_anchor(tile, collapsed):
     x0, _, x1, _ = bottom.getbbox()
     return (x0+x1)/2
 
-def pack(path, dest):
+def pack(path, dest, extract=frames):
     source = Image.open(path)
     if "A" not in source.getbands():
         raise ValueError("Source must provide transparency")
-    sprites = list(frames(source.convert("RGBA")))
+    sprites = list(extract(source.convert("RGBA")))
     anchors = [horizontal_anchor(tile, i%8==7) for i,tile in enumerate(sprites)]
     atlas = Image.new("RGBA", (CELL*4, CELL*4))
     for row in range(2):

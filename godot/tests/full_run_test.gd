@@ -122,6 +122,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		push_error("Resume click failed or fired the weapon")
 		return false
 	var boss_kills := {}
+	var guard_windups := {}
 	var cleared_rooms := {}
 	var revisits := 0
 	var brews_used := 0
@@ -176,6 +177,18 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			motion = cmd[0]
 			aim = cmd[1]
 			fire = cmd[2]
+			for enemy in s.enemies:
+				if enemy.kind != 2 or enemy.melee == null or guard_windups.has(floor_number):
+					continue
+				var sheet: String = scene.enemy_sheet(enemy,floor_number)
+				var pose: Dictionary = scene.guard_pose(sheet,enemy,{})
+				if pose.clip != "attack":
+					push_error("Live floor guard windup did not use attack pose")
+					return false
+				if pose.frame != 1: continue
+				guard_windups[floor_number] = true
+				if capture_dir != "" and not await capture(capture_dir.path_join("%s-%s-guard-%d.png" % [seed,label,floor_number])):
+					return false
 			if floor_number == 3 and s.arena_strike != null and s.arena_strike.active: saw_impact = true
 			if floor_number == 3 and s.arena_strike != null and not s.arena_strike.active and not saw_fracture:
 				saw_fracture = true
@@ -228,8 +241,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		scene.refresh()
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
-	print("  cleared-room revisits=%d brews used=%d" % [revisits,brews_used])
-	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	print("  cleared-room revisits=%d brews used=%d guard windups=%s" % [revisits,brews_used,guard_windups.keys()])
+	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:

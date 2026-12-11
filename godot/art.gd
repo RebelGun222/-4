@@ -3,6 +3,8 @@ extends RefCounted
 ## All drawing uses the same world coordinates as the Rust simulation.
 
 const SHEETS = {
+	"gatekeeper": preload("res://assets/floor_guards.webp"),
+	"chained_bell": preload("res://assets/floor_guards.webp"),
 	"wicker": preload("res://assets/drowned_foes.webp"),
 	"salt_widow": preload("res://assets/drowned_foes.webp"),
 	"wall_caps": preload("res://assets/wall_caps.webp"),
@@ -22,6 +24,8 @@ const SHEETS = {
 	"ui": preload("res://assets/ui.webp"),
 }
 const CELLS = {
+	"gatekeeper": Vector2i(256,256),
+	"chained_bell": Vector2i(256,256),
 	"wicker": Vector2i(256,256),
 	"salt_widow": Vector2i(256,256),
 	"wall_caps": Vector2i(258,80),
@@ -42,6 +46,8 @@ const CELLS = {
 }
 # [row, frame count]. Blank padded cells are never played.
 const ANIMS = {
+	"gatekeeper": {"idle":[0,1],"walk":[0,2,1],"hurt":[0,1,3],"attack":[1,3],"death":[1,1,3]},
+	"chained_bell": {"idle":[2,1],"walk":[2,2,1],"hurt":[2,1,3],"attack":[3,3],"death":[3,1,3]},
 	"wicker": {"idle":[0,1],"walk":[0,3,1],"attack":[1,2],"hurt":[1,1,2],"death":[1,1,3]},
 	"salt_widow": {"idle":[2,1],"walk":[2,3,1],"attack":[3,2],"hurt":[3,1,2],"death":[3,1,3]},
 	"furnace": {"idle":[0,4],"walk":[1,4],"slam":[2,4],"cast":[3,2,0],"hurt":[3,1,1],"death":[3,2,2]},
@@ -60,6 +66,8 @@ const STATIC = {
 	"ui": ["potion","mana","brew","amulet","relic","shard","mushroom","book","key","lock_key","axe","staff","bow","dash","merchant","chest","trap","boss","panel","banner"],
 }
 const EXPECTED = {
+	"gatekeeper": Vector2i(1024,1024),
+	"chained_bell": Vector2i(1024,1024),
 	"wicker": Vector2i(1024,1024),
 	"salt_widow": Vector2i(1024,1024),
 	"wall_caps": Vector2i(1032,80),
