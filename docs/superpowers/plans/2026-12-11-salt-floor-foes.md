@@ -1,0 +1,19 @@
+# Salt floor enemy identity
+
+> **For agentic workers:** Execute with a focused red-green validation and the full regression suite.
+
+**Goal:** Distinguish the ordinary enemies of floor II by silhouette, material and wind-up rather than changing the existing damage or balance.
+**Design:** The Breaker («Соляной ломщик») is a low lopsided figure with a curved rusty pick and a crusted haul sack; the Weigher («Весовщица») is tall and narrow, holding brass scales with one floating pan. Salt and worn linen read pale against the salt slate, with charcoal outlines and a warm pivot in the scales. Preserve all underlying melee and ranged mechanics.
+**Boundary:** One original 1024×1024 transparent texture with sixteen anchored 256 px cells, at existing encounter scale. First- and third-floor mobs and the three bosses are unchanged.
+- [x] Assert floor-specific mapping, 16 non-empty padded cells, phase-specific poses and no alternate selection off floor II in the Godot scene test.
+- [x] Generate and fit the original cutouts; inspect the atlas at actual game size and distinguish both tells during live combat.
+- [x] Run all regression scenes, both routes and Linux captures at normal and narrow size.
+- [ ] Match exact Windows artifact to tested commit.
+
+## Asset provenance
+
+Original generative 2D artwork, produced specifically for this project with the built-in ImageGen tool. No externally vendored sprite set. Source image SHA-256: `37b154346ea4fe2989dc0c37a5837bb9407747f40903e5011c6fd957ea6bff16`. Packed WebP SHA-256: `d554efe55b95acbb6bf937f0fffd0431ba8409739c55347f9201021d3bdfda99`. Reproducible atlas layout and extraction: `tools/pack_salt_foes.py`.
+
+Generation brief:
+
+> Production texture for "Podpechye", a Slavic dark-fantasy top-down 2D roguelite. A tight technical 4 by 4 game sprite sheet, square canvas, true transparent background. Exactly sixteen individual sprites centered in the sixteen equal logical cells, with generous clear gutters on all sides; no visible grid, no label, no ink sketch, no background, no ground ovals, no particles, no detached elements. Every isolated sprite faces LEFT, three-quarter top-down 42 degree overhead gameplay perspective, we see crown, shoulders and feet, not a side-scrolling side view. Asymmetrical, coarse materials, fine-pixel textured hand-painted game art, explicit shape-language, moderately detailed but must read at 55 pixels tall. Restrained cold salt grey, old linen, deep charcoal key edges, warm copper accents only. Not brightly colored, not cute, not chibi, no smooth 3d. The top two rows depict only low and broad SALT BREAKER: hunched salt-encrusted medieval miner in battered charcoal leather, barnacle-like salt chunks on his hunched back, rough boot stance, rusted short curved pick always attached to his hands. Row 1: 1 neutral, 2 crouch stride forward, 3 opposite stride, 4 step closing. Row 2: 1 patient windup pick pulled back and visibly HIGH, 2 pick swings LOW forward with both hands, 3 staggers back with head tucked and elbows bent, 4 fallen low heap of salt and cloth with pick in contact. The bottom two rows are only WEIGHER: taller, slim black-robed woman with a long dirty white divided headcloth, cold salt abrasion along hem, short hand-held brass scale with two pans on short tight supports touching hands. Row 3: 1 neutral, 2 smooth step, 3 opposite foot step, 4 antic with the scale raised high and pale hand just above. Row 4: 1 casting release, thrust scale and pale hand forward; 2 stagger, clutch elbow; 3 low fallen bundle with scale touching cloth; 4 neutral with subtle bob. Top and bottom enemies must look like different people with wholly different silhouettes. Connect each weapon and its accessories to the silhouette, pose proportion and foot baseline consistent. Every sprite in same row should fit independently inside its cell, visual size under 73% of cell height. No logos, no writing.

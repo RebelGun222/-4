@@ -6,6 +6,7 @@ const FinalArena = preload("res://final_arena.gd")
 const BellRing = preload("res://bell_ring.gd")
 const BellVoice = preload("res://bell_voice.gd")
 const SluiceCharge = preload("res://sluice_charge.gd")
+const SALT_FOES := ["salt_breaker","salt_weigher"]
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -262,8 +263,8 @@ func bar(p: Vector2, w: float, ratio: float, color: Color, h: float = 8.0) -> vo
 
 func enemy_sheet(e: Dictionary, floor_number: int) -> String:
 	match int(e.kind):
-		0: return ["wicker","skeleton","wolf"][clampi(floor_number-1,0,2)]
-		1: return "salt_widow" if floor_number==1 else "spirit"
+		0: return ["wicker","salt_breaker","wolf"][clampi(floor_number-1,0,2)]
+		1: return ["salt_widow","salt_weigher","spirit"][clampi(floor_number-1,0,2)]
 		2: return "gatekeeper" if floor_number==1 else "chained_bell"
 		_: return "furnace"
 
@@ -273,8 +274,8 @@ func enemy_size(sheet: String) -> Vector2:
 		"gatekeeper","chained_bell": return Vector2(144,144)
 		"furnace": return Vector2(174,174)
 		"wolf": return Vector2(90,71)
-		"wicker": return Vector2(88,88)
-		"salt_widow": return Vector2(80,80)
+		"wicker","salt_breaker": return Vector2(88,88)
+		"salt_widow","salt_weigher": return Vector2(80,80)
 		_: return Vector2(82,65)
 
 func add_fx(clip: String, p: Vector2, size: Vector2, duration: float, angle: float = 0.0) -> void:
@@ -347,6 +348,8 @@ func update_visuals(previous: Dictionary) -> void:
 		if not old.is_empty():
 			if old.get("melee")!=null and e.get("melee")==null and float(e.hp)>=float(old.hp)-0.01:
 				enemy_actions[id] = {"clip":"attack","started":clock-0.15,"duration":0.28}
+			elif sheet=="salt_weigher" and old.get("windup")!=null and e.get("windup")==null and float(e.hp)>=float(old.hp)-0.01:
+				enemy_actions[id] = {"clip":"attack","started":clock,"duration":0.19}
 			elif e.get("melee")==null and old.get("melee")==null and float(e.cd)>float(old.cd)+0.01:
 				var clip: String = "cast" if sheet == "furnace" else "attack"
 				enemy_actions[id] = {"clip":clip,"started":clock,"duration":0.48}
@@ -731,7 +734,7 @@ func draw_foe_melee(enemy: Dictionary) -> void:
 		draw_polyline(loop,edge,2.4,true)
 
 func enemy_center(sheet: String, feet: Vector2, size: Vector2) -> Vector2:
-	if sheet in ["furnace","wicker","salt_widow","gatekeeper","chained_bell"]:
+	if sheet in ["furnace","wicker","salt_widow","gatekeeper","chained_bell"] or sheet in SALT_FOES:
 		return feet+Vector2(0,8.0-size.y*(239.0/256.0-0.5))
 	return feet+Vector2(0,-size.y*0.16)
 
@@ -760,6 +763,17 @@ func drowned_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary
 		return {"clip":"attack","frame":1}
 	var clip := "walk" if bool(entry.get("moving",false)) else "idle"
 	return {"clip":clip,"frame":Art.loop_frame(sheet,clip,clock+float(e.id)*0.13,9.0)}
+
+func salt_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary:
+	var mark = e.get("melee") if int(e.kind) == 0 else e.get("windup")
+	if mark != null:
+		return {"clip":"attack","frame":0}
+	if float(e.hit) > 0.0:
+		return {"clip":"hurt","frame":0}
+	if entry.get("clip","") == "attack" and clock-float(entry.started) < float(entry.duration):
+		return {"clip":"attack","frame":1}
+	var clip := "walk" if bool(entry.get("moving",false)) else "idle"
+	return {"clip":clip,"frame":Art.loop_frame(sheet,clip,clock,7.0)}
 
 func guard_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary:
 	var sluice = e.get("charge")
@@ -820,7 +834,11 @@ func draw_enemy(e: Dictionary) -> void:
 		clip="attack"
 		frame=Art.progress_frame(sheet,clip,0.46*charge)
 		flip=float(mark.aim.x)<0.0
-	if sheet in ["wicker","salt_widow"]:
+	if sheet in SALT_FOES:
+		var pose := salt_pose(sheet,e,entry)
+		clip=pose.clip
+		frame=pose.frame
+	elif sheet in ["wicker","salt_widow"]:
 		var pose := drowned_pose(sheet,e,entry)
 		clip=pose.clip
 		frame=pose.frame
@@ -845,10 +863,10 @@ func draw_enemy_label(e: Dictionary) -> void:
 	var size := enemy_size(sheet)
 	if int(e.kind)>=2: return
 	var ratio := float(e.hp)/float(e.max)
-	var drowned: bool = sheet in ["wicker","salt_widow"]
-	if drowned and ratio>=1.0: return
+	var grounded: bool = sheet in ["wicker","salt_widow"] or sheet in SALT_FOES
+	if grounded and ratio>=1.0: return
 	var radius := 17.0
-	var height := -size.y*0.81-3.0 if drowned else -size.y*0.53
+	var height := -size.y*0.81-3.0 if grounded else -size.y*0.53
 	bar(p+Vector2(-radius,height),radius*2.0,ratio,RED,5)
 
 func draw_run() -> void:
