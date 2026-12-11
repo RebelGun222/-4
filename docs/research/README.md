@@ -88,3 +88,5 @@
 - [№ 48 — Yet Another Zombie Survivors](dossiers/048-yet-another-zombie-survivors.md), достижимость порогов и обновление журнала.
 - [№ 49 — Spelunky (HD)](dossiers/049-spelunky.md), сравнение маршрутов на одной раскладке.
 - [№ 50 — Astral Ascent](dossiers/050-astral-ascent.md), отмена приёма на границе эффекта и расхода.
+- [№ 51 — 20 Minutes Till Dawn](dossiers/051-20-minutes-till-dawn.md), удерживаемый ввод и граница перезарядки.
+- [№ 52 — Risk of Rain Returns](dossiers/052-risk-of-rain-returns.md), изолированное испытание и неподвижный результат завершённого боя.
