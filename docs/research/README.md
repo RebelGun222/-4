@@ -70,3 +70,5 @@
 - [№ 30 — Warm Snow](dossiers/030-warm-snow.md), необычное правило мира и роль необязательных находок.
 - [№ 31 — Post Void](dossiers/031-post-void.md), видимый ресурс и его влияние на ритм.
 - [№ 32 — Rabbit and Steel](dossiers/032-rabbit-and-steel.md), порядок предупреждений и отдельная проверка начала боя.
+- [№ 33 — Risk of Rain (2013)](dossiers/033-risk-of-rain-2013.md), цена времени и право спокойно читать.
+- [№ 34 — Nova Drift](dossiers/034-nova-drift.md), цена отложенного расхода и изоляция тренировочных правил.
