@@ -3,6 +3,7 @@ extends Node2D
 const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const FinalArena = preload("res://final_arena.gd")
+const BellRing = preload("res://bell_ring.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -722,6 +723,10 @@ func drowned_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary
 	return {"clip":clip,"frame":Art.loop_frame(sheet,clip,clock+float(e.id)*0.13,9.0)}
 
 func guard_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary:
+	var ring = e.get("ring")
+	if ring != null:
+		var charged := float(ring.remaining)/float(ring.duration) < 0.50
+		return {"clip":"attack","frame":2 if ring.active else (1 if charged else 0)}
 	var mark = e.get("melee")
 	if mark != null:
 		var charge := 1.0-float(mark.remaining)/float(mark.duration)
@@ -778,6 +783,8 @@ func draw_enemy(e: Dictionary) -> void:
 		var pose := guard_pose(sheet,e,entry)
 		clip=pose.clip
 		frame=pose.frame
+		var ring = e.get("ring")
+		if ring != null: flip=float(ring.aim.x)<0.0
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
@@ -809,6 +816,9 @@ func draw_run() -> void:
 	FinalArena.draw_lanes(self,state.get("arena_lanes",[]))
 	var rupture = state.get("arena_strike")
 	if rupture != null: FinalArena.draw_strike(self,rupture)
+	for e in state.enemies:
+		var ring = e.get("ring")
+		if ring != null: BellRing.draw(self,v(ring.center),ring)
 	for direction in [0,1,3]:
 		draw_wall(direction)
 	if is_watchhouse():
@@ -981,6 +991,10 @@ func hud_note() -> String:
 	var rupture = state.get("arena_strike")
 	if rupture != null and not rupture.active:
 		return "Пол трещит. Выйди из полосы или встань на светлую соль."
+	for enemy in state.enemies:
+		var ring = enemy.get("ring")
+		if ring != null:
+			return "Звон стихает. Колокол на миг замер." if ring.active else "Колокол звенит. В центр или за внешнюю черту."
 	var note := str(state.get("message",""))
 	if note == "Страж этажа.":
 		return "Следи за замахом. Шагни из отмеченного сектора."

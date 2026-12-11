@@ -58,8 +58,11 @@ func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 	var best := desired
 	var score := -INF
 	var threats: Array = []
+	var bell = null
 	for enemy in s.enemies:
 		threats.append_array(scene.ranged_marks(enemy))
+		var ring = enemy.get("ring")
+		if ring != null and not ring.active: bell = ring
 	for shot in s.shots:
 		if shot.hostile:
 			var start: Vector2 = scene.v(shot.p)
@@ -81,6 +84,12 @@ func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 				points -= 90.0
 		for trap in s.traps:
 			points -= maxf(0.0,34.0-q.distance_to(scene.v(trap)))*3.0
+		if bell != null:
+			var center: Vector2 = scene.v(bell.center)
+			var r := q.distance_to(center)
+			if r > float(bell.inner)-7.0 and r < float(bell.outer)+7.0:
+				var gap := minf(r-float(bell.inner)+7.0,float(bell.outer)+7.0-r)
+				points -= 75.0+gap*3.0
 		if mark != null and not mark.active:
 			for segment in mark.segments:
 				if rect(segment).grow(4).has_point(q):
@@ -132,6 +141,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var took_brew := false
 	var saw_fracture := false
 	var saw_impact := false
+	var saw_bell_warning := false
+	var saw_bell_impact := false
 	var visited_room := -1
 	var visited_floor := -1
 	var expected_exit := -1
@@ -178,6 +189,15 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			aim = cmd[1]
 			fire = cmd[2]
 			for enemy in s.enemies:
+				var ring = enemy.get("ring")
+				if ring != null and not ring.active and not saw_bell_warning:
+					saw_bell_warning = true
+					if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-bell-warning.png")):
+						return false
+				if ring != null and ring.active and not saw_bell_impact:
+					saw_bell_impact = true
+					if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-bell-impact.png")):
+						return false
 				if enemy.kind != 2 or enemy.melee == null or guard_windups.has(floor_number):
 					continue
 				var sheet: String = scene.enemy_sheet(enemy,floor_number)
@@ -241,8 +261,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		scene.refresh()
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
-	print("  cleared-room revisits=%d brews used=%d guard windups=%s" % [revisits,brews_used,guard_windups.keys()])
-	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
+	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and saw_bell_warning and saw_bell_impact and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:

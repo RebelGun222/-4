@@ -58,7 +58,27 @@ impl ArenaStrike {
 }
 
 #[derive(Clone,Serialize)]
-pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>,pub melee:Option<MeleeWindup>}
+pub struct BellRing {
+    pub center:V,pub aim:V,pub inner:f32,pub outer:f32,
+    pub duration:f32,pub remaining:f32,pub active:bool,
+}
+impl BellRing {
+    fn new(center:V,player:V)->Self {
+        let offset=player.sub(center);
+        let aim=if offset.len()<0.001 {V::new(0.,1.)} else {offset.unit()};
+        Self{center,aim,inner:58.,outer:156.,duration:0.86,remaining:0.86,active:false}
+    }
+    fn contains(&self,p:V)->bool {
+        let d=p.sub(self.center).len();
+        d>=self.inner&&d<=self.outer
+    }
+}
+
+#[derive(Clone,Serialize)]
+pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>,pub melee:Option<MeleeWindup>,
+    pub ring:Option<BellRing>,
+    #[serde(skip)] bell_rung:bool,
+}
 #[derive(Clone,Serialize)]
 pub struct MeleeWindup {pub remaining:f32,pub duration:f32,pub origin:V,pub aim:V,pub radius:f32,pub half:f32}
 #[derive(Clone,Serialize)]
@@ -125,7 +145,7 @@ impl Game {
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
         let id=self.next_enemy_id;self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None,melee:None});
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None,melee:None,ring:None,bell_rung:false});
     }
     fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
         self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon,ammo:weapon.map_or(0, |w| w.magazine),reload:0.});
@@ -162,7 +182,8 @@ impl Game {
             for e in &mut self.enemies {
                 let had_ranged=e.windup.take().is_some();
                 let had_melee=e.melee.take().is_some();
-                if had_ranged||had_melee {e.cd=e.cd.max(0.25);}
+                let had_ring=e.ring.take().is_some();
+                if had_ranged||had_melee||had_ring {e.cd=e.cd.max(0.25);}
             }
             self.crates=m.crates;self.traps=m.traps;self.pickups=m.pickups;
             return
@@ -189,7 +210,7 @@ impl Game {
             let y=200.+self.rng.float()*160.;
             self.crates.push(CrateObj{p:V::new(165.+i as f32*630.,y),hp:18.});
         }
-        if !final_arena&&(id%3==2||kind==BOSS) {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
+        if !final_arena&&!(self.floor==2&&kind==BOSS)&&(id%3==2||kind==BOSS) {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
     }
     fn finish(&mut self,win:bool) {
         self.arena_strike=None;
@@ -345,13 +366,14 @@ impl Game {
     fn apply_hit(e:&mut Enemy,damage:f32,dir:V,knockback:f32,slow:bool,hits:&mut Vec<Hit>) {
         if e.hp<=0. {return}
         e.hp-=damage;e.hit=0.15;
-        let boss_braced=e.hp>0.&&((e.kind==3&&e.windup.is_some())||(e.kind==2&&e.melee.is_some()));
+        let boss_braced=e.hp>0.&&((e.kind==3&&e.windup.is_some())||(e.kind==2&&(e.melee.is_some()||e.ring.is_some())));
         if e.kind!=2||e.hp<=0. {
             if e.melee.take().is_some() {e.cd=0.45;}
         }
         if e.kind!=3||e.hp<=0. {
             if e.windup.take().is_some() {e.cd=0.65;}
         }
+        if e.hp<=0. {e.ring=None;}
         if !boss_braced {
             let kb=if e.kind>=2 {knockback*0.2}else{knockback};
             e.p=e.p.add(dir,kb).bound();
@@ -419,6 +441,18 @@ impl Game {
             if e.hp<=0. {continue}
             e.slow=(e.slow-dt).max(0.);
             if e.kind==3&&self.arena_strike.is_some() {continue}
+            if let Some(ring)=&mut e.ring {
+                ring.remaining-=dt;
+                if ring.remaining<=0. {
+                    if ring.active {
+                        e.ring=None;
+                    } else {
+                        if ring.contains(self.player) {hurt+=10.;}
+                        ring.active=true;ring.duration=0.32;ring.remaining=0.32;
+                    }
+                }
+                continue;
+            }
             if let Some(windup)=&mut e.windup {
                 windup.remaining-=dt;
                 if windup.remaining<=0. {
@@ -443,6 +477,12 @@ impl Game {
             let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
             if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
             if e.cd<=0.&&e.hit<=0. {
+                if self.floor==2&&e.kind==2&&dist<245.&&(!e.bell_rung||e.cd<=-1.3) {
+                    e.ring=Some(BellRing::new(e.p,self.player));
+                    e.bell_rung=true;
+                    e.cd=0.62;
+                    continue;
+                }
                 if e.kind==3&&!self.arena_lanes.is_empty() {
                     let turn=self.arena_turn;
                     self.arena_turn=self.arena_turn.wrapping_add(1);
@@ -468,6 +508,7 @@ impl Game {
                     if offset.len()<radius-4. {
                         let aim=if offset.len()>0.001 {offset.unit()}else{V::new(0.,1.)};
                         e.melee=Some(MeleeWindup{remaining:duration,duration,origin:e.p,aim,radius,half});
+                        e.bell_rung=false;
                         e.cd=1.1-duration;
                     }
                 }
@@ -1126,5 +1167,92 @@ mod arena_tests {
         let hp=g.hp;
         tick(&mut g,1.,0.,0.);
         assert_eq!(g.hp,hp);
+    }
+}
+
+#[cfg(test)]
+mod bell_ring_tests {
+    use super::*;
+
+    fn fixture(floor:u8, distance:f32)->Game {
+        let mut g=Game::default();
+        g.start(26);
+        g.floor=floor;
+        g.new_floor();
+        let boss=g.map.iter().position(|room|room.kind==BOSS).unwrap();
+        g.enter(boss,V::new(480.+distance,225.));
+        if floor==2 {assert!(g.traps.is_empty());}
+        g.enemies[0].cd=0.;
+        g
+    }
+    fn tick(g:&mut Game,dt:f32,mx:f32) {
+        g.step(dt,mx,0.,0.,0.,false);
+    }
+
+    #[test]
+    fn bell_ring_hits_only_the_marked_band_once() {
+        for (distance,hp) in [(35.,100.),(103.,90.),(181.,100.)] {
+            let mut g=fixture(2,distance);
+            tick(&mut g,0.01,0.);
+            let ring=g.enemies[0].ring.clone().expect("Bell must begin with the ring");
+            assert!(!ring.active);
+            assert_eq!(g.hp,100.);
+            assert_eq!(ring.contains(g.player),distance==103.);
+            Game::apply_hit(&mut g.enemies[0],2.,V::new(1.,0.),52.,false,&mut g.hits);
+            assert!(g.enemies[0].p.sub(ring.center).len()<0.001);
+            g.book_open=true;
+            tick(&mut g,0.4,0.);
+            assert_eq!(g.enemies[0].ring.as_ref().unwrap().remaining,ring.remaining);
+            g.book_open=false;
+            tick(&mut g,ring.remaining+0.01,0.);
+            assert!(g.enemies[0].ring.as_ref().unwrap().active);
+            assert_eq!(g.hp,hp);
+            g.invuln=0.;
+            tick(&mut g,0.16,0.);
+            assert_eq!(g.hp,hp,"the active visual phase cannot damage again");
+            tick(&mut g,0.20,0.);
+            assert!(g.enemies[0].ring.is_none());
+        }
+    }
+
+    #[test]
+    fn bell_keeps_threatening_a_player_outside_swipe_range() {
+        let mut g=fixture(2,180.);
+        g.enemies[0].bell_rung=true;
+        tick(&mut g,0.01,0.);
+        assert!(g.enemies[0].ring.is_none()&&g.enemies[0].melee.is_none());
+        g.enemies[0].cd=-1.3;
+        tick(&mut g,0.01,0.);
+        assert!(g.enemies[0].ring.is_some());
+    }
+
+    #[test]
+    fn bell_has_two_walk_outs_alternates_swipe_and_cancels_on_death() {
+        for direction in [-1.,1.] {
+            let mut g=fixture(2,103.);
+            tick(&mut g,0.01,0.);
+            tick(&mut g,0.31,direction);
+            tick(&mut g,0.60,0.);
+            assert_eq!(g.hp,100.);
+        }
+        let mut g=fixture(2,35.);
+        tick(&mut g,0.01,0.);
+        tick(&mut g,0.88,0.);
+        tick(&mut g,0.34,0.);
+        tick(&mut g,0.66,0.);
+        let swipe=g.enemies[0].melee.clone().expect("next close-range attack must be a swipe");
+        tick(&mut g,swipe.duration+0.01,0.);
+        assert_eq!(g.hp,90.);
+        tick(&mut g,0.57,0.);
+        assert!(g.enemies[0].ring.is_some());
+        let mut dead=fixture(2,100.);
+        tick(&mut dead,0.01,0.);
+        Game::apply_hit(&mut dead.enemies[0],999.,V::new(1.,0.),15.,false,&mut dead.hits);
+        tick(&mut dead,0.90,0.);
+        assert_eq!(dead.hp,100.);
+        assert!(dead.enemies.is_empty() && dead.map[dead.room].cleared);
+        let mut first=fixture(1,35.);
+        tick(&mut first,0.01,0.);
+        assert!(first.enemies[0].ring.is_none() && first.enemies[0].melee.is_some());
     }
 }
