@@ -106,3 +106,5 @@
 - [№ 66 — Ember Knights](dossiers/066-ember-knights.md), сигнал точного выпуска привязан к фактическому выстрелу.
 - [№ 67 — Absolum](dossiers/067-absolum.md), необязательная опасная ветка и достижимые квестовые встречи.
 - [№ 68 — Star of Providence](dossiers/068-star-of-providence.md), источник платы у тайника и доступность обязательного выхода.
+- [№ 69 — One Step From Eden](dossiers/069-one-step-from-eden.md), перемирие не подтверждается под незаметным уроном.
+- [№ 70 — Windowkill](dossiers/070-windowkill.md), подтверждения и удерживаемый ввод после возврата фокуса.
