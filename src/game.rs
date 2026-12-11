@@ -14,6 +14,49 @@ impl V {
     fn dot(self,b:Self)->f32 {self.x*b.x+self.y*b.y}
     fn bound(self)->Self {Self::new(self.x.clamp(54.,906.),self.y.clamp(124.,546.))}
 }
+#[derive(Clone,Copy,Serialize)]
+pub struct ArenaRect {pub x:f32,pub y:f32,pub w:f32,pub h:f32}
+
+impl ArenaRect {
+    const fn new(x:f32,y:f32,w:f32,h:f32)->Self {Self{x,y,w,h}}
+    fn contains(&self,p:V)->bool {
+        p.x>=self.x&&p.y>=self.y&&p.x<self.x+self.w&&p.y<self.y+self.h
+    }
+    fn subtract(self,safe:Self)->Vec<Self> {
+        let ax=self.x.max(safe.x);let ay=self.y.max(safe.y);
+        let bx=(self.x+self.w).min(safe.x+safe.w);let by=(self.y+self.h).min(safe.y+safe.h);
+        if ax>=bx||ay>=by {return vec![self]}
+        [
+            Self::new(self.x,self.y,self.w,ay-self.y),
+            Self::new(self.x,by,self.w,self.y+self.h-by),
+            Self::new(self.x,ay,ax-self.x,by-ay),
+            Self::new(bx,ay,self.x+self.w-bx,by-ay),
+        ].into_iter().filter(|r|r.w>0.&&r.h>0.).collect()
+    }
+}
+
+const ARENA_LANES:[ArenaRect;4]=[
+    ArenaRect::new(271.,108.,58.,450.),
+    ArenaRect::new(631.,108.,58.,450.),
+    ArenaRect::new(38.,231.,884.,58.),
+    ArenaRect::new(38.,425.,884.,58.),
+];
+
+#[derive(Clone,Serialize)]
+pub struct ArenaStrike {
+    pub vertical:bool,pub duration:f32,pub remaining:f32,pub active:bool,pub segments:Vec<ArenaRect>,
+}
+impl ArenaStrike {
+    fn new(vertical:bool,player:V)->Self {
+        let band=if vertical {ArenaRect::new(player.x.clamp(84.,876.)-43.,108.,86.,450.)}
+            else {ArenaRect::new(38.,player.y.clamp(151.,515.)-43.,884.,86.)};
+        let segments=ARENA_LANES.into_iter().fold(vec![band],|pieces,gap| {
+            pieces.into_iter().flat_map(|r|r.subtract(gap)).collect()
+        });
+        Self{vertical,duration:0.9,remaining:0.9,active:false,segments}
+    }
+}
+
 #[derive(Clone,Serialize)]
 pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>,pub melee:Option<MeleeWindup>}
 #[derive(Clone,Serialize)]
@@ -46,6 +89,8 @@ pub struct Game {
     pub seed_text:String,pub merchant_cost:i32,
     pub attacking:bool,pub attack_phase:f32,pub attack_aim:V,pub strike_origin:V,pub strike_aim:V,pub release_id:u32,
     pub move_aim:V,
+    pub arena_lanes:Vec<ArenaRect>,pub arena_strike:Option<ArenaStrike>,
+    #[serde(skip)] arena_turn:u32,
     #[serde(skip)] pending_attack:bool,
     #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
     #[serde(skip)] door_delay:f32,
@@ -58,7 +103,7 @@ impl Default for Game {
             message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
-            seed:0,rng:Rng(0),memories:vec![],door_delay:0.}
+            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0}
     }
 }
 impl Game {
@@ -98,12 +143,16 @@ impl Game {
         self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.cancel_attack();self.door_delay=0.25;
         self.enemies.clear();self.crates.clear();self.traps.clear();self.pickups.clear();
         let kind=self.map[id].kind;self.map[id].visited=true;
+        let final_arena=kind==BOSS&&self.floor==3;
+        self.arena_lanes=if final_arena {ARENA_LANES.to_vec()}else{vec![]};
+        self.arena_strike=None;self.arena_turn=0;
         self.message=match kind {
             TREASURE=>"Кладовая. Подбери оружие клавишей E.",
             MERCHANT if self.map[id].upgraded=>"Кузнец уже помог на этом этаже.",
             MERCHANT if self.floor == 1 && self.name_fate == "return" => "Кузнец: Дарья дома. С тебя четыре осколка вместо восьми.",
             MERCHANT=>"Кузнец. Подойди и нажми E.",
             BOSS if self.map[id].cleared=>"Этаж зачищен. Подойди к лестнице.",
+            BOSS if final_arena=>"Темногоб. Светлые соляные дорожки не трескаются.",
             BOSS=>"Страж этажа.",
             _ if self.map[id].cleared=>"Зачищено. Пройди через открытую дверь.",
             _=>"Зачисти комнату. Двери откроются.",
@@ -140,9 +189,10 @@ impl Game {
             let y=200.+self.rng.float()*160.;
             self.crates.push(CrateObj{p:V::new(165.+i as f32*630.,y),hp:18.});
         }
-        if id%3==2||kind==BOSS {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
+        if !final_arena&&(id%3==2||kind==BOSS) {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
     }
     fn finish(&mut self,win:bool) {
+        self.arena_strike=None;
         self.bank=self.bank.saturating_add(self.loot).min(999999);self.loot=0;
         self.mode=if win {"win"}else{"dead"}.into();
         self.message=if win {"Темногоб повержен."}else{"Дозорный пал. Собранные осколки сохранены."}.into();
@@ -368,6 +418,7 @@ impl Game {
         for e in &mut self.enemies {
             if e.hp<=0. {continue}
             e.slow=(e.slow-dt).max(0.);
+            if e.kind==3&&self.arena_strike.is_some() {continue}
             if let Some(windup)=&mut e.windup {
                 windup.remaining-=dt;
                 if windup.remaining<=0. {
@@ -392,6 +443,15 @@ impl Game {
             let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
             if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
             if e.cd<=0.&&e.hit<=0. {
+                if e.kind==3&&!self.arena_lanes.is_empty() {
+                    let turn=self.arena_turn;
+                    self.arena_turn=self.arena_turn.wrapping_add(1);
+                    if turn%3==0 {
+                        self.arena_strike=Some(ArenaStrike::new((turn/3)%2==1,self.player));
+                        e.cd=1.25;
+                        continue;
+                    }
+                }
                 if e.kind==1||e.kind==3 {
                     let (duration,period,spread)=if e.kind==3 {(0.55,1.15,-1..=1)}else{(0.45,1.9,0..=0)};
                     let offset=self.player.sub(e.p);
@@ -437,6 +497,18 @@ impl Game {
             if s.p.x<35.||s.p.x>925.||s.p.y<105.||s.p.y>565. {s.life=0.;}
         }
         self.shots.retain(|s|s.life>0.);
+        if let Some(mark)=&mut self.arena_strike {
+            if self.enemies.iter().any(|e|e.kind==3&&e.hp>0.) {
+                mark.remaining-=dt;
+                if mark.remaining<=0. {
+                    if mark.active { self.arena_strike=None; }
+                    else {
+                        if mark.segments.iter().any(|r|r.contains(self.player)) {hurt+=12.;}
+                        mark.active=true;mark.duration=0.36;mark.remaining=mark.duration;
+                    }
+                }
+            } else {self.arena_strike=None;}
+        }
         let dead:Vec<V>=self.enemies.iter().filter(|e|e.hp<=0.).map(|e|e.p).collect();
         self.enemies.retain(|e|e.hp>0.);
         for p in dead {
@@ -975,5 +1047,84 @@ mod melee_tell_tests {
             assert!(g.enemies.is_empty());
             assert_eq!(g.hp,100.);
         }
+    }
+}
+
+#[cfg(test)]
+mod arena_tests {
+    use super::*;
+
+    fn fixture(pos:V)->Game {
+        let mut g=Game::default();
+        g.start(26);
+        g.floor=3;
+        g.new_floor();
+        let boss=g.map.iter().position(|room|room.kind==BOSS).unwrap();
+        g.enter(boss,pos);
+        assert!(g.traps.is_empty(),"final room must not stack random traps with fissures");
+        g.enemies[0].cd=0.;
+        g
+    }
+    fn tick(g:&mut Game,dt:f32,mx:f32,my:f32) {
+        g.step(dt,mx,my,0.,0.,false);
+    }
+
+    #[test]
+    fn floor_fissure_has_real_safe_routes_and_real_impact() {
+        let mut g=fixture(V::new(475.,380.));
+        tick(&mut g,0.01,0.,0.);
+        let mark=g.arena_strike.clone().expect("final boss must rupture the floor");
+        assert!(!mark.active && !mark.vertical && mark.segments.iter().any(|r|r.contains(g.player)));
+        assert!(g.shots.is_empty());
+        assert_eq!(g.hp,100.);
+        g.book_open=true;
+        tick(&mut g,0.5,0.,0.);
+        assert_eq!(g.arena_strike.as_ref().unwrap().remaining,mark.remaining);
+        g.book_open=false;
+        tick(&mut g,mark.remaining*0.5,0.,0.);
+        assert_eq!(g.hp,100.);
+        tick(&mut g,mark.remaining*0.5+0.02,0.,0.);
+        assert_eq!(g.hp,88.);
+        assert!(g.arena_strike.as_ref().unwrap().active);
+        tick(&mut g,0.18,0.,0.);
+        assert_eq!(g.hp,88.);
+        tick(&mut g,0.25,0.,0.);
+        assert!(g.arena_strike.is_none());
+
+        for (pos,walk) in [(V::new(300.,380.),false),(V::new(475.,380.),true)] {
+            let mut safe=fixture(pos);
+            tick(&mut safe,0.01,0.,0.);
+            let mark=safe.arena_strike.clone().unwrap();
+            if walk {tick(&mut safe,0.4,0.,1.);}
+            assert!(mark.segments.iter().all(|r|!r.contains(safe.player)));
+            tick(&mut safe,mark.remaining,0.,0.);
+            assert_eq!(safe.hp,100.);
+        }
+    }
+
+    #[test]
+    fn boss_alternates_axes_and_does_not_rupture_after_death() {
+        let mut g=fixture(V::new(475.,380.));
+        tick(&mut g,0.01,0.,0.);
+        let before=g.arena_strike.as_ref().unwrap().clone();
+        if let Some(dir)=std::env::var_os("PODPECHYE_ARENA_FIXTURE_DIR") {
+            let dir=std::path::PathBuf::from(dir);
+            std::fs::write(dir.join("warning.json"),serde_json::to_vec(&g).unwrap()).unwrap();
+            tick(&mut g,before.remaining+0.01,0.,0.);
+            std::fs::write(dir.join("impact.json"),serde_json::to_vec(&g).unwrap()).unwrap();
+        }
+        g.arena_strike=None;
+        g.arena_turn=3;
+        g.enemies[0].cd=0.;
+        tick(&mut g,0.01,0.,0.);
+        let second=g.arena_strike.clone().unwrap();
+        assert!(second.vertical && second.segments.iter().any(|r|r.contains(g.player)));
+        assert!(second.segments.iter().all(|r|!r.contains(V::new(475.,260.))));
+        g.enemies[0].hp=0.;
+        tick(&mut g,second.remaining+0.01,0.,0.);
+        assert!(g.arena_strike.is_none() && g.map[g.room].cleared);
+        let hp=g.hp;
+        tick(&mut g,1.,0.,0.);
+        assert_eq!(g.hp,hp);
     }
 }

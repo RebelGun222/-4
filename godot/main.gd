@@ -2,6 +2,7 @@ extends Node2D
 
 const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
+const FinalArena = preload("res://final_arena.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -691,6 +692,11 @@ func draw_enemy(e: Dictionary) -> void:
 	if not entry.is_empty() and str(entry.get("clip",""))!="" and clock-float(entry.started)<float(entry.duration):
 		clip = str(entry.clip)
 		frame = Art.progress_frame(sheet,clip,(clock-float(entry.started))/maxf(float(entry.duration),0.01))
+	var rupture = state.get("arena_strike") if int(e.kind)==3 else null
+	if rupture != null:
+		clip="slam"
+		var life := clampf(float(rupture.remaining)/float(rupture.duration),0.0,1.0)
+		frame=Art.progress_frame(sheet,clip,lerpf(0.54,1.0,1.0-life) if rupture.active else lerpf(0.0,0.49,1.0-life))
 	var windup = e.get("windup")
 	var flip: bool = p.x>float(state.player.x) if windup==null else float(windup.directions[int(windup.directions.size()/2.0)].x)<0.0
 	var mark = e.get("melee")
@@ -723,6 +729,9 @@ func draw_run() -> void:
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
+	FinalArena.draw_lanes(self,state.get("arena_lanes",[]))
+	var rupture = state.get("arena_strike")
+	if rupture != null: FinalArena.draw_strike(self,rupture)
 	for direction in [0,1,3]:
 		draw_wall(direction)
 	if is_watchhouse():
@@ -863,6 +872,9 @@ func draw_minimap() -> void:
 func hud_note() -> String:
 	if not opening_prompt().is_empty() and not state.get("book_open",false):
 		return "У очага лежит лист. Прочитай его или отбейся."
+	var rupture = state.get("arena_strike")
+	if rupture != null and not rupture.active:
+		return "Пол трещит. Выйди из полосы или встань на светлую соль."
 	return str(state.get("message",""))
 
 func draw_hud() -> void:
