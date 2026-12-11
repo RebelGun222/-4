@@ -74,3 +74,5 @@
 - [№ 34 — Nova Drift](dossiers/034-nova-drift.md), цена отложенного расхода и изоляция тренировочных правил.
 - [№ 35 — Disfigure](dossiers/035-disfigure.md), граница видимости и читаемость источника угрозы.
 - [№ 36 — Sephiria](dossiers/036-sephiria.md), замена действия предметом и проверка коллизий.
+- [№ 37 — Tiny Rogues](dossiers/037-tiny-rogues.md), обещание двери и различие между опубликованным и прототипом.
+- [№ 38 — Gamble With Your Friends](dossiers/038-gamble-with-your-friends.md), общий запас и непротиворечивое подтверждение расхода.
