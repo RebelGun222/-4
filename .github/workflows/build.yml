@@ -79,7 +79,7 @@ jobs:
           fi
           "$engine" --headless --path godot --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
           if grep -E "SCRIPT ERROR|Parse Error|Invalid atlas" "$RUNNER_TEMP/import.log"; then exit 1; fi
-          for scene in art arena_hud floor_art first_impression name_book forge_walk route_walk ranged_tell melee_tell ferryman drowned_foes floor_guard bell_audio sluice_charge salt_foes; do
+          for scene in art arena_hud floor_art first_impression name_book forge_walk route_walk ranged_tell melee_tell ferryman drowned_foes floor_guard bell_audio sluice_charge salt_foes undercroft_foes; do
             "$engine" --headless --path godot --script "res://tests/${scene}_test.gd"
           done
           for scene in arena_preview furnace; do

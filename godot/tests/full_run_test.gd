@@ -153,6 +153,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var saw_impact := false
 	var heard_bell: Array[String] = []
 	scene.bell_cue.connect(func(cue: String): heard_bell.append(cue))
+	var ash_first_frame := false
+	var ash_tells := {}
 	var salt_tells := {}
 	var sluice_phases := {}
 	var saw_bell_warning := false
@@ -198,6 +200,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					push_error("Brew consumption/recovery mismatch")
 					return false
 				brews_used += 1
+			if floor_number == 3 and room.kind == 0 and not ash_first_frame and s.enemies.size() > 2:
+				ash_first_frame = true
+				if capture_dir != "" and not await capture(capture_dir.path_join("%s-%s-ash-first.png" % [seed,label])):
+					return false
 			var cmd := fight(scene,s,p,tick)
 			motion = cmd[0]
 			aim = cmd[1]
@@ -215,7 +221,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				else:
 					motion = -away if distance>126.0 else (away if distance<88.0 else Vector2.ZERO)
 				fire = false
-			if floor_number == 2 and not salt_tells.has(0):
+			var lower_tells := salt_tells if floor_number == 2 else ash_tells
+			if floor_number >= 2 and not lower_tells.has(0):
 				for enemy in s.enemies:
 					if int(enemy.kind) == 0 and enemy.melee == null:
 						var opponent: Vector2 = scene.v(enemy.p)
@@ -225,14 +232,14 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			for enemy in s.enemies:
 				var kind := int(enemy.kind)
 				var tell = enemy.melee if kind == 0 else enemy.windup
-				if floor_number == 2 and kind < 2 and tell != null and not salt_tells.has(kind):
-					var salt_sheet: String = scene.enemy_sheet(enemy,floor_number)
-					var pose: Dictionary = scene.salt_pose(salt_sheet,enemy,{})
+				if floor_number >= 2 and kind < 2 and tell != null and not lower_tells.has(kind):
+					var foe_sheet: String = scene.enemy_sheet(enemy,floor_number)
+					var pose: Dictionary = scene.grounded_foe_pose(foe_sheet,enemy,{})
 					if pose.clip != "attack" or pose.frame != 0:
-						push_error("Salt enemy failed to signal its live attack")
+						push_error("Deep-floor enemy failed to signal its live attack")
 						return false
-					salt_tells[kind] = true
-					if capture_dir != "" and not await capture(capture_dir.path_join("%s-%s-salt-tell-%d.png" % [seed,label,kind])):
+					lower_tells[kind] = true
+					if capture_dir != "" and not await capture(capture_dir.path_join("%s-%s-deep-%d-tell-%d.png" % [seed,label,floor_number,kind])):
 						return false
 				var charge = enemy.get("charge")
 				if charge != null and not sluice_phases.has(charge.phase):
@@ -312,8 +319,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
-	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and sluice_phases.size() == 3 and salt_tells.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
-	print("  bell audio cues=%s; sluice phases=%s; salt enemy tells=%s" % [heard_bell,sluice_phases.keys(),salt_tells.keys()])
+	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and sluice_phases.size() == 3 and salt_tells.size() == 2 and ash_tells.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	print("  bell audio cues=%s; sluice phases=%s; salt enemy tells=%s; undercroft enemy tells=%s" % [heard_bell,sluice_phases.keys(),salt_tells.keys(),ash_tells.keys()])
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:
