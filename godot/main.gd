@@ -5,6 +5,7 @@ const LowerFloors = preload("res://lower_floors.gd")
 const FinalArena = preload("res://final_arena.gd")
 const BellRing = preload("res://bell_ring.gd")
 const FloorAmbience = preload("res://floor_ambience.gd")
+const HitAudio = preload("res://hit_audio.gd")
 const BellVoice = preload("res://bell_voice.gd")
 const SluiceCharge = preload("res://sluice_charge.gd")
 const NameEpilogues = preload("res://name_epilogues.gd")
@@ -78,6 +79,9 @@ var floor_ambience: FloorAmbience
 # Headless gameplay fixtures have no audio audience. Mixer tests opt in.
 var enable_floor_audio_in_headless := false
 var floor_audio_enabled := true
+var enable_hit_audio_in_headless := false
+var hit_audio_enabled := true
+var hit_audio: HitAudio
 var ambient_enabled := true
 var audio_preferences_path := "user://audio.cfg"
 var audio_preference_error := false
@@ -98,6 +102,9 @@ func _ready() -> void:
 	floor_audio_enabled = DisplayServer.get_name() != "headless" or enable_floor_audio_in_headless
 	floor_ambience = FloorAmbience.new()
 	add_child(floor_ambience)
+	hit_audio_enabled = DisplayServer.get_name() != "headless" or enable_hit_audio_in_headless
+	hit_audio = HitAudio.new()
+	add_child(hit_audio)
 	bell_warning = BellVoice.sample(false)
 	bell_strike = BellVoice.sample(true)
 	get_tree().auto_accept_quit = false
@@ -125,6 +132,7 @@ func refresh() -> void:
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
 	update_visuals(previous)
 	update_bell_audio(previous)
+	update_hit_audio(previous)
 	update_floor_ambience()
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
 		last_bank = int(state.bank)
@@ -151,6 +159,9 @@ func toggle_ambient_preference() -> void:
 
 func apply_ambient_pause() -> void:
 	floor_ambience.suspend(paused or not ambient_enabled)
+
+func update_hit_audio(previous: Dictionary) -> void:
+	if hit_audio_enabled: hit_audio.sync(previous,state,paused)
 
 func update_floor_ambience() -> void:
 	if not floor_audio_enabled: return
@@ -193,6 +204,7 @@ func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
 	bell_audio.stream_paused = paused
+	hit_audio.suspend(paused)
 	apply_ambient_pause()
 	confirm_quit=false
 	fire_pending=false
@@ -206,6 +218,7 @@ func _notification(what: int) -> void:
 			refresh()
 		paused=true
 		bell_audio.stream_paused = true
+		hit_audio.suspend(true)
 		apply_ambient_pause()
 		confirm_quit=false
 		fire_pending=false
@@ -220,6 +233,7 @@ func quit_after_audio() -> void:
 	set_process_unhandled_key_input(false)
 	floor_ambience.sync(0)
 	bell_audio.stop()
+	hit_audio.reset()
 	# Let the mixer release the last playback before the engine closes.
 	await get_tree().create_timer(0.16).timeout
 	get_tree().quit()
