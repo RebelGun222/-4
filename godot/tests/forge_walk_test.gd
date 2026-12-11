@@ -27,6 +27,8 @@ func forge_direction(state: Dictionary) -> int:
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
+	# Visual fixture only; the full-run window and mixer tests exercise ambience.
+	scene.floor_audio_enabled=false
 	scene.set_physics_process(false)
 	scene.core.command("start:1A")
 	scene.refresh()
@@ -57,6 +59,21 @@ func run() -> void:
 				key(scene, KEY_F)
 				key(scene, KEY_F)
 				if not scene.state.darya_gave_brew or int(scene.state.active) != before+1: break
+				if not scene.has_method("darya_sprite_rect") or not scene.has_method("darya_is_present"):
+					push_error("Darya needs an authored, grounded NPC sprite")
+					quit(1)
+					return
+				var feet: Vector2 = scene.v(scene.state.darya_position)
+				var sprite: Rect2 = scene.darya_sprite_rect(feet)
+				if not scene.darya_is_present() or not scene.darya_prompt_visible(feet) or sprite.size.y < 60.0 or not is_equal_approx(sprite.end.y,feet.y+2.0) or not is_equal_approx(sprite.get_center().x,feet.x):
+					push_error("Darya's sprite must be centered and grounded at the Rust position")
+					quit(1)
+					return
+				var actor_image: Image = scene.DARYA_SPRITE.get_image()
+				if actor_image == null or actor_image.get_height() != 240 or actor_image.get_pixel(0,0).a > 0.01 or actor_image.get_pixel(actor_image.get_width() >> 1,actor_image.get_height() >> 1).a < 0.8:
+					push_error("Expected a transparent actor cutout with an opaque torso")
+					quit(1)
+					return
 				await process_frame
 				await process_frame
 				key(scene, KEY_Q)
@@ -73,7 +90,10 @@ func run() -> void:
 						push_error("Forge window capture failed")
 						quit(1)
 						return
-				print("Seed 1A: reached forge through combat; F twice gave one brew; Q activated it. Room ",s.room)
+				print("Darya art: grounded alpha actor, real forge walk, F twice gave one brew and Q activated it. Room ",s.room)
+				scene.floor_ambience.sync(0)
+				scene.queue_free()
+				await create_timer(0.18).timeout
 				quit(0)
 				return
 			movement = p.direction_to(target)

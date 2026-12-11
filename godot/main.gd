@@ -19,6 +19,8 @@ const ROOM_OFFSET_Y := 52.0
 const MINIMAP_PANEL := Rect2(775,8-ROOM_OFFSET_Y,161,88)
 const FINAL_BOSS_PANEL := Rect2(634,580,302,48)
 const FERRYMAN_CELL_SIZE := Vector2(82,82)
+const DARYA_SPRITE: Texture2D = preload("res://assets/darya_forge.webp")
+const DARYA_HEIGHT := 66.0
 # Grip points are relative to the 82px rendered sprite center.
 const FERRYMAN_GRIPS := {
 	"idle": [Vector2(12.5,4.8),Vector2(11.5,4.5),Vector2(13.1,6.1),Vector2(12.8,4.8)],
@@ -603,7 +605,7 @@ func draw_exits() -> void:
 		elif int(target.kind)==1: icon("chest",p,26)
 	if int(room.kind)==2:
 		txt("Кузнец",Vector2(447,174),17,GOLD)
-		if state.get("smith_offer") == null:
+		if state.get("smith_offer") == null and not (darya_is_present() and darya_prompt_visible(v(state.darya_position))):
 			txt("Подойди к верстаку",Vector2(408,293),16,PALE)
 	elif int(room.kind)==3 and room.cleared:
 		txt("Следующий этаж" if int(state.floor)<3 else "Победа",Vector2(415,270),17,GOLD)
@@ -950,6 +952,25 @@ func draw_enemy_label(e: Dictionary) -> void:
 	var height := -size.y*0.81-3.0 if grounded and sheet!="kiln_hound" else -size.y*0.53
 	bar(p+Vector2(-radius,height),radius*2.0,ratio,RED,5)
 
+func darya_is_present() -> bool:
+	return state.get("mode") == "run" and state.get("darya_position") != null
+
+func darya_sprite_rect(feet: Vector2) -> Rect2:
+	var width := DARYA_HEIGHT*DARYA_SPRITE.get_width()/DARYA_SPRITE.get_height()
+	return Rect2(feet+Vector2(-width*0.5,2.0-DARYA_HEIGHT),Vector2(width,DARYA_HEIGHT))
+
+func darya_prompt_visible(feet: Vector2) -> bool:
+	return feet.distance_to(v(state.player)) <= 65.0
+
+func draw_darya(feet: Vector2) -> void:
+	var rect := darya_sprite_rect(feet)
+	draw_ellipse_shadow(feet,14)
+	draw_texture_rect(DARYA_SPRITE,rect,false)
+	var text_width := font.get_string_size("Дарья",HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	txt("Дарья",feet+Vector2(-text_width*0.5,-DARYA_HEIGHT-9),16,GOLD)
+	if darya_prompt_visible(feet):
+		txt("F · поговорить" if state.darya_gave_brew else "F · взять отвар",feet+Vector2(rect.size.x*0.5+7,-25),15,PALE)
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock)
@@ -976,7 +997,7 @@ func draw_run() -> void:
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
 	var actors: Array = world_props()
-	if state.darya_position != null:
+	if darya_is_present():
 		var darya := v(state.darya_position)
 		actors.append({"type":"darya", "y":darya.y, "p":darya})
 	for c in state.crates:
@@ -1018,14 +1039,7 @@ func draw_run() -> void:
 			"pickup": draw_pickup(actor.data)
 			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
 			"darya":
-				var feet: Vector2 = actor.p
-				draw_ellipse_shadow(feet,14)
-				draw_colored_polygon(PackedVector2Array([feet+Vector2(-14,0),feet+Vector2(0,-40),feet+Vector2(14,0)]),Color("#4f7168"))
-				draw_circle(feet+Vector2(0,-36),8,PALE)
-				draw_polyline(PackedVector2Array([feet+Vector2(-8,-31),feet+Vector2(-7,-41),feet+Vector2(0,-46),feet+Vector2(7,-41),feet+Vector2(10,-24)]),RED,5)
-				txt("Дарья",feet+Vector2(-20,-52),16,GOLD)
-				if feet.distance_to(v(state.player)) <= 65:
-					txt("F · поговорить" if state.darya_gave_brew else "F · взять отвар",feet+Vector2(18,-15),15,PALE)
+				draw_darya(actor.p)
 			"forge_bench": FloodedStreet.forge_bench(self,actor.p,clock)
 			"merchant": icon("merchant",actor.p+Vector2(0,-35),74)
 			"corpse":

@@ -188,6 +188,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			visited_room = current
 			visited_floor = floor_number
 			print("%s %s F%d R%d kind=%d HP=%d loot=%d T%d" % [seed,label,floor_number,current,room.kind,s.hp,s.loot,s.weapon.tier])
+		if scene.darya_is_present() != (floor_number == 1 and int(room.kind) == 2 and route == 2):
+			push_error("Darya appeared outside the returned-name forge")
+			return false
 		var motion := Vector2.ZERO
 		var aim := p+Vector2.RIGHT
 		var fire := false
