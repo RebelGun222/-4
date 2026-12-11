@@ -62,3 +62,5 @@
 - [№ 22 — Halls of Torment](dossiers/022-halls-of-torment.md), вынос находок и сохранение последствий.
 - [№ 23 — Skul](dossiers/023-skul-the-hero-slayer.md), смена боевой роли и границы инвентаря.
 - [№ 24 — BlazBlue Entropy Effect](dossiers/024-blazblue-entropy-effect.md), воспроизводимые проверки приёмов и отделение эффектов от косметики.
+- [№ 25 — Streets of Rogue](dossiers/025-streets-of-rogue.md), альтернативные пути и восстановление состояния комнаты.
+- [№ 26 — BALL x PIT](dossiers/026-ball-x-pit.md), цена специализации и границы режимов.
