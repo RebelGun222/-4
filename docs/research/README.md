@@ -104,3 +104,5 @@
 - [№ 64 — 群侠传：幸存者 / Qunxia Survivor](dossiers/064-qunxia-survivor.md), совместимые предметы и жизнеспособность смешанной сборки.
 - [№ 65 — Pathogenic](dossiers/065-pathogenic.md), раздельные осмотр и подтверждение, обработка фокуса.
 - [№ 66 — Ember Knights](dossiers/066-ember-knights.md), сигнал точного выпуска привязан к фактическому выстрелу.
+- [№ 67 — Absolum](dossiers/067-absolum.md), необязательная опасная ветка и достижимые квестовые встречи.
+- [№ 68 — Star of Providence](dossiers/068-star-of-providence.md), источник платы у тайника и доступность обязательного выхода.
