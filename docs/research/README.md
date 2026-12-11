@@ -102,3 +102,5 @@
 - [№ 62 — Dead Estate](dossiers/062-dead-estate.md), видимый выход и предупреждение в тесной боевой комнате.
 - [№ 63 — Death Must Die](dossiers/063-death-must-die.md), достижимость ранних сочетаний при расширении каталога.
 - [№ 64 — 群侠传：幸存者 / Qunxia Survivor](dossiers/064-qunxia-survivor.md), совместимые предметы и жизнеспособность смешанной сборки.
+- [№ 65 — Pathogenic](dossiers/065-pathogenic.md), раздельные осмотр и подтверждение, обработка фокуса.
+- [№ 66 — Ember Knights](dossiers/066-ember-knights.md), сигнал точного выпуска привязан к фактическому выстрелу.
