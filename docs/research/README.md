@@ -100,3 +100,5 @@
 - [№ 60 — Dungreed](dossiers/060-dungreed.md), добровольный уход, гибель и завершение первой вылазки.
 - [№ 61 — Shape of Dreams](dossiers/061-shape-of-dreams.md), совпадение подсказки, индикатора и реальной готовности приёма.
 - [№ 62 — Dead Estate](dossiers/062-dead-estate.md), видимый выход и предупреждение в тесной боевой комнате.
+- [№ 63 — Death Must Die](dossiers/063-death-must-die.md), достижимость ранних сочетаний при расширении каталога.
+- [№ 64 — 群侠传：幸存者 / Qunxia Survivor](dossiers/064-qunxia-survivor.md), совместимые предметы и жизнеспособность смешанной сборки.
