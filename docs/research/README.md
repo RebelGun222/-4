@@ -68,3 +68,5 @@
 - [№ 28 — Nuclear Throne](dossiers/028-nuclear-throne.md), отрисовка отдельно от симуляции и конфликты ввода.
 - [№ 29 — PlateUp!](dossiers/029-plateup.md), граница подготовки, исполнения и восстановления выбора.
 - [№ 30 — Warm Snow](dossiers/030-warm-snow.md), необычное правило мира и роль необязательных находок.
+- [№ 31 — Post Void](dossiers/031-post-void.md), видимый ресурс и его влияние на ритм.
+- [№ 32 — Rabbit and Steel](dossiers/032-rabbit-and-steel.md), порядок предупреждений и отдельная проверка начала боя.
