@@ -98,6 +98,8 @@ jobs:
           find "dist/${{ matrix.platform }}" -name "${{ matrix.library }}" | grep .
           printf '%s\n' "$GITHUB_SHA" > "dist/${{ matrix.platform }}/commit.txt"
           printf '%s\n' "$GITHUB_RUN_NUMBER" > "dist/${{ matrix.platform }}/build-number.txt"
+          cp docs/PLAYTEST-RU.txt "dist/${{ matrix.platform }}/PLAYTEST-RU.txt"
+          test -s "dist/${{ matrix.platform }}/PLAYTEST-RU.txt"
           if [ "${{ matrix.platform }}" = windows ]; then
             exe="$(find dist/windows -name '*console.exe' | head -n 1)"
             if [ -z "$exe" ]; then exe=dist/windows/CursedWatch.exe; fi

@@ -1,6 +1,10 @@
 extends SceneTree
 
 func _initialize() -> void:
+	if ProjectSettings.get_setting("application/boot_splash/show_image",true):
+		push_error("The playtest must open on its own identity, not the default engine logo")
+		quit(1)
+		return
 	call_deferred("run")
 	create_timer(8.0).timeout.connect(func(): quit(1))
 

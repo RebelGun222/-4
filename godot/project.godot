@@ -2,6 +2,8 @@ config_version=5
 [application]
 config/name="Проклятый дозор"
 run/main_scene="res://main.tscn"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.027, 0.067, 0.078, 1)
 config/features=PackedStringArray("4.4", "GL Compatibility")
 [display]
 window/size/viewport_width=960

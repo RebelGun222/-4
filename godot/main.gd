@@ -1403,7 +1403,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,724),INK)
 	if state.is_empty():
-		txt("Загрузка дозора...",Vector2(350,320),22)
+		txt("Загрузка…",Vector2(350,320),22)
 		return
 	if state.mode == "run":
 		draw_run()
