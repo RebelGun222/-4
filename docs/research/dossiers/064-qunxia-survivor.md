@@ -29,3 +29,16 @@ App 4957110, Nenly Studio, бесплатный ранний доступ с 11 
 ## 9. Источники и пределы
 - P: [Steam и FAQ Nenly Studio](https://store.steampowered.com/app/4957110/) — ранний доступ, цикл, резонанс, обучение и коммерческий статус.
 - U: бесплатную сборку не запускал; эффект резонанса, боевые параметры и баланс не измерял.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [群侠传：幸存者](https://store.steampowered.com/app/4957110/). Разработчик — Nenly Studio.
+
+Краткое описание издателя (P, оригинал): «Survive 20 waves in this wuxia action roguelite. Master 153 martial arts, collect 247 items, and face 55 enemy types from 8 factions. Combine Outer, Inner, and Movement Arts, then snowball your build with Resonance, Stored Power, Combos, and training bonuses to become a martial arts master.»
+
+Дополнительный материал команды: [[V0.2.4 Patch Notes] Difficulty Tiers, Perfect Dash & Hidden Weapons Rework](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1850460852986366).
+
+Запись издателя: [片头CG](https://video.akamai.steamstatic.com/store_trailers/4957110/1300860017/957bdef32e04a46bfb33231d3238586fe67aa334/1786427663/hls_264_master.m3u8?t=1786428601).
+
+
+Собственный прогон в этой сверке не проводился.

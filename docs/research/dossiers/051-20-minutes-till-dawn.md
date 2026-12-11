@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Видеопроизводительность и внимание к Steam Deck обсуждаются в позднем анонсе как план, не как результат измерения. Для нас отделить заявленный лимит от фактического, не менять время перезарядки при потере фокуса и перепроверять удержание после закрытия меню.
 8. **Перенос.** При проверке удержания атаки открыть паузу в разные фазы, отпустить кнопку в меню и вернуться в комнату: после возврата не происходит отложенного выстрела. При одновременном завершении перезарядки и смене оружия боезапас обновляется только у выбранного правилами предмета. Не делать долгую арену или жёсткий общий таймер для первого среза.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/1966900/20_Minutes_Till_Dawn/), [официальная 10 Minutes Till Dawn](https://flanne.itch.io/10-minutes-till-dawn), [ранний анонс и баланс](https://steamcommunity.com/games/1966900/announcements/detail/3208263159382620137), [журнал](https://steamcommunity.com/app/1966900/allnews/). V/T: нет. U: обучение, управление в базовом Steam-билде, поздние режимы, окна ввода и звук.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [20 Minutes Till Dawn](https://store.steampowered.com/app/1966900/). Разработчик — flanne.
+
+Краткое описание издателя (P, оригинал): «20 Minutes Till Dawn is a survival roguelite where endless hordes of creatures lurk from the dark. Craft an array of overpowering builds and eradicate waves of Lovecraftian nightmares. Will you be able to survive the night?»
+
+Дополнительный материал команды: [Blessings & Curses - Coming to Beta Branch Soon](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/6212245217911959733).
+
+Запись издателя: [1.0 Trailer](https://video.akamai.steamstatic.com/store_trailers/1966900/575943/359904ca0dbcbd808ac63b8bf25c37cbe63ac63b/1750743028/hls_264_master.m3u8?t=1686225627).
+
+
+Собственный прогон в этой сверке не проводился.

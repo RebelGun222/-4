@@ -64,3 +64,16 @@
 4. **Очередь истории.** Разработчики меняли приоритет конкретных цепочек и исправляли условия признания редкого исхода. Для нас две конфликтующие реплики при одном возврате: выбрана самая важная, вторая сохранена или явно исключена; одноразовая строка не воспроизводится после загрузки сохранения.
 
 Статус остаётся desk_started до проверки открытых пунктов. Это независимый документальный и визуальный разбор, не личное прохождение.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Hades](https://store.steampowered.com/app/1145360/). Разработчик — Supergiant Games.
+
+Краткое описание издателя (P, оригинал): «Defy the god of the dead as you hack and slash out of the Underworld in this rogue-like dungeon crawler from the creators of Bastion, Transistor, and Pyre.»
+
+Дополнительный материал команды: [New Hades Merchandise!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110444301).
+
+Запись издателя: [Hades - v1.0 Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/1145360/312686/b0312c49135823cc34946e98148abfb8da71f0fb/1750627549/hls_264_master.m3u8?t=1600353465).
+
+
+Собственный прогон в этой сверке не проводился.

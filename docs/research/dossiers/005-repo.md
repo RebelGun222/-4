@@ -23,3 +23,16 @@ App ID 3241660; semiwork. Пограничный ориентир: 3D-хорро
 ## Следующая проверка
 
 При законном доступе снять версию и записать одиночную обучающую миссию: пустая операция, попытка забрать хрупкий предмет, завершение операции при попытке выйти, провал и новый старт. Кооп, баланс нескольких игроков и поведение голоса — отдельный сценарий, не вывод из одиночного прогона. Для нашего прототипа после стратегии проверить отказ без блокировки забега: сберечь ношу или отказаться от награды, оба пути оставляют достижимое завершение.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [R.E.P.O.](https://store.steampowered.com/app/3241660/). Разработчик — semiwork.
+
+Краткое описание издателя (P, оригинал): «An online co-op horror game with up to 6 players. Locate valuable, fully physics-based objects and handle them with care as you retrieve and extract to satisfy your creator's desires.»
+
+Дополнительный материал команды: [DEVLOG TIME!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1850460852989500).
+
+Запись издателя: [Sunstone Update Trailer](https://video.akamai.steamstatic.com/store_trailers/3241660/524147145/e327ae080f1f4d19bac40fccf79b876ae3ba29a2/1793192328/hls_264_master.m3u8?t=1793278961).
+
+
+Собственный прогон в этой сверке не проводился.

@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Состояние таймера, переход при пустом/полном инвентаре, провал под карту, падение фокуса и восстановление боя требуют раздельных тестов. Журнал патчей показывает возможные граничные проблемы, но ничего не говорит об отклике, совместимости и читаемости на конкретной машине.
 8. **Перенос.** Проверить ограниченную угрозу в одной активной сцене, а не глобальное наказание за неторопливость. На одном маршруте сравнить быстрый выход и затратный обход; при паузе, диалоге и просмотре книги угрозе не давать расти. Отказаться, если лучший путь всегда бежать мимо всего или игрок не видит, за что усложнился бой.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/248820/), [публикация 1.0.2](https://steamcommunity.com/app/248820/discussions/0/648813728281665663/), [публикация 1.2.1](https://steamcommunity.com/app/248820/discussions/0/613940109975106626/). V/T: нет. U: параметры таймера, условия телепорта, баланс маршрутов и звук.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Risk of Rain (2013)](https://store.steampowered.com/app/248820/). Разработчик — Hopoo Games.
+
+Краткое описание издателя (P, оригинал): «Risk of Rain is an action platformer with roguelike elements. With permanent death as a primary feature, players will have to play their best to get as far as possible. Fight on a mysterious planet with randomly spawning enemies and bosses, either alone or with 3 friends in online co-op.»
+
+Дополнительный материал команды: [Black Friday Deals on the Best of 2K.*](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110443082).
+
+Запись издателя: [Risk of Rain Trailer](https://video.akamai.steamstatic.com/store_trailers/248820/14440/f5e933307db87bd962ff313be46c72a6f40647fc/1750487603/hls_264_master.m3u8?t=1447359202).
+
+
+Собственный прогон в этой сверке не проводился.

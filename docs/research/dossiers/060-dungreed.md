@@ -30,3 +30,16 @@ App 753420, Team Horay, релиз 14 февраля 2018. Смежный реф
 - P: [Steam](https://store.steampowered.com/app/753420/) — город, вылазки, обучение и потеря предметов.
 - P: [объявления Team Horay](https://steamcommunity.com/app/753420/announcements/) — предпросмотр сытости, карта и добровольный уход.
 - U: свой прогон и числовые замеры отсутствуют; исторические исправления не выдаются за актуальные ошибки.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Dungreed](https://store.steampowered.com/app/753420/). Разработчик — TEAM HORAY.
+
+Краткое описание издателя (P, оригинал): «Dungreed is a 2D side-scrolling action game with 2D Rogue-LITE elements. You become an adventurer exploring a continuously evolving dungeon to prevent the town from being destroyed. Eliminate enemies, use a variety of weapons and magic, eat food, and defeat evil in the dungeon!»
+
+Дополнительный материал команды: [Dungreed's next game Sephiria launches on April 3rd.](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1794102528257526).
+
+Запись издателя: [Release Trailer](https://video.akamai.steamstatic.com/store_trailers/753420/147356/a395f497420d51da2b03300a576cde022387981f/1750579112/hls_264_master.m3u8?t=1518665114).
+
+
+Собственный прогон в этой сверке не проводился.

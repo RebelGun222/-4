@@ -30,3 +30,16 @@ App 252610, Rocketcat Games и Madgarden, релиз 21 июля 2016. Смеж�
 - P: [Steam](https://store.steampowered.com/app/252610/) — вылазки, свойства отряда и текстовые события.
 - P: [объявления Rocketcat Games](https://steamcommunity.com/app/252610/announcements/?l=english) — историческое уточнение подсказки у шахматиста.
 - U: игра не запускалась; частота событий, экономика и настройки ввода не проверены.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Death Road to Canada](https://store.steampowered.com/app/252610/). Разработчик — Rocketcat Games, Madgarden.
+
+Краткое описание издателя (P, оригинал): «Control a car full of jerks as they explore cities, recruit weird people, rescue dogs, argue with each other, and face gigantic swarms of slow zombies. Randomly generated for a new story and rare events every time you play!»
+
+Дополнительный материал команды: [November 30 Tiny Hotfix for UVULA](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1850460853001987).
+
+Запись издателя: [Life on the Death Road](https://video.akamai.steamstatic.com/store_trailers/252610/134067/40085dc3939ba5510faca75e09d67a95ea4ddf32/1750487808/hls_264_master.m3u8?t=1510954504).
+
+
+Собственный прогон в этой сверке не проводился.

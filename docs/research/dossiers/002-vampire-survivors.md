@@ -30,3 +30,16 @@ App ID 1794680; разработчик и издатель poncle. Исслед�
 3. Для нас после инструкции: один и тот же seed и две траектории развития оружия, 5 проходов на каждую с одинаковым стартом. Считать достижение босса, число осмысленных выборов и неизбежный урон. На этом объёме ловим явные аномалии, а не доказываем баланс. В слепом UI-тесте человек должен до подтверждения объяснить, чем отличаются два улучшения.
 
 Нельзя утверждать: актуальные таблицы весов наград и DPS, кадровые сроки, точный сетевой режим всех платформ и собственное прохождение. Официальное демо дало открытый блокер; следующая позиция может исследоваться параллельно с поиском легального игрового доступа.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Vampire Survivors](https://store.steampowered.com/app/1794680/). Разработчик — poncle.
+
+Краткое описание издателя (P, оригинал): «Mow down thousands of night creatures and survive until dawn! Vampire Survivors is a gothic horror casual game with rogue-lite elements, where your choices can allow you to quickly snowball against the hundreds of monsters that get thrown at you. Be the bullet hell!»
+
+Дополнительный материал команды: [1.16.111 : hotfixes - Next patch preview - Ode to Castlevania Soundtrack](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1846651706681529).
+
+Запись издателя: [Refreshed Trailer](https://video.akamai.steamstatic.com/store_trailers/1794680/598026/b3a9771de005c30237b53d84932fd2e792f298c0/1750736849/hls_264_master.m3u8?t=1692280956).
+
+
+Собственный прогон в этой сверке не проводился.

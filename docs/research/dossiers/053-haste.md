@@ -31,3 +31,18 @@ Steam предлагает демо. Первый обещанный навык 
 - P: [пресс-кит Landfall](https://landfall.se/haste-press-kit) — исходный замысел и роль персонажей.
 - P: [патч 1.11.C](https://store.steampowered.com/news/app/1796470/view/685257114654871740) — вывод только по заголовку.
 - U: демо не запускалось; тайминги, сохранение, звук и цифры баланса открыты.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Haste](https://store.steampowered.com/app/1796470/). Разработчик — Landfall.
+
+Краткое описание издателя (P, оригинал): «Run fast, soar through the air, and master your landings as you speed through procedural worlds to outrun the end of the universe, by yourself and with friends!»
+
+Дополнительный материал команды: [Patch 1.11.C: Fixes and saves in endless are back!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1835871199315317).
+
+Демо на странице: [App 2940200](https://store.steampowered.com/app/2940200/).
+
+Запись издателя: [HASTE Gameplay Trailer](https://video.akamai.steamstatic.com/store_trailers/1796470/861693/7ec14e15c4ed33d7462b52975a2b8b628c3a3bd5/1750736850/hls_264_master.m3u8?t=1743514400).
+
+
+Собственный прогон в этой сверке не проводился.

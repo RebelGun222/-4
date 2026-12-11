@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Авторы признавали, что юбилейное обновление нарушило работу существующего мода, и описывали временный откат. Это пример различия между поддержкой профиля и поддержкой сторонних дополнений. Наши тесты отдельно покрывают свежий профиль, сейв предыдущей версии и отказ от повреждённого файла.
 8. **Перенос.** Если дозорный погиб после поступка, который уже завершил, книга сохраняет его как факт; если погиб посредине выбора, путь возвращается к последнему подтверждённому состоянию. После перезапуска проверить запись, ресурсы и новую реплику. Не делать смерть желательным способом фарма постоянной силы и не навешивать особенности, которые неожиданно ломают управление.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/241600/Rogue_Legacy/), [пресс-кит Cellar Door Games](https://press.cellardoorgames.com/sheet.php?p=rogue_legacy), [новости команды](https://store.steampowered.com/oldnews/?appgroupname=Rogue+Legacy&appids=241600&feed=steam_community_announcements). V/T: нет. U: чистое обучение, точная экономика наследников и управление, реакция профиля при смене версий.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Rogue Legacy](https://store.steampowered.com/app/241600/). Разработчик — Cellar Door Games.
+
+Краткое описание издателя (P, оригинал): «Rogue Legacy is a genealogical rogue-"LITE" where anyone can be a hero. Each time you die, your child will succeed you. Every child is unique. One child might be colorblind, another might be a dwarf with vertigo. But that's OK, because no one is perfect, and you don't have to be to succeed.»
+
+Дополнительный материал команды: [Announcing Neath - Our Next Game](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1818118366177420).
+
+Запись издателя: [Rogue Legacy Trailer](https://video.akamai.steamstatic.com/store_trailers/241600/12118/053db8cce54f51069e0f2e24f68bde1bb8ef8f3b/1750486251/hls_264_master.m3u8?t=1447358199).
+
+
+Собственный прогон в этой сверке не проводился.

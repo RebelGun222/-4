@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Официальные страницы показывают разные платформы, но не доказывают идентичность управления и настроек. Сравнить сохранение фокуса и доступность предупреждений без резких эффектов. В собственном прототипе уменьшение тряски и вспышек не должно скрывать приближение критического состояния.
 8. **Перенос.** Пламя фонаря видно на корпусе и тихим звуком предупреждает об окончании оберега. Проверка: с выключенным звуком и ослабленными эффектами игрок всё равно видит остаток; при паузе, диалоге и загрузке расход идёт только по явно заданным правилам. Исключить обязательное пополнение за убийства: оно сделало бы тихий путь и чтение реплик наказанием.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/1285670/Post_Void/), [публикация Super Rare](https://superraregames.com/pages/post-void), [официальный артбук](https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1285670/manuals/PostVoid_artbook.pdf). V/T: нет. U: старт, баланс таймера, восстановление, звук и настройки визуальной доступности.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Post Void](https://store.steampowered.com/app/1285670/). Разработчик — YCJY Games.
+
+Краткое описание издателя (P, оригинал): «Post Void is a hypnotic scramble of early first-person shooter design that values speed above all else. Keep your head full and reach the end; Kill what you can to see it mend; Get the high score or try again.»
+
+Дополнительный материал команды: [5 Year Anniversary](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1807332909543428).
+
+Запись издателя: [Post Void - Official Trailer](https://video.akamai.steamstatic.com/store_trailers/1285670/302930/d0c3ca20949a5d8aefbd6f04afdd0af055932d0e/1750665765/hls_264_master.m3u8?t=1596702161).
+
+
+Собственный прогон в этой сверке не проводился.

@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** История патчей отдельно исправляет слишком раннее завершение Endful Draft, корректность снижения урона в Practice и крупный текст. Там же описано создание резервной копии сохранения. Для нас переход к бою из тренировки не должен использовать модификаторы тренировки, а бэкап не должен стирать последнюю исправную запись. Не заявляем, что их текущий билд проверен.
 8. **Перенос.** В первом сравнении дать игроку выбор: сжечь имя сейчас ради защиты или оставить и предъявить на переправе. На двух одинаковых стартовых маршрутах оценивать цену ближайшего боя и доступность переправы, не сравнивая несопоставимые ресурсы напрямую. Проверить, что сохранённое имя видно и его нельзя случайно потратить при смене экипировки. Не переносим сотни модулей, исключение из общего пула и ежедневные испытания в первый срез.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/858210/), [патчи Chimeric](https://blog.novadrift.io/patch-notes/), [журнал Steam](https://steamcommunity.com/app/858210/announcements/). V/T: нет. U: старт, частота появления модулей, эффекты столкновений, измерения управления и производительности.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Nova Drift](https://store.steampowered.com/app/858210/). Разработчик — Chimeric.
+
+Краткое описание издателя (P, оригинал): «Nova Drift distills the mechanical depth and strategy of an ARPG into classic arcade space combat. Control an endlessly evolving bio-mechanical ship, face legions of strange and deadly foes, and ride the wake of a dying star across the void.»
+
+Дополнительный материал команды: [Coming Soon: Nova Drift Weapon Mutations DLC!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567592547).
+
+Демо на странице: [App 3281470](https://store.steampowered.com/app/3281470/).
+
+Запись издателя: [1.0 Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/858210/738568/ab73f37ce8511d9d7ac4a87faf53c332904ac981/1750589691/hls_264_master.m3u8?t=1723465057).
+
+
+Собственный прогон в этой сверке не проводился.

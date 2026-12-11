@@ -23,3 +23,16 @@ App ID 1313140, Massive Monster / Devolver Digital. Прямой ориенти�
 ## Следующая проверка
 
 Первый поход на чистом профиле: записать первое указание цели, путь, боевой ритм, смерть, состояние поселения и что реально меняется после первой траты. Повторить с тем же набором настроек и проверить поведение часов при открытом меню и долгом походе. При наличии разных версий маркировать отдельно. Плейтест нашего будущего среза: два игрока выбирают разные судьбы имени, оба могут закончить цикл; оба понимают, чем выбор обернулся, без пересказа автора.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Cult of the Lamb](https://store.steampowered.com/app/1313140/). Разработчик — Massive Monster.
+
+Краткое описание издателя (P, оригинал): «Start your own cult in a land of false prophets, venturing out into diverse and mysterious regions to build a loyal community of woodland Followers and spread your Word to become the one true cult.»
+
+Дополнительный материал команды: [Achievements Update ](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1846651706689632).
+
+Запись издателя: [Unholy Alliance Trailer](https://video.akamai.steamstatic.com/store_trailers/1313140/739299/44677940efbc210f65d05893125c9fbdb4d31fbe/1750671650/hls_264_master.m3u8?t=1723478272).
+
+
+Собственный прогон в этой сверке не проводился.

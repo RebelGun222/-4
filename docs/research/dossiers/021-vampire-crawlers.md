@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** Важные для проверки переходы: быстрый ввод, окончание боя при непустой очереди, следующий экран после смерти босса, прерывание обучения и ввод после смены фокуса. Документы команды подтверждают классы проблем, но не стабильность на нашем устройстве. Геймпад, размер шрифта, отклик и облачное восстановление неизвестны.
 8. **Перенос.** При тесте заранее подготовленного действия у двери дать маленькую подсказку «атака готова» и сбрасывать её в явно оговорённых случаях. Два ввода и конец боя в одном тике: разрешить только ещё допустимое действие; ни отложенного попадания в следующей комнате, ни блокировки выхода. Если игрок не считывает готовность без отвлечения от врага, упростить индикатор или убрать механику. Не делать карточное меню во время схватки.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/3265700/), [FAQ и история правок](https://steamcommunity.com/app/3265700/allnews), [официальный урок о комбо и wildcard](https://youtu.be/0XRi8ddiK34) как ссылка из FAQ, без покадрового просмотра. V/T: нет. U: точная очередность фаз, замер первого боя, граничные случаи у цели, реальная миграция и баланс.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Vampire Crawlers: The Turbo Wildcard from Vampire Survivors](https://store.steampowered.com/app/3265700/). Разработчик — poncle, Nosebleed Interactive.
+
+Краткое описание издателя (P, оригинал): «From the creators of Vampire Survivors comes a turbo-charged, turn-based roguelite deckbuilder! Deal world-ending combos, blitz through infested dungeons, and master the Turboturn to obliterate hordes of familiar foes with a chaotic hand of cards.»
+
+Дополнительный материал команды: [Vampire Crawlers: Death Parade is out now!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1846018067941244).
+
+Демо на странице: [App 4329470](https://store.steampowered.com/app/4329470/).
+
+Запись издателя: [Vampire Crawlers - First Gameplay](https://video.akamai.steamstatic.com/store_trailers/3265700/1337073643/1f2282ad982c5e9a44c72789528772360f5f2bc6/1765906047/hls_264_master.m3u8?t=1765907820).
+
+
+Собственный прогон в этой сверке не проводился.

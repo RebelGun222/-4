@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Update 100 заявляет широкоэкранные режимы, высокую частоту кадров, локализацию и настройки управления. У нас частота отрисовки не должна менять число попаданий или интервалы симуляции. Это критерий проверки, не доказательство, как работает их движок. Режимы дисплея, падения кадров и контраст интерфейса не проверены.
 8. **Перенос.** Для нашего оружия гонять один и тот же ввод на 30/60/120 кадрах вывода: выстрел перед дверью, одновременный подбор и выход, смена оружия во время отката. На равном расчётном времени должны совпадать число попаданий, снарядов и расход; анимация может отличаться плавностью. Откат не переносится из слота на другое оружие без специального правила. Не копируем темп, постоянные мутации или размер арсенала как план.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/242680/Nuclear_Throne/), [Update #100 и предыдущие патчи](https://store.steampowered.com/oldnews/?appgroupname=Nuclear+Throne&appids=242680&enddate=1767254400&feed=steam_community_announcements), [журнал Vlambeer](https://steamcommunity.com/app/242680/announcements). V/T: нет. U: измерение первого боя, динамические эффекты, генерация и баланс разных режимов.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Nuclear Throne](https://store.steampowered.com/app/242680/). Разработчик — Vlambeer.
+
+Краткое описание издателя (P, оригинал): «Nuclear Throne is a post-apocalyptic roguelike-like top-down shooter. Not 'the final hope of humanity' post-apocalyptic, but 'humanity is extinct and mutants and monsters now roam the world' post-apocalyptic. Can you reach the Nuclear Throne?»
+
+Дополнительный материал команды: [Update #101 - Big Barrel - December 3rd 2026](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567574206).
+
+Запись издателя: [Nuclear Throne - Update 100](https://video.akamai.steamstatic.com/store_trailers/242680/1055850448/7c3d81dfbe0f455572bb0a323de01fce30682e6b/1764953314/hls_264_master.m3u8?t=1764957450).
+
+
+Собственный прогон в этой сверке не проводился.

@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** Отдельно проверять понимание границы обычного захода и Endless, чтение свойств до вложения и стабильность слияний при плотных эффектах. Новые шары и постройки из платного дополнения не считаем частью базовой сборки. Частота кадров, статус сохранений и читаемость на малом экране не измерены.
 8. **Перенос.** Для первого улучшения фонаря сравнить два различимых исхода: дольше работает слабая защита или один раз вспыхивает сильная. Если враг погиб в момент вспышки и затухания, порядок обработки задан явно, ресурс списывается один раз, а новое состояние заметно. Если один вариант лучше в обеих контрольных комнатах и ничем не жертвует, упростить выбор, а не множить улучшения. Не переносим аркадные отскоки, градостроительную метаигру и бесконечный режим.
 9. **Источники и пределы.** P: [Steam, базовая игра и бесплатные обновления](https://store.steampowered.com/app/2062430/BALL_x_PIT/), [анонсы Kenny Sun and Friends](https://steamcommunity.com/app/2062430/announcements/). V/T: нет. U: рецепты, чтение первой траектории, полный граф метапрогресса, звук и стабильность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [BALL x PIT](https://store.steampowered.com/app/2062430/). Разработчик — Kenny Sun and Friends.
+
+Краткое описание издателя (P, оригинал): «BALL x PIT is a brick-breaking, ball-fusing, base-building survival roguelite. Batter hordes of enemies with ricocheting balls and gather the riches of the pit to expand your homestead, generate resources and recruit unique heroes.»
+
+Дополнительный материал команды: [Nominate BALL x PIT for Labor of Love!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1850460852984999).
+
+Демо на странице: [App 3651790](https://store.steampowered.com/app/3651790/).
+
+Запись издателя: [Risen Ballbylon DLC | Out Now](https://video.akamai.steamstatic.com/store_trailers/2062430/622049027/1cd0f0d22b9e6c89556cef2b747b63dcc37e6ae1/1794502734/hls_264_master.m3u8?t=1794503271).
+
+
+Собственный прогон в этой сверке не проводился.

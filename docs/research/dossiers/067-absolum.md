@@ -31,3 +31,18 @@ Steam предлагает демо. Заявлены герои-изгои и �
 - P: [объявления разработчиков](https://steamcommunity.com/app/1904480/announcements/) — Threads of Fate и исключение заражения на неизбежных маршрутах.
 - P: [лента команды](https://steamcommunity.com/app/1904480/allnews/?l=english) — условия Jungle Ambush и музыка.
 - U: демо не запускалось; боевые параметры и баланс веток не измерены.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Absolum](https://store.steampowered.com/app/1904480/). Разработчик — Dotemu, Guard Crush Games, Supamonks.
+
+Краткое описание издателя (P, оригинал): «Fight as the outcast heroes of Talamh in a fierce battle to retake magic from Sun King Azra’s grasp in Absolum, an original roguelite beat ‘em up by Dotemu.»
+
+Дополнительный материал команды: [Thank you, Rebels, for an Amazing Anniversary Celebration!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1846651706681792).
+
+Демо на странице: [App 3713610](https://store.steampowered.com/app/3713610/).
+
+Запись издателя: [1.1 Trailer](https://video.akamai.steamstatic.com/store_trailers/1904480/2068584767/144517086f27756a5eae5718049e47748069020b/1770884262/hls_264_master.m3u8?t=1770912198).
+
+
+Собственный прогон в этой сверке не проводился.

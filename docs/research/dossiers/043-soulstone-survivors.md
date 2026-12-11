@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** В официальном журнале правили округление коротких откатов, неполное начисление урона в журнале и шрифт, ломавший раскладку. Для нас сравнить параметр в описании, фактическое состояние и сохранённый результат. Не подтверждены минимальные настройки отрисовки или производительность.
 8. **Перенос.** Для первого площадного удара проверить 4 сценария: внутри до удара, снаружи до удара, выход в граничный кадр и вход уже после. Изображение и расчёт ссылаются на одно состояние; сравниваем здоровье и события на одинаковом шаге симуляции. Если оптимизация делает последний кадр неожиданно опасным, исправлять расчёт, не маскировать эффект более широкой картинкой. Не добавлять огромное дерево силы или численные проклятия в первый срез.
 9. **Источники и пределы.** P: [Steam и карточка демо](https://store.steampowered.com/app/2066020/Soulstone_Survivors/), [официальный журнал Game Smithing](https://steamcommunity.com/app/2066020/announcements/). V/T: нет. U: параметры старта, практические границы эффектов, кривая роста, звук и стабильность поздней волны.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Soulstone Survivors](https://store.steampowered.com/app/2066020/). Разработчик — Game Smithing Limited.
+
+Краткое описание издателя (P, оригинал): «Face the Lords of the Void and their endless minions, collect their Soulstones and become a god! In this Action Roguelite, unveil secret spells, craft mighty weapons, unlock multiple characters, discover game-breaking synergies and conquer the power of the void.»
+
+Дополнительный материал команды: [Soulstone Survivors is now 40% Off!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1836506165551590).
+
+Демо на странице: [App 2083070](https://store.steampowered.com/app/2083070/).
+
+Запись издателя: [Release trailer](https://video.akamai.steamstatic.com/store_trailers/2066020/1251042005/75aabaf128455da953155cbf7f4321d04afa858a/1750111517/hls_264_master.m3u8?t=1750179199).
+
+
+Собственный прогон в этой сверке не проводился.

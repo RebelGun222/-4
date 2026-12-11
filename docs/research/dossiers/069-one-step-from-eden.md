@@ -31,3 +31,16 @@ App 960690, Thomas Moon Kang, релиз 26 марта 2020. Смежный ор
 - P: [журнал разработчика](https://store.steampowered.com/news/posts/?appgroupname=One+Step+From+Eden&appids=960690&enddate=1606327845&feed=steam_community_announcements) — пощада, эффекты и сложность.
 - P: [ранние обновления](https://store.steampowered.com/news/posts/?appgroupname=One+Step+From+Eden&appids=960690&enddate=1586269637&feed=steam_community_announcements) — читаемость клеток.
 - U: личных забегов и измерений нет.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [One Step From Eden](https://store.steampowered.com/app/960690/). Разработчик — Thomas Moon Kang.
+
+Краткое описание издателя (P, оригинал): «Build a powerful deck, cast spells on the fly, battle evolving enemies, find game-changing artifacts, make friends or make enemies, just make it to Eden.»
+
+Дополнительный материал команды: [One Step From Eden x Chivalware Bundle](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1848664643343762).
+
+Запись издателя: [Release Trailer 2020](https://video.akamai.steamstatic.com/store_trailers/960690/273927/a22d15bfd3fc5d20615f64f1a57b0c86f5bbf0e8/1750601268/hls_264_master.m3u8?t=1585238406).
+
+
+Собственный прогон в этой сверке не проводился.

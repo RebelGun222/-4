@@ -30,3 +30,16 @@ App 1494810, Nikola Todorovic, релиз 1.0 29 августа 2025. Смежн
 - P: [Steam](https://store.steampowered.com/app/1494810/) — бой, классы и визуальные режимы.
 - P: [объявления Nikola Todorovic](https://steamcommunity.com/app/1494810/allnews/) — цепочки неуязвимости и возвращение роли защиты.
 - U: нет личного забега, численных замеров и проверки настроек.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Mortal Sin](https://store.steampowered.com/app/1494810/). Разработчик — Nikola Todorovic.
+
+Краткое описание издателя (P, оригинал): «Mortal Sin is a chaotic, blood-soaked roguelike where skill is power, and overconfidence is death. Carve through procedurally generated nightmares with brutal melee and flashy, satisfying combos.»
+
+Дополнительный материал команды: [Mortal Sin 50% off + New Game Announcement](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110447551).
+
+Запись издателя: [Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/1494810/1446435418/89e317d4530c71eef471c76ff7ec77e0139c5c6e/1756462642/hls_264_master.m3u8?t=1756486031).
+
+
+Собственный прогон в этой сверке не проводился.

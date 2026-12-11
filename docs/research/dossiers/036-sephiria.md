@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** В 1.1.4 исправляли выключение вибрации и наложение полосы босса на способности при контроллере. Для нашего окна тестировать разные устройства и реальные наложения, не только «работает ли кнопка». Патч 1.0.33 отдельно просил версию, параметры и запись для редкого дефекта столкновения: фиксировать seed, границу и фазу, когда сигнал не повторяется.
 8. **Перенос.** Если предмет заменяет действие, написать это до выбора: «вспышка заменяет защиту», а не «+сила фонаря». После выбора проверить старую и новую команды, сохранение, край стены и подсказки для геймпада. Если предмет утратил важное базовое действие, должен остаться доступный путь без него. Инвентарь с сеткой и широкий набор артефактов в первый срез не включаем.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/2436940/Sephiria/), [журнал TEAM HORAY](https://steamcommunity.com/app/2436940/announcements/), [1.0.33 в архиве объявлений](https://store.steampowered.com/news/posts/?enddate=1789131002&feed=steam_community_announcements). V/T: нет. U: геометрия размещения, обучение, реальные сочетания, частота редких проблем и производительность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Sephiria](https://store.steampowered.com/app/2436940/). Разработчик — TEAM HORAY.
+
+Краткое описание издателя (P, оригинал): «Save Bunnyville from a doomed fate: a top-down action/RPG roguelite from the makers of Dungreed. Explore the depths of the tower, collect and upgrade artifacts, and defeat hordes of demons to keep your village safe.»
+
+Дополнительный материал команды: [Sephiria + OVIS LOOP Bundle Now Available](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567577554).
+
+Демо на странице: [App 2686970](https://store.steampowered.com/app/2686970/).
+
+Запись издателя: [Sephiria: 1.0 release date trailer](https://video.akamai.steamstatic.com/store_trailers/2436940/1818105550/0e1b83dac55fd18ce1f873fb2dccc81fda7e3889/1783515034/hls_264_master.m3u8?t=1783515614).
+
+
+Собственный прогон в этой сверке не проводился.

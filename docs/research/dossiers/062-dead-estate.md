@@ -30,3 +30,18 @@ Steam предлагает демо, но не подтверждает, нас�
 - P: [Steam](https://store.steampowered.com/app/1484720/) — демо, комнаты, альтернативные этажи и угрозы.
 - P: [объявление GOOD NIGHT! в ленте Steam](https://store.steampowered.com/news/posts/?enddate=1730131410&feed=steam_community_announcements) — The Shrine и состав расширения; [официальный трейлер обновления](https://www.newgrounds.com/portal/view/953849) найден, но не заменяет прогон.
 - U: без собственного забега; объём комнат, предупреждения и тайминг преследования не измерены.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Dead Estate](https://store.steampowered.com/app/1484720/). Разработчик — Milkbar Lads.
+
+Краткое описание издателя (P, оригинал): «Cornered with nowhere else to turn, can you escape the monster-filled mansion? Dead Estate is a gory, fast-paced, challenging roguelike shooter with a heavy emphasis on horror.»
+
+Дополнительный материал команды: [Dead Estate is out now on consoles!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1837955055357331).
+
+Демо на странице: [App 1529790](https://store.steampowered.com/app/1529790/).
+
+Запись издателя: [Final Update Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/1484720/777606/acf94b9f46ff8bc13028b0a25648d1a01536d83d/1750693866/hls_264_master.m3u8?t=1730133101).
+
+
+Собственный прогон в этой сверке не проводился.

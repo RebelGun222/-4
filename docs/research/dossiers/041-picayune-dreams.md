@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** Steam подтверждает одиночный режим и облачные сохранения. Визуальный шум, настройка вспышек, русский интерфейс, реальный геймпад, поведение при потере фокуса и восстановление прохождения не проверены. Отсутствие наблюдения не означает отсутствия настройки.
 8. **Перенос.** После напряжённого боя один короткий звук и изменение строки книги могут сообщить событие без вставки прямо под ударом. Проверка: переход начинается только после безопасного состояния, событие можно перечитать, повторное открытие не проигрывает его снова и не сбрасывает управление. Если мотив мешает основному предупреждению об атаке, оставить его только после боя. Не переносим сюрреалистический интерфейс и большие волны.
 9. **Источники и пределы.** P: [Steam и демо](https://store.steampowered.com/app/2088840/), [публикация команды о тизере](https://store.steampowered.com/news/posts/?enddate=1663869129&feed=steam_community_announcements), [ссылка на тизер](https://www.youtube.com/watch?v=d4wPxITU7FM), без просмотра по таймкодам. V/T: нет. U: старт, переключение фаз, порядок сюжета, фактическая производительность и читаемость.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Picayune Dreams](https://store.steampowered.com/app/2088840/). Разработчик — Stepford, Andyland, milkypossum.
+
+Краткое описание издателя (P, оригинал): «Picayune Dreams is a roguelike blend of bullet heaven horde survival, and bullet hell gameplay. Adrift across the endless void, you must fend off thousands of nightmarish and otherwordly creatures. Uncover a mysterious and surreal story. And don't forget. You mu [TRANSMISSION INTERRUPTED...]»
+
+Дополнительный материал команды: [Bullet Heaven Festival 4.0 Sale](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567574223).
+
+Демо на странице: [App 2168140](https://store.steampowered.com/app/2168140/).
+
+Запись издателя: [Contamination Trailer](https://video.akamai.steamstatic.com/store_trailers/2088840/832543/129e22b99960f458347640f2a949435a8115733c/1750746326/hls_264_master.m3u8?t=1740076407).
+
+
+Собственный прогон в этой сверке не проводился.

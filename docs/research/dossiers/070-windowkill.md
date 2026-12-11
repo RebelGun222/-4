@@ -30,3 +30,16 @@ App 2726450, torcado, релиз 3.0 на Steam 23 февраля 2024. Погр
 - P: [Steam](https://store.steampowered.com/app/2726450/) и [страница torcado](https://torcado.itch.io/windowkill) — основное действие и версии.
 - P: [v3.1.2](https://torcado.itch.io/windowkill/devlog/694173/windowkill-v312-changelog) и [v2.0](https://torcado.itch.io/windowkill/devlog/640330/windowkill-huge-20-update-is-out) — фокус и ввод.
 - U: ни одна сборка не запускалась, не проверены рабочий стол, управление, производительность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Windowkill](https://store.steampowered.com/app/2726450/). Разработчик — torcado.
+
+Краткое описание издателя (P, оригинал): «Windowkill is a twin-stick shooter, but the game window itself is constantly closing in on you. Shoot the window edges to push it around your screen as you fight and dodge enemies and bosses in their own windows.»
+
+Дополнительный материал команды: [Windowkill 4.0.6b hotfix](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1792751525997196).
+
+Запись издателя: [windowkill 3.0 trailer](https://video.akamai.steamstatic.com/store_trailers/2726450/666147/ea311f9ccc4b990a5cbbceff6b31755b2fff9eef/1750819264/hls_264_master.m3u8?t=1708729522).
+
+
+Собственный прогон в этой сверке не проводился.

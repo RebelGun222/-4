@@ -30,3 +30,16 @@ App 2444750, Lizard Smoothie / NEOWIZ, релиз 10 сентября 2025 по 
 - P: [Steam](https://store.steampowered.com/app/2444750/) — перспектива, обещание, режимы.
 - P: [патчи Lizard Smoothie](https://steamcommunity.com/app/2444750/allnews/?l=english) — перезарядка, подсказки, вторичные попадания и восстановление.
 - U: нет запуска, измеренных таймингов, статистики сборок или проверки сетевых режимов.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Shape of Dreams](https://store.steampowered.com/app/2444750/). Разработчик — Lizard Smoothie.
+
+Краткое описание издателя (P, оригинал): «Shape of Dreams delivers fast-paced top-down roguelite action with chaotic projectile-filled battles, fluid combat, and high-stakes co-op. Play solo or with up to three friends as you dodge overwhelming attacks and unleash devastating builds.»
+
+Дополнительный материал команды: [Steam Workshop Safety Notice: Malicious Mods and Actions Taken](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137109413).
+
+Запись издателя: [Shape of Dreams](https://video.akamai.steamstatic.com/store_trailers/2444750/1164321452/d706a065f26626966d2101b1af288afc4e071dad/1789375458/hls_264_master.m3u8?t=1789643421).
+
+
+Собственный прогон в этой сверке не проводился.

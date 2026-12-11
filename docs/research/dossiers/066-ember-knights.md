@@ -31,3 +31,16 @@ App 1135230, Doom Turtle, релиз 18 июля 2023. Прямой ориент
 - P: [Weapon Customization v0.5](https://store.steampowered.com/news/app/1135230/view/3353514329569405815) — модификации, селекторы и отклик лука.
 - P: [заметки Doom Turtle](https://steamcommunity.com/app/1135230/announcements/) — состояние интерфейса после замены.
 - U: собственного прогона, измерения кадров и проверки контроллера нет.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Ember Knights](https://store.steampowered.com/app/1135230/). Разработчик — Doom Turtle.
+
+Краткое описание издателя (P, оригинал): «Ember Knights is an action rogue-lite for 1-4 players where you play as legendary knights, the last spark of hope against the mad sorcerer Praxis and his hordes of unwavering fiends. Wield weapons & skills, build synergies with game-changing relics and free the universe of Praxis’ corruption.»
+
+Дополнительный материал команды: [Hotfix Update v2.3.1](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1828894815554827).
+
+Запись издателя: [DLC Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/1135230/770252/edafa90783eb959056268035ec50eca8a17b1231/1750625744/hls_264_master.m3u8?t=1728997916).
+
+
+Собственный прогон в этой сверке не проводился.

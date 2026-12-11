@@ -25,3 +25,16 @@ App ID 548430, Ghost Ship Games / Coffee Stain Publishing. База: ПК, ор�
 ## Следующая проверка
 
 Запускаемая версия пока не подтверждена. При доступе отдельно проверить одиночную миссию и наблюдение командного режима: первая полезная подсказка, разница первичной и дополнительной целей, опасность возврата и порядок расчёта наград. Не заявлять, что игра прошла личный прогон, и не брать её TTK, темп выстрелов или процент побед как цель для нашего action-roguelite.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Deep Rock Galactic](https://store.steampowered.com/app/548430/). Разработчик — Ghost Ship Games.
+
+Краткое описание издателя (P, оригинал): «Deep Rock Galactic is a 1-4 player co-op FPS featuring dwarven space miners, procedurally-generated destructible environments, and endless hordes of alien monsters. Explore cave systems, mine for minerals, and work together to survive!»
+
+Дополнительный материал команды: [Patch Notes: HOTFIX S07.01](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137114455).
+
+Запись издателя: [Season 07 - Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/548430/278524883/2538d0edf6fded7b789e214b8bd1c86cce530512/1796293639/hls_264_master.m3u8?t=1796298763).
+
+
+Собственный прогон в этой сверке не проводился.

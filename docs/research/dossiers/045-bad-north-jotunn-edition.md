@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** В обновлении выделены интерфейсы наград и победы, новая информация о будущих угрозах. У нас проверять, что показанная до выбора опасность совпадает с фактической комнатой после сохранения и загрузки. Устройства, доступность цветов и стабильность не подтверждены.
 8. **Перенос.** Перед выбором развилки показать категорию риска и то, можно ли ещё свернуть назад. Проверить две ветки на одном seed, отмену, перезагрузку до боя и отказ от награды. Если знак сообщает неверный класс угрозы или указывает одну ветку как обязательную без причины, это ошибка, даже если карта формально проходима. Не переносим RTS, группы, островную кампанию или контрольную точку после каждого действия.
 9. **Источники и пределы.** P: [страница разработчиков](https://www.badnorth.com/), [Steam](https://store.steampowered.com/app/688420/Bad_North_Jotunn_Edition/), [анонс и список изменений Jotunn](https://store.steampowered.com/news/posts/?appgroupname=Bad+North&appids=688420&enddate=1564000158). V/T: нет. U: старт, порядок контрольных точек, боевые команды, распределение сложности и звук.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Bad North: Jotunn Edition](https://store.steampowered.com/app/688420/). Разработчик — Plausible Concept, Oskar Stålberg.
+
+Краткое описание издателя (P, оригинал): «Bad North is a charming but brutal real-time tactics roguelite. Defend your idyllic island kingdom against a horde of Viking invaders, as you lead the desperate exodus of your people. Command your loyal subjects to take full tactical advantage of the unique shape of each island.»
+
+Дополнительный материал команды: [Raw Fury Publisher Sale](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1829528821315989).
+
+Демо на странице: [App 1138840](https://store.steampowered.com/app/1138840/).
+
+Запись издателя: [Bad North: Jotunn Edition Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/688420/234699/51c883912e9c1c319b567237836ad2e6a83575e4/1750571095/hls_264_master.m3u8?t=1563970531).
+
+
+Собственный прогон в этой сверке не проводился.

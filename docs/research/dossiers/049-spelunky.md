@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** В обновлении 1.47 исправлялись окно и разрешение, добавлялись языки. При проверке нашей игры отдельно пройти узкое окно и переключение разрешения в ходе захода, а не только проверить запуск. Не утверждаем исправность всех DPI и версий контроллера.
 8. **Перенос.** Для первого сравнения двух развилок зафиксировать версию, seed, стартовый запас и состояние мира. Проход А и Б сравниваем по объяснимому риску и цене, а не по тому, кому повезло с картой; повтор того же маршрута должен сохранять обязательные признаки. Отклонить вывод, если между сериями менялись параметры. Не добавлять общую таблицу лидеров и «одна попытка в день».
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/239350/Spelunky/), [Mossmouth о Daily Challenge](https://spelunkyworld.com/dailychallenge/), [обновление 1.47](https://steamcommunity.com/app/239350/allnews/). V/T: нет. U: обучение, развилки, фактическое управление и чистая регрессия оконного режима.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Spelunky](https://store.steampowered.com/app/239350/). Разработчик — Mossmouth.
+
+Краткое описание издателя (P, оригинал): «Spelunky is a unique platformer with randomized levels that offer a challenging new experience each time you play. Journey deep underground and explore fantastic places filled with all manner of monsters, traps, and treasure.»
+
+Дополнительный материал команды: [Guy Spelunky Joins Fraymakers!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1833334318570056).
+
+Запись издателя: [Spelunky Trailer](https://video.akamai.steamstatic.com/store_trailers/239350/12802/bc8453998d90a4fac32b0c98f9c197bc5d64ea44/1750486210/hls_264_master.m3u8?t=1447358492).
+
+
+Собственный прогон в этой сверке не проводился.

@@ -24,3 +24,16 @@ App ID 632360; Hopoo Games, ПК. Прямой ориентир по синер�
 ## Следующая проверка
 
 На одной версии без DLC отдельно проверить чистый одиночный первый этап, задержку у телепорта, завершение или переход и состояние предметов после него. Затем сравнить два темпа маршрута (прямой и тщательный поиск) на нескольких возможных конфигурациях при одном уровне сложности. Снять экран, таймер, расход и источник урона; вывод ограничить протестированными условиями. Бесконечные круги, 3D-прицеливание и кооп не входят в наш первый срез.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Risk of Rain 2](https://store.steampowered.com/app/632360/). Разработчик — Hopoo Games.
+
+Краткое описание издателя (P, оригинал): «Escape a chaotic alien planet by fighting through hordes of frenzied monsters – with your friends, or on your own. Combine loot in surprising ways and master each character until you become the havoc you feared upon your first crash landing.»
+
+Дополнительный материал команды: [1.5.1 UPDATE](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1850460852999773).
+
+Запись издателя: [CU6 - English - No Rating](https://video.akamai.steamstatic.com/store_trailers/632360/83804956/1baf9dbc3089c707258f7084315f4467e7fb3040/1750564385/hls_264_master.m3u8?t=1751308034).
+
+
+Собственный прогон в этой сверке не проводился.

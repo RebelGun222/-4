@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** В ранних правках приоритет анимации атаки босса меняли относительно анимации получения урона. Для нас показать подготовку удара даже во время повторных попаданий по врагу; также отдельно проверить переезд между комнатами, координаты после возврата и полудействия при закрытии двери.
 8. **Перенос.** Один альтернативный проход может изменяться после простого события: поднятый шлюз возвращает доступ с другой стороны. Проверки: вход, возвращение, отмена, собранная награда, сохранение, детерминированная доступность на заданной карте. Если цепочка закрывает оба маршрута или игрок неверно считает один выход открытым, сократить смену состояний. Не переносим два полных слоя каждого уровня и симуляцию жидкостей.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/418530/Spelunky_2), [интервью Derek Yu](https://blog.playstation.com/2018/08/29/first-look-spelunky-2-gameplay-mossmouth-interview/), [официальный журнал](https://steamcommunity.com/app/418530/allnews), [ранние патчи](https://steamcommunity.com/app/418530/discussions/0/2838914020281700908/). V/T: нет. U: старт, конкретные маршруты на seed, реакции у границ слоёв, управление и производительность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Spelunky 2](https://store.steampowered.com/app/418530/). Разработчик — Mossmouth, BlitWorks.
+
+Краткое описание издателя (P, оригинал): «Spelunky 2 builds upon the unique, randomized challenges that made the original a roguelike classic, offering a huge adventure designed to satisfy players old and new. Meet the next generation of explorers as they find themselves on the Moon, searching for treasure and missing family.»
+
+Дополнительный материал команды: [Ana Spelunky Plush is Here!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1815580768434529).
+
+Запись издателя: [Spelunky 2 Gameplay Trailer](https://video.akamai.steamstatic.com/store_trailers/418530/304044/9ec6d8fef069689016e89d867cedbf4fbd2318fc/1750528176/hls_264_master.m3u8?t=1597426289).
+
+
+Собственный прогон в этой сверке не проводился.

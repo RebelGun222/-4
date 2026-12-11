@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** В заметках есть ошибки двойных взаимодействий рикошета и иногда остававшейся неуязвимости после отметки 20 минут. Для нас это тесты на завершение временного состояния и идентичность цели. Позднее добавлен отдельный мультиплеер; недостоверно делать выводы о сетевой или контроллерной стабильности.
 8. **Перенос.** Проверить раннюю комнату при трёх условиях: темнота, обычный очаг, ослабленные эффекты. На границе света враг входит и выходит без скачков логики; заранее заметна опасная атака, а открытый выход остаётся различимым. Если темнота лишь прячет причину поражения, ослабить ограничение; не переносить круг/конус как вариации ради самих вариаций.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/2083160/Disfigure/), [официальный журнал разработчика](https://steamcommunity.com/app/2083160/announcements/). V/T: нет. U: параметры света, точное поведение при краевых состояниях, обучение, динамический звук и стабильность позднего режима.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Disfigure](https://store.steampowered.com/app/2083160/). Разработчик — Cold Brew Entertainment.
+
+Краткое описание издателя (P, оригинал): «Disfigure is a grim-dark action rogue-like where you battle relentless hordes of monsters lurking in the shadows. Unlock powerful weapons, craft god-like builds with hundreds of upgrades, slay colossal bosses, and push your limits in intense 20–30 minute survival runs!»
+
+Дополнительный материал команды: [Disfigure Multiplayer + New Game Announcement!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110448136).
+
+Запись издателя: [Disfigure: 1.0 Release Date Trailer](https://video.akamai.steamstatic.com/store_trailers/2083160/538219392/ac2c0e56e984804232e21b429285a6aeb2786857/1785354748/hls_264_master.m3u8?t=1785355081).
+
+
+Собственный прогон в этой сверке не проводился.

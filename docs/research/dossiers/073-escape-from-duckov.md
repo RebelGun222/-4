@@ -30,3 +30,16 @@ App 3167020, Team Soda / bilibili, релиз 16 октября 2025. Погра
 - P: [Steam](https://store.steampowered.com/app/3167020/) — убежище, вылазки и улучшения.
 - P: [патчи Team Soda](https://steamcommunity.com/app/3167020/allnews/?l=english) — историческое исчезновение предметов и оговорка о восстановлении.
 - U: запуск, экономика, боевые параметры и сохранения лично не проверены.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Escape From Duckov](https://store.steampowered.com/app/3167020/). Разработчик — Team Soda.
+
+Краткое описание издателя (P, оригинал): «Escape from Duckov is a PVE indie survival RPG — in a duck's world!. Scavenge for resources, build your hideout, and upgrade your gear in the world of Duckov. Start from nothing and rise to the top. Outwit hostile ducks, survive, or make it out alive.»
+
+Дополнительный материал команды: [Duckling Community Wrap](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1847286114031991).
+
+Запись издателя: [EN_PV4](https://video.akamai.steamstatic.com/store_trailers/3167020/35421272/5f11b29c042e3414fd59310e529931fbbb009161/1761032419/hls_264_master.m3u8?t=1761034361).
+
+
+Собственный прогон в этой сверке не проводился.

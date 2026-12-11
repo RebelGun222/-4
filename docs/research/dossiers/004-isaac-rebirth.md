@@ -25,3 +25,16 @@ App ID 250900, Nicalis / Edmund McMillen. Изучаем Rebirth (2014), не о
 ## Следующая проверка
 
 Изолированный свежий профиль без DLC и модов: три забега до первого босса, с фиксацией версии, облика комнат, маршрута, предложений и причины урона; отдельно повтор одинакового seed при равных условиях, если он доступен, и набор версионных отличий DLC. Из прямого теста одного забега нельзя вывести вероятности дропа. До запуска неизвестны фактические темп боя, настройки управления, система восстановления забега и численные параметры ранней сложности.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [The Binding of Isaac: Rebirth](https://store.steampowered.com/app/250900/). Разработчик — Nicalis, Inc., Edmund McMillen.
+
+Краткое описание издателя (P, оригинал): «The Binding of Isaac: Rebirth is a randomly generated action RPG shooter with heavy Rogue-like elements. Following Isaac on his journey players will find bizarre treasures that change Isaac’s form giving him super human abilities and enabling him to fight off droves of mysterious creatures, discover secrets and fight his way to safety.»
+
+Дополнительный материал команды: [A Grand Day for a Repentance+ Update!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110430194).
+
+Запись издателя: [The Binding of Isaac: Rebirth teaser](https://video.akamai.steamstatic.com/store_trailers/250900/24525/9792b630ba0f19aae9c9a814b16b15b4e04ef2dc/1750497097/hls_264_master.m3u8?t=1447363402).
+
+
+Собственный прогон в этой сверке не проводился.

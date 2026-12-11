@@ -30,3 +30,16 @@ App 790060, Veyeral Games / The Hidden Levels, ранний доступ с 14 �
 - P: [Steam](https://store.steampowered.com/app/790060/) — выбор боссов, уровни, подарки и статус.
 - P: [патчи Veyeral Games](https://store.steampowered.com/news/posts/?appgroupname=The+Void+Rains+Upon+Her+Heart&appids=790060&enddate=1777269441&feed=steam_community_announcements) — реакции в фазах и события.
 - U: нет личного прохождения, кадровых измерений и проверки вариантов сложности.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [The Void Rains Upon Her Heart](https://store.steampowered.com/app/790060/). Разработчик — Veyeral Games.
+
+Краткое описание издателя (P, оригинал): «Help her heart battle tough bosses in this Boss Rush, Bullet-hell with rogue-like elements. Fight through several randomly chosen boss battles leading up to a final battle. Each defeated monster will give her random gifts that power up her heart. Don't let her heart break!»
+
+Дополнительный материал команды: [v8.39c](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567585468).
+
+Запись издателя: [New EN Trailer](https://video.akamai.steamstatic.com/store_trailers/790060/144340/d227dfa554fecd1d17fbf605bd55f57da99cac02/1750584501/hls_264_master.m3u8?t=1518631365).
+
+
+Собственный прогон в этой сверке не проводился.

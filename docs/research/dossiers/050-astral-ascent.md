@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Журнал фиксирует неверные описания, перекрытие находок спутником и застревание за преградой. Развести три проверки: текст подтверждения, видимость объекта и доступ к нему. Не проверены реальные окна, производительность, раскладки и качество миграции сейвов.
 8. **Перенос.** При проверке ритуала пройти отмену до видимого эффекта, отмену непосредственно после него и смену комнаты с повторным нажатием. Допустимая пара результатов: нет эффекта и нет расхода либо ровно один эффект и один расход. Неверное описание цены тоже считается отказом. Не добавляем второй слой модификаторов до устойчивости первого.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/1280930/Astral_Ascent/), [официальный журнал: seed, 2.6.1 и 2.7](https://steamcommunity.com/app/1280930/announcements/). V/T: нет. U: начало, точные окна, влияние разных seed, содержимое поздних режимов и тайминг звука.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Astral Ascent](https://store.steampowered.com/app/1280930/). Разработчик — Hibernian Workshop.
+
+Краткое описание издателя (P, оригинал): «Choose one of four heroes and explore the Garden, an astral prison guarded by 12 powerful mystical bosses: the Zodiacs. Challenge them with dozens of unique spells and faithful friends by your side to unfold the story of this platform roguelite with lightning fast combat.»
+
+Дополнительный материал команды: [Patch Notes - October 2026 - Hotfixes 2.7.6](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1846018067938957).
+
+Запись издателя: [Astral Ascent - For those who come after - EN](https://video.akamai.steamstatic.com/store_trailers/1280930/825904286/4cd06ed28bf8434495b50966fb7a23be7475d692/1791477153/hls_264_master.m3u8?t=1791479355).
+
+
+Собственный прогон в этой сверке не проводился.

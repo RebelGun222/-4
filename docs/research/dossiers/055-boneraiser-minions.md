@@ -30,3 +30,16 @@ App 1944570, caiys/caiysware, релиз 9 марта 2023. Смежный ре�
 - P: [страница Boneraiser Minions](https://store.steampowered.com/app/1944570/) — ресурсы, классы, режимы.
 - P: [патчи caiys](https://steamcommunity.com/app/1944570/allnews/?l=english) — v37.8 и v37.9, ограничения и экран выбора.
 - U: собственных замеров, разбора файлов и прохождения нет.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Boneraiser Minions](https://store.steampowered.com/app/1944570/). Разработчик — caiys.
+
+Краткое описание издателя (P, оригинал): «Amass an army of undead to fight endless waves of heroes intent to end your boneraising ways! In this gothic auto-battler rogue-lite Survivor-like, use the bones of slain heroes to raise your minions, collect relics and spells, and unlock meta upgrades, all to survive King Gigald's crusade!»
+
+Дополнительный материал команды: [Patch v37.10](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567589064).
+
+Запись издателя: [Trailer](https://video.akamai.steamstatic.com/store_trailers/1944570/459666/389b3104e1e7b76b09f93d93aacdef1ace8a9936/1751051540/hls_264_master.m3u8?t=1693917932).
+
+
+Собственный прогон в этой сверке не проводился.

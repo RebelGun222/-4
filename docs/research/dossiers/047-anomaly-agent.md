@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Официально вышли Mac/Linux-порты; 1.1.0.07 исправляла японский перевод. Другие платформы, поведение перезапуска, чтение HUD и параметры контроллера не проверены. Для нашего проекта текст и ввод проверяются отдельно от генерации.
 8. **Перенос.** Повторно использовать одну сцену переправы в двух состояниях, не заменяя текстуры и геометрию: нейтральная встреча и опасный проход при погасшем очаге. Проверить, что враг и выход ведут себя по правилам выбранного варианта и старая реплика не повторяется. Если варианты отличаются только числом врагов или ломают историю, оставить один.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/2378620/Anomaly_Agent/), [официальный анонс Rogue Agent и последующие патчи](https://steamcommunity.com/app/2378620/announcements/). V/T: нет. U: доступ к режиму, динамика боя, баланс, сохранение и фактический ввод.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Anomaly Agent](https://store.steampowered.com/app/2378620/). Разработчик — Phew Phew Games.
+
+Краткое описание издателя (P, оригинал): «ANOMALY AGENT is a cyberpunk action-adventure featuring fluid combat, a time-bending story, quirky characters and a catchy synthwave soundtrack! Punch or shoot through mobs of enemies, impact the story with your choices and stop the anomalies before the world plunges into chaos!»
+
+Дополнительный материал команды: [Nominate Anomaly Agent for the Labor of Love Award](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1850460852991268).
+
+Запись издателя: [Anomaly Agent - Accolades Trailer](https://video.akamai.steamstatic.com/store_trailers/2378620/659008/b223d48bd8271d2a9c3f7884a7d9da0959ec6960/1750912934/hls_264_master.m3u8?t=1707151760).
+
+
+Собственный прогон в этой сверке не проводился.

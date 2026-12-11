@@ -30,3 +30,16 @@ App 445980, Contingent99, релиз 15 мая 2018. Первая игра, не
 - P: [Steam](https://store.steampowered.com/app/445980/) — цикл, арканы, Магический совет.
 - P: [журнал Contingent99](https://wizardoflegend.com/changelog.html) — обучение манекеном, интерфейс магазина и исправления состояния.
 - U: запуска, инструментальных замеров и проверки сборок не было.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Wizard of Legend](https://store.steampowered.com/app/445980/). Разработчик — Contingent99.
+
+Краткое описание издателя (P, оригинал): «Wizard of Legend is a no-nonsense, action-packed take on wizardry that emphasizes precise movements and smart comboing of spells in a rogue-like dungeon crawler that features over a hundred unique spells and relics!»
+
+Дополнительный материал команды: [Wizard of Legend 2 - Full Release Out Today](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1802354289570737).
+
+Запись издателя: [Wizard of Legend Sky Palace Trailer](https://video.akamai.steamstatic.com/store_trailers/445980/214264/091a29d422715ada797848e8e66fb6cf8af8b047/1750531744/hls_264_master.m3u8?t=1553065370).
+
+
+Собственный прогон в этой сверке не проводился.

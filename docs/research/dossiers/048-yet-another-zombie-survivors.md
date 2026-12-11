@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** 1.0.0c добавил переназначение скорости и изменил раскрытие журнала миссий; замедленный режим имеет отдельное ограничение по таблице лидеров. Для нас режим помощи не должен ломать запись обычного квеста. Производительность, раскладка подсказок и потребление ввода не проверены.
 8. **Перенос.** Проверить достижимость порога для развилки с учётом всех способов потратить имена. Если тайный путь требует двух, но на допустимом маршруте максимум одно, знак должен либо честно объявить особое условие, либо требование надо изменить. Обычная дорога всегда остаётся; журнал фиксирует открытие без необходимости провалить заход. Не копируем отряд, орду, скорость рейтинга или модель сброса.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/2163330/Yet_Another_Zombie_Survivors/), [официальные патчи Awesome Games Studio](https://steamcommunity.com/app/2163330/announcements/). V/T: нет. U: первичный расклад, реальные ограничения специализаций, баланс и производительность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Yet Another Zombie Survivors](https://store.steampowered.com/app/2163330/). Разработчик — Awesome Games Studio.
+
+Краткое описание издателя (P, оригинал): «The Horde is coming, but you're ready to fight it! Assemble your squad, choose their upgrades, and build powerful synergies against thousands of undead. Survive. Then evolve. Then break every limit in this deceptively simple but addictive bullet heaven game.»
+
+Дополнительный материал команды: [Yet Another Steam Award Nominations!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110447388).
+
+Запись издателя: [Animated Trailer](https://video.akamai.steamstatic.com/store_trailers/2163330/878656946/5810b69743ed98f1e5536b102afbf77d7eb3824e/1787147795/hls_264_master.m3u8?t=1787222296).
+
+
+Собственный прогон в этой сверке не проводился.

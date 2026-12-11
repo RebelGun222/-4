@@ -31,3 +31,16 @@ App 371970, Turning Wheel, релиз 23 июня 2015. Windows, macOS и SteamO
 - P: [объявления Turning Wheel](https://steamcommunity.com/app/371970/announcements/) — версии 5.0.0 и 5.0.1.
 - P: [репозиторий разработчика](https://github.com/TurningWheel/Barony) и [items.cpp](https://github.com/TurningWheel/Barony/blob/master/src/items.cpp) — проверены отдельные функции имени и цены; автор указывает, что для игры нужна купленная копия.
 - U: коммерческую сборку не запускал; оценка, бой и генератор полностью не проверены.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Barony](https://store.steampowered.com/app/371970/). Разработчик — Turning Wheel LLC.
+
+Краткое описание издателя (P, оригинал): «Barony is the premier first-person roguelike with cooperative play! Adventure alone, or gather a party with iconic and unusual RPG classes to face off against the brutal dungeons. Test your resourcefulness, wits, and friendships, on your quest to lift the evil lich's curse!»
+
+Дополнительный материал команды: [Prepare to test your devotion in Barony's next big update!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1846018067930614).
+
+Запись издателя: [Quality of Death Release Trailer](https://video.akamai.steamstatic.com/store_trailers/371970/580317/2a987800f7cdd90fb714e2791f13dc02789059b2/1750518768/hls_264_master.m3u8?t=1690873395).
+
+
+Собственный прогон в этой сверке не проводился.

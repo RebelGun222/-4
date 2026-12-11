@@ -30,3 +30,16 @@ App 293780, Powerhoof, релиз 11 апреля 2017. Смежный рефе�
 - P: [страница Crawl](https://store.steampowered.com/app/293780/) — роли, подземелье, оружие, режимы.
 - P: [страница Powerhoof](https://www.powerhoof.com/crawl/) — боты, устройства, платформы.
 - U: собственных матчей и измерений нет; параметры PvP нельзя выдавать за баланс одиночной игры.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Crawl](https://store.steampowered.com/app/293780/). Разработчик — Powerhoof.
+
+Краткое описание издателя (P, оригинал): «Crawl is the local multiplayer dungeon crawler where your friends control the monsters! Battle through dungeons and power up your hero - if a friend kills you they take your place and it’s their turn to crawl. It's a race to gain enough XP and loot to take on the hulking final boss!»
+
+Дополнительный материал команды: [Crawl Halloween](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/5422856308614474699).
+
+Запись издателя: [Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/293780/97925/43bff18ae9bcf9b2823f2909d83731b88aa02eba/1750502923/hls_264_master.m3u8?t=1491904454).
+
+
+Собственный прогон в этой сверке не проводился.

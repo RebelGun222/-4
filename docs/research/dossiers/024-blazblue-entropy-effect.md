@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** В журнале есть исправление блокировки выбора Potential для второго игрока и ошибка, когда настройки образа меняли эффект Slow/Freeze. Для нас это два независимых теста: фокус выбора и отделение косметических настроек от семантики боя. Плавность, устройства ввода и состояние локального режима не проверены.
 8. **Перенос.** Для внутренней проверки использовать ту же боевую сцену с неподвижной целью, обычным врагом и группой противников, сбрасывая начальное состояние между попытками. Для каждой комбинации записывать ввод, фазы, расход и попадания; удержание старой кнопки не создаёт новое действие, а комбинация видимого оформления не меняет столкновения. Отдельный пользовательский тренажёр не нужен до доказанной полезности одного приёма.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/2273430/BlazBlue_Entropy_Effect/), [официальный журнал 91Act](https://steamcommunity.com/app/2273430/announcements/). V/T: нет. U: чистое обучение, правила сохранения наследия, проверка русского UI, практические окна комбо и регрессия управления.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [BlazBlue Entropy Effect](https://store.steampowered.com/app/2273430/). Разработчик — 91Act.
+
+Краткое описание издателя (P, оригинал): «Enjoy action-packed flashy combat with incredibly satisfying combos and responsive controls! Numerous characters, each with completely unique playstyles and loads of unlockable moves & upgrades! This action roguelike sets the bar for fluid fast-paced action.»
+
+Дополнительный материал команды: [Patch Notes for October 28](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1847920302230403).
+
+Запись издателя: [ingame footage](https://video.akamai.steamstatic.com/store_trailers/2273430/1645862357/85ecd59152c945ecf35966b4d5c5ee8fe095321b/1779958510/hls_264_master.m3u8?t=1779964053).
+
+
+Собственный прогон в этой сверке не проводился.

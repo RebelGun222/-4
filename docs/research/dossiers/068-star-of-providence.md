@@ -31,3 +31,16 @@ App 603960, Team D-13; релиз 7 июня 2017, прежнее названи
 - P: [пресс-кит Team D-13](https://team-d13.com/press-page/) — идентичность Monolith и историческое демо.
 - P: [обновления Team D-13](https://store.steampowered.com/oldnews/?appgroupname=Monolith&appids=603960&feed=steam_community_announcements) — проходы, оружие и исправления комнат.
 - U: без собственного прогона и замеров урона, темпа, карты или таймингов.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Star of Providence](https://store.steampowered.com/app/603960/). Разработчик — Team D-13.
+
+Краткое описание издателя (P, оригинал): «Star of Providence is a top down action shooter with procedurally generated elements. Explore a large, abandoned facility in search of incredible power, fighting dangerous foes and gaining new weapons and upgrades as you progress.»
+
+Дополнительный материал команды: [Minor Patch - November 3rd, 2026](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1848557880477581).
+
+Запись издателя: [Star of Providence Trailer](https://video.akamai.steamstatic.com/store_trailers/603960/599204/fe372e4f815ad4db5870e4e1e5c9666cceafd8aa/1750561096/hls_264_master.m3u8?t=1692647965).
+
+
+Собственный прогон в этой сверке не проводился.

@@ -31,3 +31,18 @@ App 3808690, Aberrant Labs / Slug Disco, релиз 16 июля 2026. Прямо
 - P: [заметки разработчиков](https://steamcommunity.com/app/3808690/announcements/) — ввод, карточки и различия режимов.
 - P: [Biweekly Update 09](https://store.steampowered.com/news/app/3808690/view/540007781835474954) — изменения раннего демо.
 - U: демо и полную игру не запускал; нет измерений и проверки сохранений.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Pathogenic](https://store.steampowered.com/app/3808690/). Разработчик — Aberrant Labs.
+
+Краткое описание издателя (P, оригинал): «You are a disease. Infect the human body as a lone pathogen in this cellular roguelike shooter. Collect organelles to evolve your parasite in a microscopic arms race against your host's immune system. Conquer a beautiful, procedurally generated world of tiny proportions.»
+
+Дополнительный материал команды: [The Multiplayer Update](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567574474).
+
+Демо на странице: [App 4029380](https://store.steampowered.com/app/4029380/).
+
+Запись издателя: [Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/3808690/1249389595/4cbbcd614d134c44d18127eb3576db92a7d78dba/1784205167/hls_264_master.m3u8?t=1784205865).
+
+
+Собственный прогон в этой сверке не проводился.

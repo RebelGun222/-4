@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Урон от призванного предметом существа команда стала учитывать как урон предмета; для отдельных атак появлялась отдельная строка статистики. Такой итог полезен лишь если объясняет проверяемую причинную связь. Не подтверждены точность HUD, стабильность поздних волн, различия ОС и фактические режимы на Steam Deck.
 8. **Перенос.** При возвращении имени в деревню показывать не общий бонус, а что изменится в следующем выходе. Проверки: смерть до записи не закрепляет эффект; зафиксированная запись переживает закрытие и загрузку; повтор не выдаёт имя дважды, а новое решение не стирает старое. Если остаётся только выгодный обязательный выбор ради силы, убрать пассивный бонус и оставить новое событие или маршрут. Не переносить 30-минутные волны, объём квестов и бесконечные множители.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/2218750/Halls_of_Torment/), [официальный журнал Chasing Carrots](https://steamcommunity.com/app/2218750/announcements/). V/T: нет. U: начало на чистом профиле, точные правила отправки добычи, баланс предметных сборок, видимость угроз и производительность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Halls of Torment](https://store.steampowered.com/app/2218750/). Разработчик — Chasing Carrots.
+
+Краткое описание издателя (P, оригинал): «Slay hordes of terrifying monsters in this horde survival roguelite. Descend into the Halls of Torment where the Lords of the underworld await you. Treasures, magical trinkets, and a growing cast of heroes will grant you the power to vanquish these horrors from beyond. How long can you survive?»
+
+Дополнительный материал команды: [HoT Update | 2026-12-02](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851095567568715).
+
+Запись издателя: [Halls of Torment Gameplay](https://video.akamai.steamstatic.com/store_trailers/2218750/2110869672/43b265985609d940f38e24cdcf3d5c30d677a4e2/1756713335/hls_264_master.m3u8?t=1756714776).
+
+
+Собственный прогон в этой сверке не проводился.

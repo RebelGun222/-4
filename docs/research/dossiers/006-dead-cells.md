@@ -26,3 +26,16 @@ App ID 588650; Motion Twin. Прямой ориентир по управлен�
 ## Следующая проверка
 
 Чистый профиль без DLC: три попытки первым оружием, отдельно отключённая и включённая помощь, один прогон на геймпаде. Записать версию, задержки в кадрах записи, переходы, читаемость карты и состояние после смерти. На нашей стороне в будущий регрессионный набор войдёт конфликт «замена оружия + незавершённая атака + переход комнаты»; ожидается ровно один результат действия и сохранение состояния старого оружия. Не выдавать гипотезу о сходстве баланса за факт.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Dead Cells](https://store.steampowered.com/app/588650/). Разработчик — Motion Twin.
+
+Краткое описание издателя (P, оригинал): «Dead Cells is a roguelite, metroidvania inspired, action-platformer. You'll explore a sprawling, ever-changing castle... assuming you’re able to fight your way past its keepers in 2D souls-lite combat. No checkpoints. Kill, die, learn, repeat.»
+
+Дополнительный материал команды: [Windblown 1.0 lands on March 4th, 2027!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137116809).
+
+Запись издателя: [Dead Cells - Accolade Trailer](https://video.akamai.steamstatic.com/store_trailers/588650/231061/8fe407db503493211097e9898f58ae600559a2a3/1750557235/hls_264_master.m3u8?t=1581426951).
+
+
+Собственный прогон в этой сверке не проводился.

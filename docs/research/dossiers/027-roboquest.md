@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** Витрина заявляет контролируемый отзывчивый ввод и двухпользовательский режим. Это не свидетельство фактических задержек или доступности. Проверять переход лагеря, согласованный выбор, Save and Quit и восстановление предмета на нашем сохранении; не вводить сетевую репликацию из-за аналога.
 8. **Перенос.** В нашем генераторе сохранить две рукотворные сцены — переправу и кузницу, переставляя безопасно только соединения. Контроль на наборе одинаковых seed: обе обязательные сцены достижимы, входы согласованы, опасность не возникает в точке спавна, сохранение не изменяет выбранный выход. Если перестановки делают предупреждения или выбор нечитаемыми, зафиксировать участок и варьировать только содержимое. Не переносим лагерь с деревом постоянного урона или Endless в первый срез.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/692890/Roboquest/), [релиз Endless](https://store.steampowered.com/news/app/692890/view/4444585538764144673), [история патчей](https://store.steampowered.com/oldnews/?appgroupname=Roboquest&appids=692890&feed=steam_community_announcements). V/T: нет. U: параметры генератора, чистое обучение, метрики движения, баланс классов и реальная загрузка сохранения.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Roboquest](https://store.steampowered.com/app/692890/). Разработчик — RyseUp Studios.
+
+Краткое описание издателя (P, оригинал): «Roboquest is a fast FPS Roguelite in a scorched futureworld. You're a rebooted Guardian, ready to kick some metal ass! Fight with your buddy or by yourself and annihilate hordes of deadly bots in ever-changing environments.»
+
+Дополнительный материал команды: [Roboquest VR - MetaQuest and Co-Op now live!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1839041357027331).
+
+Демо на странице: [App 1324220](https://store.steampowered.com/app/1324220/).
+
+Запись издателя: [Roboquest Release Trailer](https://video.akamai.steamstatic.com/store_trailers/692890/625583/a70ec35f7866ac38c1126afdb5753289c8204c47/1750571617/hls_264_master.m3u8?t=1699363950).
+
+
+Собственный прогон в этой сверке не проводился.

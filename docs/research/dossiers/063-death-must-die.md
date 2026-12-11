@@ -30,3 +30,16 @@ App 2334730, Realm Archive, ранний доступ с 14 ноября 2023. �
 - P: [Steam](https://store.steampowered.com/app/2334730/) — ранний доступ, герои, добыча, планы.
 - P: [заметки Realm Archive](https://steamcommunity.com/app/2334730/allnews/) — анализ размывания пула и планы переработки.
 - U: личных забегов, игровых логов и частот выбора нет.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Death Must Die](https://store.steampowered.com/app/2334730/). Разработчик — Realm Archive.
+
+Краткое описание издателя (P, оригинал): «Descend the nether in search of Death himself! Choose from God-given powers to slay his hordes of minions. Unlock new heroes, collect powerful items and create game-breaking synergies in this roguelite hack and slash survivors game.»
+
+Дополнительный материал команды: [Act 4 News](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1840944183787477).
+
+Запись издателя: [Death Must Die Trailer](https://video.akamai.steamstatic.com/store_trailers/2334730/545241/d38673966116cba081951e39fa8077119021fd9d/1750812009/hls_264_master.m3u8?t=1744305567).
+
+
+Собственный прогон в этой сверке не проводился.

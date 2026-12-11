@@ -11,3 +11,18 @@
 7. **UX, техника и Steam.** В патчах обнаруживались коллизии даже в тренировочной кухне и ошибки применения условий франшизы. Для нас проверять границу режима подготовки и боя в обычной и тренировочной сцене. Одиночный и групповой ввод, сохранения и практическая доступность знаков не проверены.
 8. **Перенос.** Перед выходом дозорный один раз решает, взять запас топлива или защитный предмет. До подтверждения можно переключаться без расхода, после видны занятый слот и последствие. Тестировать отмену, смену выбора дважды, переход с открытым меню, возврат из паузы и ситуацию без свободного слота. Если подготовка добавляет клики, но не меняет ход ближайшей сцены, убрать отдельное меню.
 9. **Источники и пределы.** P: [Steam и карточка демо](https://store.steampowered.com/app/1599600/PlateUp/), [официальные обновления](https://steamcommunity.com/app/1599600/announcements/?l=english). V/T: нет. U: обучение, экономика улучшений, реальные маршруты в кухне и поздняя сложность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [PlateUp!](https://store.steampowered.com/app/1599600/). Разработчик — It's happening.
+
+Краткое описание издателя (P, оригинал): «Cook and serve your dishes, design and decorate your restaurants, and expand your culinary kingdom with new unlocks, abilities and dishes in procedurally-generated locations. Classic cooking action with permanent roguelite progression. Hire your friends - or do it all yourself!»
+
+Дополнительный материал команды: [1.6.0 Patch Notes](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137115919).
+
+Демо на странице: [App 1755940](https://store.steampowered.com/app/1755940/).
+
+Запись издателя: [Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/1599600/484890/dce6b069ede6b19aa823a43e88aeeb3d13408202/1750705040/hls_264_master.m3u8?t=1659620731).
+
+
+Собственный прогон в этой сверке не проводился.

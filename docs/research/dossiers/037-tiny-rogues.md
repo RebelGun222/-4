@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Дневник автора прямо отличает отладочную сцену и последующий плейтест. На нашей ветке помечать тестовые команды и не путать скриншот тестовой комнаты с работающей обычной дверью. Управление, наложения, скорость и Steam-совместимость не проверены.
 8. **Перенос.** Дверь обещает категорию («кузнец» или «переправа»), но не выдаёт будущий результат разговора. На одинаковом seed сверять подпись, доступ и фактическую награду, проверять возврат и повторное открытие; не лгать о гарантии, если действует случайность. Если без перечня эффектов игрок не может решить, сменить знак или раскрыть цену до выбора.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/2088570/Tiny_Rogues/), [публикации RubyDev](https://steamcommunity.com/app/2088570/announcements/). V/T: нет. U: источник наград в актуальном билде, режимы, ввод, баланс отдельных комнат и динамическая читаемость.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Tiny Rogues](https://store.steampowered.com/app/2088570/). Разработчик — RubyDev.
+
+Краткое описание издателя (P, оригинал): «Tiny Rogues is a challenging fantasy rogue-lite bullet-hell dungeon crawler with rpg elements. Build a new unique character each run and fight one monster-infested room after another! Discover unique weapons, collect magical items and level up to become more and more powerful!»
+
+Дополнительный материал команды: [Update Alpha Information](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137111937).
+
+Запись издателя: [Tiny Rogues Expansion](https://video.akamai.steamstatic.com/store_trailers/2088570/643402/bc0f63bae1d1db8138cb00cffabd781016b14784/1750746317/hls_264_master.m3u8?t=1703258565).
+
+
+Собственный прогон в этой сверке не проводился.

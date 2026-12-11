@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Журнал фиксирует неверные значки ввода, коллизии и счёт, который мог продолжать изменяться после завершения. В одном патче оконное разрешение перестали давать менять в полноэкранном режиме. Для нас вывод: показать неприменимые настройки как неприменимые и замораживать результат при закрытии боя.
 8. **Перенос.** Сделать внутреннюю проверочную сцену на один приём и один исход; тот же приём отдельно пройти в полной комнате со штатным вводом. Сравнить завершение, награду, пришедший поздно снаряд, уход назад и перезапуск. Тестовый сценарий, прошедший после удаления остальных врагов, не подтверждает основную сборку; не строим каталог испытаний до первого среза.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/1337520/Risk_of_Rain_Returns/), [официальные обновления и изменения испытаний](https://steamcommunity.com/app/1337520/allnews/). V/T: нет. U: чистое обучение, условия отдельных открытий, точные окна боя, производительность и практическая доступность.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Risk of Rain Returns](https://store.steampowered.com/app/1337520/). Разработчик — Hopoo Games.
+
+Краткое описание издателя (P, оригинал): «Carefully designed, beautifully remastered, and loaded with new ways to play—Risk of Rain is back and better than ever! Dive into the iconic roguelike full of unique loot combinations, enhanced with new Survivors, overhauled multiplayer, fan favorite content from Risk of Rain 2, and more!»
+
+Дополнительный материал команды: [Black Friday Deals on the Best of 2K.*](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110443084).
+
+Запись издателя: [Launch Trailer](https://video.akamai.steamstatic.com/store_trailers/1337520/626868/0ef8765e06f6fc3509d62e07e40036df0584ccbd/1750674289/hls_264_master.m3u8?t=1699469741).
+
+
+Собственный прогон в этой сверке не проводился.

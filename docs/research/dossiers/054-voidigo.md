@@ -30,3 +30,16 @@ App 1304680, semiwork, релиз 8 июня 2023; Windows указан в си�
 - P: [страница Voidigo](https://store.steampowered.com/app/1304680/Voidigo/) — охота, движение, обмен.
 - P: [объявления semiwork](https://steamcommunity.com/app/1304680/announcements/) — релиз 1.0, исправления переходов и загрузки, баланс и визуальные сигналы.
 - U: окна атак, варианты забега и качество управления не проверялись лично; численные ориентиры для игры не выводились.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Voidigo](https://store.steampowered.com/app/1304680/). Разработчик — semiwork.
+
+Краткое описание издателя (P, оригинал): «A vividly animated action roguelite focused on boss hunting. Unleash an array of diverse weapons and powerups to combat the corruption of the Void.»
+
+Дополнительный материал команды: [Voidigo x SULFUR bundle!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1794102528232264).
+
+Запись издателя: [Voidigo 1.0 Release Trailer](https://video.akamai.steamstatic.com/store_trailers/1304680/350235/59291c91d007c2fa16ca6f133e86d21421254962/1750671205/hls_264_master.m3u8?t=1732113019).
+
+
+Собственный прогон в этой сверке не проводился.

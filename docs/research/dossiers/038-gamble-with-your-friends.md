@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Витрина перечисляет Steam Cloud и одиночный/сетевой режимы. Без прогона нельзя заключить точное поведение при отключении, возвращении или выходе посреди действия. Для нас аналог — восстановление честного остатка после сохранения и отсутствие действия после закрытия диалога.
 8. **Перенос.** Два интерфейса читают один подтверждённый запас: при одном оставшемся имени нельзя и заправить фонарь, и предъявить его как сохранённое. Проверить отмену, двойное нажатие, переход в другую комнату со старой подсказкой и сохранение посередине; действие либо полностью применено, либо денег/имён не списано. Если один экран показывает устаревший остаток, тест провален даже при внутренне верном счёте.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/3892270/Gamble_With_Your_Friends/). V/T: нет. U: практическое поведение интерфейса, режимы паузы, синхронизация, сбои и состояние профиля.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Gamble With Your Friends](https://store.steampowered.com/app/3892270/). Разработчик — TEAM GWYF.
+
+Краткое описание издателя (P, оригинал): «An online 1-6 player co-op "casino crawler" where you and your friends share one bank account and one massive debt. Gamble, buy sketchy items, make terrible decisions, and climb an ominous casino tower to hit your loan shark’s daily quota in 5 minutes - or face the consequences.»
+
+Дополнительный материал команды: [Vote for GAMBLE WITH YOUR FRIENDS for STEAM AWARDS](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849827110442723).
+
+Запись издателя: [Release Trailer](https://video.akamai.steamstatic.com/store_trailers/3892270/1129085817/e951d396ae84f1a6e12776390667ff615005e231/1777656599/hls_264_master.m3u8?t=1777657049).
+
+
+Собственный прогон в этой сверке не проводился.

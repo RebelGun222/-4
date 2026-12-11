@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** Из журнала: исправлялись отсутствие уведомления о полученном свитке, подсчёт параметров оружия и сохранение улучшения. Это три разные проверки: игрок увидел результат; параметр действительно применён; состояние пережило возврат. Контроллер, частота кадров на Steam Deck и сетевой отклик не проверены.
 8. **Перенос.** Разделить смену базового оружия, аффикс и эффект имени; для первого среза максимум по одному виду изменения в каждом слое. Кузнец показывает «что изменится сейчас» и «что не переносится при замене». Проверить оружие с частично потраченным боезапасом: улучшить, сравнить описание с фактическим выстрелом, сменить оружие, сохранить и загрузить; каждый эффект применяется в нужный момент и не даёт бесплатную перезарядку, если она не оговорена. Не добавлять сезоны, несколько независимых валют или четыре роли ради первого среза.
 9. **Источники и пределы.** P: [сайт разработчика](https://gfr.yijoys.com/en/), [Steam](https://store.steampowered.com/app/1217060/), [обновление 8 декабря](https://steamcommunity.com/app/1217060), [патчи про свитки и параметры](https://store.steampowered.com/news/posts/?appgroupname=Gunfire+Reborn&appids=1217060&enddate=1700278227&feed=steam_community_announcements). V/T: нет. U: последовательность первого запуска, ввод, баланс одного акта, точные формулы и совместимость эффектов.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Gunfire Reborn](https://store.steampowered.com/app/1217060/). Разработчик — Gunfire Reborn Studio.
+
+Краткое описание издателя (P, оригинал): «Gunfire Reborn is a level-based adventure game featuring FPS, Roguelite and RPG. Players can control heroes with various abilities to experience diverse Build gameplay, use various weapons to explore procedurally-generated levels. You can play the game alone, or join 4-player coop.»
+
+Дополнительный материал команды: [Update Notes - 12/11](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1851729137117241).
+
+Запись издателя: [Act V Ancient Emberranch Reveal Trailer-EN](https://video.akamai.steamstatic.com/store_trailers/1217060/1532125649/ac66c4f804b5e1052053ceac89472b9c8ba457a7/1796387360/hls_264_master.m3u8?t=1796388059).
+
+
+Собственный прогон в этой сверке не проводился.

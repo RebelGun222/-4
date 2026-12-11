@@ -31,3 +31,16 @@ Remix обещает восстановленный опыт и явно объ�
 - P: [объявление Remix](https://store.steampowered.com/oldnews/?appgroupname=Relic+Hunters+Zero&appids=382490&feed=steam_community_announcements&headlines=0) — режимы и граница открытого кода.
 - P: [репозиторий исходного Zero](https://github.com/mventurelli/relichunterszero) — подтверждено наличие, файлы не разбирались.
 - U: Remix и оригинал не запускались; переносимость сохранений и экономика не измерены.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [Relic Hunters Zero: Remix](https://store.steampowered.com/app/382490/). Разработчик — Rogue Snail.
+
+Краткое описание издателя (P, оригинал): «Relic Hunters Zero: Remix is a remaster of the FREE 1 million player hit game about blasting evil space ducks and turtles with tiny cute guns. It’s fast, it’s tactical, and feels deliciously smooth to play. Unlock new weapons, characters and relics to defeat the Ducan Commander!»
+
+Дополнительный материал команды: [Fully Updated Relic Hunters Zero: Remix for Mac!](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/4703417046204434967).
+
+Запись издателя: [Relic Hunters Zero: Remix - Gameplay](https://video.akamai.steamstatic.com/store_trailers/382490/417988/b2b5676c8e6f51fa9732d7c082c3d5be9ad1f4d2/1751273743/hls_264_master.m3u8?t=1637218256).
+
+
+Собственный прогон в этой сверке не проводился.

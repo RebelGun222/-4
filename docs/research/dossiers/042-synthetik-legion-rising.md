@@ -11,3 +11,16 @@
 7. **UX, техника и Steam.** В официальном журнале исправлялись ошибка запуска после выбора языка и редкое продолжение процесса после выхода. Для нашего проекта язык и повторный запуск входят в регрессию независимо от правки боя. Не подтверждены управление на устройстве пользователя, реальная частота кадров и корректность U26 на всех платформах.
 8. **Перенос.** Наша атака остаётся в трёх уже существующих фазах. Для перезарядки явно тестировать ввод до допустимого окна, во время него и после; отдельно паузу, смену оружия и смерть. На экране должно быть понятно, завершилась ли операция, а боезапас обновляется ровно один раз после подтверждённого события. Если отдельная кнопка не создаёт тактического выбора, не добавлять её.
 9. **Источники и пределы.** P: [Steam](https://store.steampowered.com/app/528230/SYNTHETIK_Legion_Rising), [официальный сайт Flow Fire](https://www.synthetikgame.com/), [история U26 и правок](https://store.steampowered.com/oldnews/?appgroupname=SYNTHETIK%3A+Legion+Rising&appids=528230&feed=steam_community_announcements&headlines=0). V/T: нет. U: реальные окна ввода, отпускание клавиши, фазы в разных классах, чтение HUD и баланс.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [SYNTHETIK: Legion Rising](https://store.steampowered.com/app/528230/). Разработчик — Flow Fire Games.
+
+Краткое описание издателя (P, оригинал): «SYNTHETIK is an unforgiving tactical shooter rogue-lite where freedom and experimentation is key. Fight in a world overrun by the Machine Legion and their Gods. Experience the next level in gun-play and dive into unparalleled build options and Android upgrades. Can you defeat the Heart of Armageddon?»
+
+Дополнительный материал команды: [Update 27 - Calibrated](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1847286114032162).
+
+Запись издателя: [SYNTHETIK: ULTIMATE Trailer](https://video.akamai.steamstatic.com/store_trailers/528230/334553/f58ddd11d423e02c0c3f07e85a14034253f0af3a/1750544552/hls_264_master.m3u8?t=1608140000).
+
+
+Собственный прогон в этой сверке не проводился.

@@ -24,3 +24,16 @@ App ID 3527290. Team PEAK (Aggro Crab и Landfall). Пограничный ор�
 ## Следующая проверка
 
 Записать чистый одиночный запуск на известной версии: меню → первая развилка → безопасный уступ → падение → повтор той же карты. Для каждой ситуации записать видимый запас, момент истощения, показ причины падения и применимость Hold/Toggle. Сравнить повтор карты только до смены дня и при равных условиях. Без этого не объявлять измеренными stamina, освоение управления и процент успешных подъёмов.
+
+## Сверка первичных материалов, 11 декабря 2026
+
+Страница издателя: [PEAK](https://store.steampowered.com/app/3527290/). Разработчик — Team PEAK.
+
+Краткое описание издателя (P, оригинал): «PEAK is a co-op climbing game where the slightest mistake can spell your doom. Either solo or as a group of lost nature scouts, your only hope of rescue from a mysterious island is to scale the mountain at its center. Do you have what it takes to reach the PEAK?»
+
+Дополнительный материал команды: [PEAK MERCH SALE](https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849458702691114).
+
+Запись издателя: [The Final Ascent Trailer](https://video.akamai.steamstatic.com/store_trailers/3527290/1585242327/11b9dd1a0e2f05f7ed3e22255990a2293bacb8b9/1786469033/hls_264_master.m3u8?t=1786470570).
+
+
+Собственный прогон в этой сверке не проводился.
