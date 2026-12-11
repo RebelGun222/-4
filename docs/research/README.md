@@ -90,3 +90,5 @@
 - [№ 50 — Astral Ascent](dossiers/050-astral-ascent.md), отмена приёма на границе эффекта и расхода.
 - [№ 51 — 20 Minutes Till Dawn](dossiers/051-20-minutes-till-dawn.md), удерживаемый ввод и граница перезарядки.
 - [№ 52 — Risk of Rain Returns](dossiers/052-risk-of-rain-returns.md), изолированное испытание и неподвижный результат завершённого боя.
+- [№ 53 — Haste](dossiers/053-haste.md), чтение маршрута перед рывком и безопасный выход после ошибки.
+- [№ 54 — Voidigo](dossiers/054-voidigo.md), один босс, одна фаза и одна награда при переходе между комнатами.
