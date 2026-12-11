@@ -5,6 +5,7 @@ extends RefCounted
 const SHEETS = {
 	"wall_caps": preload("res://assets/wall_caps.webp"),
 	"ferryman": preload("res://assets/ferryman.webp"),
+	"furnace": preload("res://assets/furnace.webp"),
 	"doors": preload("res://assets/doors.webp"),
 	"weapons_clean": preload("res://assets/weapons_clean.webp"),
 	"hero": preload("res://assets/hero.webp"),
@@ -21,6 +22,7 @@ const SHEETS = {
 const CELLS = {
 	"wall_caps": Vector2i(258,80),
 	"ferryman": Vector2i(256,256),
+	"furnace": Vector2i(256,256),
 	"doors": Vector2i(320,320),
 	"weapons_clean": Vector2i(256,256),
 	"hero": Vector2i(180,136),
@@ -36,6 +38,7 @@ const CELLS = {
 }
 # [row, frame count]. Blank padded cells are never played.
 const ANIMS = {
+	"furnace": {"idle":[0,4],"walk":[1,4],"slam":[2,4],"cast":[3,2,0],"hurt":[3,1,1],"death":[3,2,2]},
 	"ferryman": {"idle":[0,4],"walk":[1,4],"strike":[2,4],"hurt":[3,1],"death":[3,4]},
 	"hero": {"idle":[0,8],"walk":[1,8],"axe":[2,8],"staff":[3,8],"bow":[4,8],"dash":[5,8],"hurt":[6,4],"death":[7,8]},
 	"scarecrow": {"idle":[0,6],"walk":[1,8],"attack":[2,8],"hurt":[3,4],"death":[4,7]},
@@ -53,6 +56,7 @@ const STATIC = {
 const EXPECTED = {
 	"wall_caps": Vector2i(1032,80),
 	"ferryman": Vector2i(1024,1024),
+	"furnace": Vector2i(1024,1024),
 	"doors": Vector2i(1280,1280),
 	"weapons_clean": Vector2i(768,256),
 	"hero": Vector2i(1440,1088),
@@ -115,7 +119,8 @@ static func validate() -> bool:
 		if ANIMS.has(name):
 			for clip in ANIMS[name]:
 				var entry: Array = ANIMS[name][clip]
-				if int(entry[1]) <= 0 or int(entry[1]) * cell.x > expected.x or (int(entry[0]) + 1) * cell.y > expected.y:
+				var start := int(entry[2]) if entry.size()>=3 else 0
+				if int(entry[1]) <= 0 or start < 0 or (start+int(entry[1])) * cell.x > expected.x or (int(entry[0]) + 1) * cell.y > expected.y:
 					push_error("Invalid animation: " + name + "/" + clip)
 					return false
 		elif STATIC.has(name):
@@ -159,7 +164,8 @@ static func still(canvas: CanvasItem, sheet: String, name: String, p: Vector2, s
 
 static func anim(canvas: CanvasItem, sheet: String, clip: String, frame: int, p: Vector2, size: Vector2, flip: bool = false, tint: Color = Color.WHITE, angle: float = 0.0) -> void:
 	var entry: Array = ANIMS[sheet][clip]
-	region(canvas,sheet,Vector2i(clampi(frame,0,int(entry[1])-1),int(entry[0])),p,size,flip,tint,angle)
+	var start := int(entry[2]) if entry.size()>=3 else 0
+	region(canvas,sheet,Vector2i(start+clampi(frame,0,int(entry[1])-1),int(entry[0])),p,size,flip,tint,angle)
 
 # Columns in wall_caps are masonry, open, barred and padlocked.
 static func wall_column(open: bool, locked: bool, exists: bool) -> int:

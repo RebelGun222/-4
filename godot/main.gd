@@ -220,12 +220,12 @@ func enemy_sheet(e: Dictionary, floor_number: int) -> String:
 		0: return ["scarecrow","skeleton","wolf"][clampi(floor_number-1,0,2)]
 		1: return "spirit"
 		2: return "lieutenant"
-		_: return "temnogob"
+		_: return "furnace"
 
 func enemy_size(sheet: String) -> Vector2:
 	match sheet:
 		"lieutenant": return Vector2(142,105)
-		"temnogob": return Vector2(180,125)
+		"furnace": return Vector2(174,174)
 		"wolf": return Vector2(90,71)
 		_: return Vector2(82,65)
 
@@ -300,7 +300,7 @@ func update_visuals(previous: Dictionary) -> void:
 			if old.get("melee")!=null and e.get("melee")==null and float(e.hp)>=float(old.hp)-0.01:
 				enemy_actions[id] = {"clip":"attack","started":clock-0.15,"duration":0.28}
 			elif e.get("melee")==null and old.get("melee")==null and float(e.cd)>float(old.cd)+0.01:
-				var clip: String = "cast" if sheet == "temnogob" else "attack"
+				var clip: String = "cast" if sheet == "furnace" else "attack"
 				enemy_actions[id] = {"clip":clip,"started":clock,"duration":0.48}
 			if float(e.hp)<float(old.hp)-0.01:
 				enemy_actions[id] = {"clip":"hurt","started":clock,"duration":0.22}
@@ -682,6 +682,34 @@ func draw_foe_melee(enemy: Dictionary) -> void:
 		draw_polyline(loop,Color(0.13,0.04,0.02,0.86),5.0,true)
 		draw_polyline(loop,edge,2.4,true)
 
+func enemy_center(sheet: String, feet: Vector2, size: Vector2) -> Vector2:
+	if sheet=="furnace":
+		return feet+Vector2(0,8.0-size.y*(239.0/256.0-0.5))
+	return feet+Vector2(0,-size.y*0.16)
+
+func furnace_pose(e: Dictionary, entry: Dictionary, rupture) -> Dictionary:
+	if rupture!=null:
+		var life := clampf(float(rupture.remaining)/float(rupture.duration),0.0,1.0)
+		var phase := lerpf(0.54,1.0,1.0-life) if rupture.active else lerpf(0.0,0.49,1.0-life)
+		return {"clip":"slam","frame":Art.progress_frame("furnace","slam",phase)}
+	var windup = e.get("windup")
+	if windup!=null:
+		var phase := 1.0-clampf(float(windup.remaining)/float(windup.duration),0.0,1.0)
+		return {"clip":"cast","frame":1 if phase<0.40 else 0}
+	if float(e.hit)>0.0:
+		return {"clip":"hurt","frame":0}
+	var clip := "walk" if bool(entry.get("moving",false)) else "idle"
+	return {"clip":clip,"frame":Art.loop_frame("furnace",clip,clock,7.0 if clip=="walk" else 3.0)}
+
+func draw_furnace_ember(shot: Dictionary) -> void:
+	var at := v(shot.p)
+	var along := v(shot.v).normalized()
+	var across := Vector2(-along.y,along.x)
+	draw_line(at-along*20.0,at,Color(0.55,0.15,0.07,0.64),7.0,true)
+	draw_circle(at,9.0,Color(0.86,0.27,0.10,0.43))
+	var stone := PackedVector2Array([at-along*5,at+across*5,at+along*5,at-across*5])
+	draw_colored_polygon(stone,Color("#ffd4a1"))
+
 func draw_enemy(e: Dictionary) -> void:
 	var p := v(e.p)
 	var sheet := enemy_sheet(e,int(state.floor))
@@ -692,11 +720,10 @@ func draw_enemy(e: Dictionary) -> void:
 	if not entry.is_empty() and str(entry.get("clip",""))!="" and clock-float(entry.started)<float(entry.duration):
 		clip = str(entry.clip)
 		frame = Art.progress_frame(sheet,clip,(clock-float(entry.started))/maxf(float(entry.duration),0.01))
-	var rupture = state.get("arena_strike") if int(e.kind)==3 else null
-	if rupture != null:
-		clip="slam"
-		var life := clampf(float(rupture.remaining)/float(rupture.duration),0.0,1.0)
-		frame=Art.progress_frame(sheet,clip,lerpf(0.54,1.0,1.0-life) if rupture.active else lerpf(0.0,0.49,1.0-life))
+	if sheet=="furnace":
+		var pose := furnace_pose(e,entry,state.get("arena_strike"))
+		clip=pose.clip
+		frame=pose.frame
 	var windup = e.get("windup")
 	var flip: bool = p.x>float(state.player.x) if windup==null else float(windup.directions[int(windup.directions.size()/2.0)].x)<0.0
 	var mark = e.get("melee")
@@ -708,17 +735,25 @@ func draw_enemy(e: Dictionary) -> void:
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
-	Art.anim(self,sheet,clip,frame,p+Vector2(0,-size.y*0.16),size,flip,tint)
+	Art.anim(self,sheet,clip,frame,enemy_center(sheet,p,size),size,flip,tint)
 	if debug_hitboxes:
 		draw_circle(p,32.0 if int(e.kind)>=2 else 18.0,Color(0.3,1,0.5,0.75),false,1.0)
 
 func draw_enemy_label(e: Dictionary) -> void:
 	var p := v(e.p)
 	var size := enemy_size(enemy_sheet(e,int(state.floor)))
-	var radius: float = 31.0 if int(e.kind)>=2 else 17.0
+	if int(e.kind)==3:
+		var rect := Rect2(312,53,336,41)
+		draw_rect(rect,Color(0.10,0.08,0.08,0.92))
+		var title := "Печь на ногах"
+		var width := font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+		txt(title,Vector2(480-width*0.5,70),16,GOLD)
+		bar(Vector2(326,80),308.0,float(e.hp)/float(e.max),RED,5)
+		return
+	var radius: float = 31.0 if int(e.kind)==2 else 17.0
 	bar(p+Vector2(-radius,-size.y*0.53),radius*2.0,float(e.hp)/float(e.max),RED,5)
-	if int(e.kind)>=2:
-		txt("Темногоб" if int(e.kind)==3 else "Приспешник",p+Vector2(-45,-size.y*0.53-8),15,GOLD)
+	if int(e.kind)==2:
+		txt("Приспешник",p+Vector2(-45,-size.y*0.53-8),15,GOLD)
 
 func draw_run() -> void:
 	if uses_flooded_art():
@@ -797,9 +832,12 @@ func draw_run() -> void:
 				var c: Dictionary = actor.data
 				var size := enemy_size(str(c.sheet))
 				var frame: int = Art.progress_frame(str(c.sheet),"death",(clock-float(c.started))/float(c.duration))
-				Art.anim(self,str(c.sheet),"death",frame,c.p+Vector2(0,-size.y*0.16),size,bool(c.flip))
+				Art.anim(self,str(c.sheet),"death",frame,enemy_center(str(c.sheet),c.p,size),size,bool(c.flip))
 	for s in state.shots:
 		var clip: String = s.clip
+		if clip=="enemy_fire" and not state.get("arena_lanes",[]).is_empty():
+			draw_furnace_ember(s)
+			continue
 		var angle: float = v(s.v).angle()+(PI if clip in ["enemy_fire","wisp"] else 0.0)
 		var tint: Color = Color(1.0,0.6,0.65,1.0) if bool(s.hostile) else Color.WHITE
 		var frame: int = 1+posmod(int(clock*18.0),4)
@@ -875,7 +913,7 @@ func hud_note() -> String:
 	var rupture = state.get("arena_strike")
 	if rupture != null and not rupture.active:
 		return "Пол трещит. Выйди из полосы или встань на светлую соль."
-	return str(state.get("message",""))
+	return str(state.get("message","")).replace("Темногоб. Светлые", "Печь на ногах. Светлые")
 
 func draw_hud() -> void:
 	var top := Vector2(0,-ROOM_OFFSET_Y)
