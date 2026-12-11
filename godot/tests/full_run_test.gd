@@ -1,0 +1,252 @@
+extends SceneTree
+# This driver only reads snapshots. It plays at a fixed 60Hz using the same
+# WatchCore inputs as main.gd, without injecting health, loot or room state.
+const EDGE := [Vector2(480,108),Vector2(930,333),Vector2(480,565),Vector2(28,333)]
+const DT := 1.0/60.0
+const TICK_LIMIT := 36000
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func key(scene, code: int) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	scene._unhandled_key_input(event)
+
+func click(scene, local: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = scene.get_global_transform_with_canvas()*local
+	event.pressed = true
+	scene._input(event)
+	event.pressed = false
+	scene._input(event)
+
+func direction(map: Array, here: int, target: int) -> int:
+	var queue: Array[Vector2i] = [Vector2i(here,-1)]
+	var seen := {here: true}
+	while not queue.is_empty():
+		var node: Vector2i = queue.pop_front()
+		if node.x == target: return node.y
+		for i in 4:
+			var dest := int(map[node.x].doors[i])
+			if dest < 0 or seen.has(dest) or map[dest].locked: continue
+			seen[dest] = true
+			queue.append(Vector2i(dest,i if node.y < 0 else node.y))
+	return -1
+
+func room_of(map: Array, kind: int) -> int:
+	for i in map.size():
+		if map[i].kind == kind: return i
+	return -1
+
+func rect(raw: Dictionary) -> Rect2:
+	return Rect2(float(raw.x),float(raw.y),float(raw.w),float(raw.h))
+
+func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
+	var target: Dictionary = s.enemies[0]
+	for enemy in s.enemies:
+		if p.distance_squared_to(scene.v(enemy.p)) < p.distance_squared_to(scene.v(target.p)):
+			target = enemy
+	var aim: Vector2 = scene.v(target.p)
+	var distance := p.distance_to(aim)
+	var forward := p.direction_to(aim)
+	var preferred := float(s.weapon.range)*0.61 if s.weapon.kind == 0 else 175.0
+	var desired := forward if distance > preferred+8 else (-forward if distance < preferred-8 else Vector2.ZERO)
+	var mark = s.arena_strike
+	var best := desired
+	var score := -INF
+	var threats: Array = []
+	for enemy in s.enemies:
+		threats.append_array(scene.ranged_marks(enemy))
+	for shot in s.shots:
+		if shot.hostile:
+			var start: Vector2 = scene.v(shot.p)
+			var velocity: Vector2 = scene.v(shot.v)
+			threats.append([start,start+velocity*minf(float(shot.life),0.48)])
+	for i in 17:
+		var motion := desired if i == 0 else Vector2.from_angle((i-1)*TAU/16.0)
+		var projected := p+motion*45.0
+		var q := projected.clamp(Vector2(40,108),Vector2(920,558))
+		var points := desired.dot(motion)*12.0 - (projected-q).length()*0.9
+		for ray in threats:
+			var nearest := Geometry2D.get_closest_point_to_segment(q,ray[0],ray[1])
+			points -= maxf(0.0,28.0-q.distance_to(nearest))*1.6
+		for enemy in s.enemies:
+			var melee = enemy.melee
+			if melee == null: continue
+			var offset: Vector2 = q-scene.v(melee.origin)
+			if offset.length() < float(melee.radius)+8.0 and absf(offset.angle_to(scene.v(melee.aim))) < float(melee.half)+0.1:
+				points -= 90.0
+		for trap in s.traps:
+			points -= maxf(0.0,34.0-q.distance_to(scene.v(trap)))*3.0
+		if mark != null and not mark.active:
+			for segment in mark.segments:
+				if rect(segment).grow(4).has_point(q):
+					points -= 150.0
+					break
+		if points > score:
+			score = points
+			best = motion
+	if desired == Vector2.ZERO and threats.is_empty() and mark == null and tick % 7 == 0:
+		best = Vector2.ZERO
+	return [best,aim,distance < float(s.weapon.range)-6.0]
+
+func capture(path: String) -> bool:
+	await process_frame
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image().save_png(path) == OK
+
+func test_run(seed: String, route: int, capture_dir: String) -> bool:
+	var scene = load("res://main.tscn").instantiate()
+	scene.save_path = "user://test-full-run-%d-%d.cfg" % [OS.get_process_id(),Time.get_ticks_usec()]
+	root.add_child(scene)
+	scene.set_physics_process(false)
+	scene.core.command("start:"+seed)
+	scene.refresh()
+	key(scene,KEY_B)
+	key(scene,KEY_1 if route == 1 else KEY_2)
+	var label := "burn" if route == 1 else "return"
+	if scene.state.name_fate != label or scene.state.bank != 0 or scene.state.rank != 0:
+		push_error("Fresh run/book state invalid")
+		return false
+	key(scene,KEY_ESCAPE)
+	var frozen: float = scene.state.time
+	scene._physics_process(DT)
+	if not scene.paused or scene.state.time != frozen:
+		push_error("Pause failed to freeze the run")
+		return false
+	click(scene,scene.PAUSE_RESUME.get_center())
+	if scene.paused or scene.fire_pending:
+		push_error("Resume click failed or fired the weapon")
+		return false
+	var boss_kills := {}
+	var cleared_rooms := {}
+	var revisits := 0
+	var brews_used := 0
+	var shop_visits := {}
+	var steps := {}
+	var exits := {}
+	var took_brew := false
+	var saw_fracture := false
+	var saw_impact := false
+	var visited_room := -1
+	var visited_floor := -1
+	var expected_exit := -1
+	var upgrading := {}
+	for tick in TICK_LIMIT:
+		var s: Dictionary = scene.state
+		if s.mode != "run": break
+		var floor_number := int(s.floor)
+		var current := int(s.room)
+		var room: Dictionary = s.map[current]
+		var p: Vector2 = scene.v(s.player)
+		if current != visited_room or floor_number != visited_floor:
+			if floor_number == visited_floor and expected_exit >= 0:
+				exits[expected_exit] = true
+				if floor_number == 1 and visited_room == 0 and not steps.has(floor_number):
+					if current != (1 if route == 1 else 3):
+						push_error("Wrong first door for "+label)
+						return false
+					steps[floor_number] = true
+			var room_id := Vector2i(floor_number,current)
+			if cleared_rooms.has(room_id):
+				if not room.cleared or not s.enemies.is_empty():
+					push_error("Cleared room respawned enemies")
+					return false
+				revisits += 1
+			visited_room = current
+			visited_floor = floor_number
+			print("%s %s F%d R%d kind=%d HP=%d loot=%d T%d" % [seed,label,floor_number,current,room.kind,s.hp,s.loot,s.weapon.tier])
+		var motion := Vector2.ZERO
+		var aim := p+Vector2.RIGHT
+		var fire := false
+		expected_exit = -1
+		if room.cleared:
+			cleared_rooms[Vector2i(floor_number,current)] = true
+		if not s.enemies.is_empty():
+			if s.active > 0 and s.hp <= s.max_hp-20.0:
+				key(scene,KEY_Q)
+				if scene.state.active != s.active-1 or not is_equal_approx(scene.state.hp,s.hp+20.0) or scene.state.boost <= 0:
+					push_error("Brew consumption/recovery mismatch")
+					return false
+				brews_used += 1
+			var cmd := fight(scene,s,p,tick)
+			motion = cmd[0]
+			aim = cmd[1]
+			fire = cmd[2]
+			if floor_number == 3 and s.arena_strike != null and s.arena_strike.active: saw_impact = true
+			if floor_number == 3 and s.arena_strike != null and not s.arena_strike.active and not saw_fracture:
+				saw_fracture = true
+				if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-fracture.png")):
+					return false
+		else:
+			var goal := Vector2.INF
+			if room.kind == 3 and room.cleared and not boss_kills.has(floor_number):
+				boss_kills[floor_number] = true
+				print("%s %s defeated boss F%d: HP=%d" % [seed,label,floor_number,s.hp])
+			for pickup in s.pickups:
+				if pickup.kind == 1: continue
+				var item: Vector2 = scene.v(pickup.p)
+				if p.distance_squared_to(item) < p.distance_squared_to(goal): goal = item
+			if not goal.is_finite():
+				if room.kind == 3:
+					goal = Vector2(480,215)
+				elif room.kind == 2 and not shop_visits.has(floor_number):
+					var smith := Vector2(480,260)
+					var darya := Vector2(575,260)
+					if floor_number == 1 and route == 2 and not took_brew:
+						goal = darya
+						if p.distance_to(darya) < 36:
+							key(scene,KEY_F)
+							key(scene,KEY_F)
+							took_brew = scene.state.darya_gave_brew and scene.state.active == s.active+1
+							if not took_brew: return false
+					else:
+						goal = smith
+						if p.distance_to(smith) < 42:
+							shop_visits[floor_number] = true
+							key(scene,KEY_E)
+							if s.weapon.tier < 3 and s.loot+s.bank >= s.merchant_cost:
+								var remaining: float = scene.state.loot+scene.state.bank
+								key(scene,KEY_E)
+								if scene.state.weapon.tier != s.weapon.tier+1 or remaining != s.loot+s.bank-s.merchant_cost or remaining != scene.state.loot+scene.state.bank:
+									push_error("Smith price/tier/deduplication mismatch")
+									return false
+								upgrading[floor_number] = true
+				else:
+					var target := room_of(s.map,3 if shop_visits.has(floor_number) else 2)
+					expected_exit = direction(s.map,current,target)
+					if expected_exit < 0:
+						push_error("No unlocked path to %d from %d" % [target,current])
+						return false
+					goal = EDGE[expected_exit]
+			motion = p.direction_to(goal)
+		scene.clock += DT
+		scene.core.step(DT,motion,aim,fire)
+		scene.refresh()
+	var s: Dictionary = scene.state
+	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
+	print("  cleared-room revisits=%d brews used=%d" % [revisits,brews_used])
+	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	if capture_dir != "" and s.mode == "win":
+		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
+	if ok:
+		click(scene,scene.menu_action_rect().get_center())
+		ok = scene.state.mode == "hub" and scene.state.bank == s.bank and not scene.fire_pending
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(scene.save_path))
+	root.remove_child(scene)
+	scene.queue_free()
+	return ok
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
+	var capture_dir := args[1] if args.size() >= 2 else ""
+	var ok := true
+	for seed in seeds:
+		for route in [1,2]:
+			var result := await test_run(seed,route,capture_dir)
+			ok = result and ok
+	quit(0 if ok else 1)
