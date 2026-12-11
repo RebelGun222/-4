@@ -124,9 +124,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	scene.set_physics_process(false)
 	scene.core.command("start:"+seed)
 	scene.refresh()
-	key(scene,KEY_B)
-	key(scene,KEY_1 if route == 1 else KEY_2)
-	var label := "burn" if route == 1 else "return"
+	if route != 0:
+		key(scene,KEY_B)
+		key(scene,KEY_1 if route == 1 else KEY_2)
+	var label := "found" if route == 0 else ("burn" if route == 1 else "return")
 	if scene.state.name_fate != label or scene.state.bank != 0 or scene.state.rank != 0:
 		push_error("Fresh run/book state invalid")
 		return false
@@ -174,7 +175,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			if floor_number == visited_floor and expected_exit >= 0:
 				exits[expected_exit] = true
 				if floor_number == 1 and visited_room == 0 and not steps.has(floor_number):
-					if current != (1 if route == 1 else 3):
+					if current != (3 if route == 2 else 1):
 						push_error("Wrong first door for "+label)
 						return false
 					steps[floor_number] = true
@@ -319,12 +320,18 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
-	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and sluice_phases.size() == 3 and salt_tells.size() == 2 and ash_tells.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and sluice_phases.size() == 3 and salt_tells.size() == 2 and ash_tells.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route != 2 or (took_brew and brews_used > 0))
 	print("  bell audio cues=%s; sluice phases=%s; salt enemy tells=%s; undercroft enemy tells=%s" % [heard_bell,sluice_phases.keys(),salt_tells.keys(),ash_tells.keys()])
+	var ending: Dictionary = scene.ending_for(s)
+	print("  epilogue=%s expected=%s" % [ending.get("id",""),label])
+	if ending.get("id") != label:
+		push_error("Actual victory must preserve the selected name fate")
+		ok = false
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:
-		click(scene,scene.menu_action_rect().get_center())
+		if route == 2: key(scene,KEY_ENTER)
+		else: click(scene,scene.menu_action_rect().get_center())
 		ok = scene.state.mode == "hub" and scene.state.bank == s.bank and not scene.fire_pending
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(scene.save_path))
 	root.remove_child(scene)
@@ -337,7 +344,7 @@ func run() -> void:
 	var capture_dir := args[1] if args.size() >= 2 else ""
 	var ok := true
 	for seed in seeds:
-		for route in [1,2]:
+		for route in [1,2,0]:
 			var result := await test_run(seed,route,capture_dir)
 			ok = result and ok
 	quit(0 if ok else 1)

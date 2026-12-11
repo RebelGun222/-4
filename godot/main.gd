@@ -6,6 +6,7 @@ const FinalArena = preload("res://final_arena.gd")
 const BellRing = preload("res://bell_ring.gd")
 const BellVoice = preload("res://bell_voice.gd")
 const SluiceCharge = preload("res://sluice_charge.gd")
+const NameEpilogues = preload("res://name_epilogues.gd")
 const DEEP_FOES := ["salt_breaker","salt_weigher","kiln_hound","ash_mourner"]
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
@@ -1183,9 +1184,36 @@ func draw_hostile_markers() -> void:
 		draw_circle(p,6.0,Color("#261920"))
 		draw_arc(p,5.0,0,TAU,12,Color("#ffe0b4"),2.0,true)
 
+func ending_for(snapshot: Dictionary) -> Dictionary:
+	return NameEpilogues.for_result(snapshot)
+
+func draw_epilogue(ending: Dictionary) -> void:
+	FloodedStreet.title_backdrop(self)
+	var accent: Color = ending.accent
+	if ending.id == "burn":
+		draw_rect(Rect2(0,-32,960,704),Color(0.19,0.07,0.03,0.17))
+	elif ending.id == "found":
+		draw_rect(Rect2(0,-32,960,704),Color(0.02,0.08,0.11,0.14))
+	# Keep the window in the panoramic background unobstructed at the right edge.
+	var panel := Rect2(58,108,630,363)
+	draw_rect(panel,Color(0.043,0.074,0.085,0.95))
+	draw_rect(panel,Color(0.38,0.47,0.46,0.80),false,1.0)
+	draw_line(Vector2(80,147),Vector2(129,147),accent,2.0)
+	txt("ЭПИЛОГ · "+str(ending.decision),Vector2(145,153),15,accent)
+	txt(str(ending.title),Vector2(80,213),42,PALE)
+	for i in ending.lines.size():
+		txt(str(ending.lines[i]),Vector2(82,263+i*31),21,PALE)
+	draw_line(Vector2(82,356),Vector2(663,356),Color("#52605b"),1.0)
+	txt("Осколки: %d   Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(82,405),18,accent)
+	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
+
 func draw_menu() -> void:
 	if state.mode == "hub":
 		draw_hub()
+		return
+	var ending := ending_for(state)
+	if not ending.is_empty():
+		draw_epilogue(ending)
 		return
 	draw_floor()
 	for direction in [0,1,2,3]:
@@ -1219,7 +1247,7 @@ func draw_name_book() -> void:
 	draw_rect(Rect2(122,162,716,250),Color("#211b2a"))
 	draw_rect(Rect2(122,162,716,250),GOLD,false,2)
 	txt("Книга имён · Дарья",Vector2(148,205),28,GOLD)
-	txt("В золе у очага уцелел лист. На обороте — клеймо кузнеца.",Vector2(148,246),18)
+	txt("На листе почерк Дарьи: «Постучи дважды. Я услышу».",Vector2(148,246),18)
 	txt("1 · Сжечь имя. Огонь даст +20% урона до конца забега.",Vector2(148,291),19)
 	txt("2 · Вернуть имя. Дарья покажет короткий настил.",Vector2(148,329),19)
 	txt("У кузнеца она даст отвар, а цена снизится на 4 осколка.",Vector2(173,354),17)
