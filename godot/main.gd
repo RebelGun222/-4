@@ -1,6 +1,7 @@
 extends Node2D
 
 const Art = preload("res://art.gd")
+const LowerFloors = preload("res://lower_floors.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -324,7 +325,6 @@ func icon(name: String, p: Vector2, size: float = 34.0, tint: Color = Color.WHIT
 
 func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
-	var shade: Color = [Color("#acb9a2"),Color("#cba8aa"),Color("#aa9ac6")][floor_number-1]
 	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
 	if uses_flooded_art():
 		var kind: int = int(room_data().get("kind",0))
@@ -333,20 +333,15 @@ func draw_floor() -> void:
 		elif kind==2: tone = Color("#d6c6b5")
 		FloodedStreet.deck(self,tone)
 	else:
-		var width: float = 884.0/12.0
-		var height: float = 450.0/6.0
-		for y in range(6):
-			for x in range(12):
-				var variant: int = (x*17+y*23+floor_number*3)%11
-				var tile: int = variant%5 if variant<6 else 0
-				if floor_number==3 and variant==8:
-					tile=5
-				# No overlap: all tiles use the same exact grid.
-				prop("floor"+str(tile),Vector2(38+(float(x)+0.5)*width,108+(float(y)+0.5)*height),Vector2(width,height),shade)
+		LowerFloors.floor_surface(self,floor_number)
+
 	# Flat floor detail is always under actors.
 	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
-	prop("skull",Vector2(870,497),Vector2(36,36))
-	prop("foliage" if floor_number==1 else "mushrooms",Vector2(99,179),Vector2(36,36))
+	if floor_number==1:
+		prop("skull",Vector2(870,497),Vector2(36,36))
+		prop("foliage",Vector2(99,179),Vector2(36,36))
+	elif floor_number==3:
+		prop("mushrooms",Vector2(99,179),Vector2(31,31),Color("#aba394"))
 
 	# The threshold is part of the floor, including under the hero at an open door.
 	var room := room_data()
@@ -355,7 +350,17 @@ func draw_floor() -> void:
 			if int(room.doors[d])<0: continue
 			var center := Vector2(480,557) if d==2 else Vector2(38 if d==3 else 922,333)
 			var sill := Vector2(96,27) if d==2 else Vector2(27,96)
-			prop("floor0",center,sill,wall_tint().darkened(0.18))
+			if floor_number == 1: prop("floor0",center,sill,wall_tint().darkened(0.18))
+			else: LowerFloors.threshold(self,floor_number,center,sill)
+
+func floor_visual_id() -> String:
+	if state.get("mode") != "run":
+		return ""
+	match int(state.get("floor",0)):
+		1: return "pier"
+		2: return "salt"
+		3: return "underfloor"
+	return ""
 
 func uses_flooded_art() -> bool:
 	var mode: String = state.get("mode","")
@@ -376,19 +381,15 @@ func draw_wall(direction: int) -> void:
 	var locked: bool = exists and bool(state.map[int(room.doors[direction])].locked)
 	var open: bool = exists and bool(room.cleared)
 	var column := Art.wall_column(open,locked,exists)
-	var tint := wall_tint()
+	var depth := clampi(int(state.get("floor",1)),1,3)
+	var tint := Color("#a8b5b2") if depth == 1 else LowerFloors.tint(depth)
 	if direction==0:
-		if uses_flooded_art():
+		if depth == 1:
 			FloodedStreet.rear(self)
-			if exists:
-				Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),Color("#a8b5b2"))
-			return
-		# North faces the player. Its lower edge meets the rear edge of the floor.
-		var cell := 912.0/9.0
-		for i in 9:
-			var door := i==4 and exists
-			var size := Vector2(cell+1.0,66.0 if door else 54.0)
-			Art.north_wall(self,column if door else 0,Vector2(24.0+(i+0.5)*cell,127.0-size.y*0.5),size,tint)
+		else:
+			LowerFloors.rear(self,depth)
+		if exists:
+			Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),tint)
 		return
 
 	var south := direction==2
@@ -405,7 +406,7 @@ func draw_wall(direction: int) -> void:
 			if uses_flooded_art():
 				FloodedStreet.rail(self,center+axis*offset,segment+1,thickness,angle)
 			else:
-				Art.wall_cap(self,0,center+axis*offset,segment+1,thickness,angle,tint)
+				LowerFloors.rail(self,depth,center+axis*offset,segment+1,thickness,angle)
 	if exists:
 		Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
 
@@ -607,6 +608,8 @@ func draw_enemy_label(e: Dictionary) -> void:
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock)
+	else:
+		LowerFloors.outside(self,int(state.get("floor",2)))
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
@@ -761,7 +764,9 @@ func draw_hud() -> void:
 	draw_rect(Rect2(top+Vector2(40,44),Vector2(200,8)),Color("#342a29"))
 	draw_rect(Rect2(top+Vector2(40,44),Vector2(200.0*health,8)),Color("#d07960"))
 	txt("%d / %d" % [int(state.hp),int(state.max_hp)],top+Vector2(40,73),15,PALE)
-	txt("Этаж %d из 3" % int(state.floor),top+Vector2(152,73),14,Color("#b2a292"))
+	var floor_names := ["Настилы","Соляные кладовые","Подклеть"]
+	var floor_name: String = floor_names[clampi(int(state.floor)-1,0,2)]
+	txt(floor_name,top+Vector2(124,73),14,Color("#b2a292"))
 	var weapon: Dictionary = state.weapon
 	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(309,49),47.0)
 	txt(str(weapon.name),top+Vector2(339,35),17,PALE)
