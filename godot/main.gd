@@ -4,6 +4,7 @@ const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const FinalArena = preload("res://final_arena.gd")
 const BellRing = preload("res://bell_ring.gd")
+const FloorAmbience = preload("res://floor_ambience.gd")
 const BellVoice = preload("res://bell_voice.gd")
 const SluiceCharge = preload("res://sluice_charge.gd")
 const NameEpilogues = preload("res://name_epilogues.gd")
@@ -65,6 +66,10 @@ signal bell_cue(cue: String)
 var bell_audio: AudioStreamPlayer
 var bell_warning: AudioStreamWAV
 var bell_strike: AudioStreamWAV
+var floor_ambience: FloorAmbience
+# Headless gameplay fixtures have no audio audience. Mixer tests opt in.
+var enable_floor_audio_in_headless := false
+var floor_audio_enabled := true
 
 func _ready() -> void:
 	get_window().title = "Подпечье"
@@ -79,6 +84,9 @@ func _ready() -> void:
 	core = ClassDB.instantiate("WatchCore")
 	bell_audio = AudioStreamPlayer.new()
 	add_child(bell_audio)
+	floor_audio_enabled = DisplayServer.get_name() != "headless" or enable_floor_audio_in_headless
+	floor_ambience = FloorAmbience.new()
+	add_child(floor_ambience)
 	bell_warning = BellVoice.sample(false)
 	bell_strike = BellVoice.sample(true)
 	if "--smoke-test" in OS.get_cmdline_user_args():
@@ -103,6 +111,7 @@ func refresh() -> void:
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
 	update_visuals(previous)
 	update_bell_audio(previous)
+	update_floor_ambience()
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
 		last_bank = int(state.bank)
 		last_rank = int(state.rank)
@@ -111,6 +120,10 @@ func refresh() -> void:
 		cfg.set_value("meta","rank",last_rank)
 		cfg.save(save_path)
 	queue_redraw()
+
+func update_floor_ambience() -> void:
+	if not floor_audio_enabled: return
+	floor_ambience.sync(int(state.get("floor",0)) if state.get("mode") == "run" else 0)
 
 # The Rust snapshot is authoritative; sound never drives damage or changes the tell.
 func bell_phase(snapshot: Dictionary) -> String:
@@ -146,6 +159,7 @@ func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
 	bell_audio.stream_paused = paused
+	floor_ambience.suspend(paused)
 	confirm_quit=false
 	fire_pending=false
 	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -158,6 +172,7 @@ func _notification(what: int) -> void:
 			refresh()
 		paused=true
 		bell_audio.stream_paused = true
+		floor_ambience.suspend(true)
 		confirm_quit=false
 		fire_pending=false
 		suppress_fire=true
