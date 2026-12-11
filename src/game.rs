@@ -74,9 +74,42 @@ impl BellRing {
     }
 }
 
+#[derive(Clone,Copy,Serialize,PartialEq)]
+#[serde(rename_all="snake_case")]
+pub enum ChargePhase { Warning, Rush, Recovery }
+
+#[derive(Clone,Serialize)]
+pub struct SluiceCharge {
+    pub origin:V,pub end:V,pub aim:V,pub half_width:f32,
+    pub phase:ChargePhase,pub duration:f32,pub remaining:f32,
+    #[serde(skip)] hit_player:bool,
+}
+impl SluiceCharge {
+    fn new(origin:V,aim:V)->Option<Self> {
+        // Stop at the first wall without changing the locked direction.
+        let mut length=225_f32;
+        for (v,d,lo,hi) in [(origin.x,aim.x,54.,906.),(origin.y,aim.y,124.,546.)] {
+            if d>0.001 {length=length.min((hi-v)/d);}
+            else if d < -0.001 {length=length.min((lo-v)/d);}
+        }
+        if length<68. {return None}
+        let duration=0.75;
+        Some(Self{origin,end:origin.add(aim,length),aim,half_width:27.,phase:ChargePhase::Warning,duration,remaining:duration,hit_player:false})
+    }
+    fn advance(&mut self,phase:ChargePhase,duration:f32) {
+        self.phase=phase;self.duration=duration;self.remaining=duration;
+    }
+    fn reaches(&self,player:V,old:V,new:V)->bool {
+        let from=player.sub(old);
+        let along=from.dot(self.aim);
+        let travel=new.sub(old).dot(self.aim);
+        along>=-0.001&&along<=travel+0.001&&(from.x*self.aim.y-from.y*self.aim.x).abs()<=self.half_width
+    }
+}
+
 #[derive(Clone,Serialize)]
 pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>,pub melee:Option<MeleeWindup>,
-    pub ring:Option<BellRing>,
+    pub ring:Option<BellRing>,pub charge:Option<SluiceCharge>,
     #[serde(skip)] bell_rung:bool,
 }
 #[derive(Clone,Serialize)]
@@ -145,7 +178,7 @@ impl Game {
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
         let id=self.next_enemy_id;self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None,melee:None,ring:None,bell_rung:false});
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None,melee:None,ring:None,charge:None,bell_rung:false});
     }
     fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
         self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon,ammo:weapon.map_or(0, |w| w.magazine),reload:0.});
@@ -183,7 +216,8 @@ impl Game {
                 let had_ranged=e.windup.take().is_some();
                 let had_melee=e.melee.take().is_some();
                 let had_ring=e.ring.take().is_some();
-                if had_ranged||had_melee||had_ring {e.cd=e.cd.max(0.25);}
+                let had_charge=e.charge.take().is_some();
+                if had_ranged||had_melee||had_ring||had_charge {e.cd=e.cd.max(0.25);}
             }
             self.crates=m.crates;self.traps=m.traps;self.pickups=m.pickups;
             return
@@ -366,14 +400,14 @@ impl Game {
     fn apply_hit(e:&mut Enemy,damage:f32,dir:V,knockback:f32,slow:bool,hits:&mut Vec<Hit>) {
         if e.hp<=0. {return}
         e.hp-=damage;e.hit=0.15;
-        let boss_braced=e.hp>0.&&((e.kind==3&&e.windup.is_some())||(e.kind==2&&(e.melee.is_some()||e.ring.is_some())));
+        let boss_braced=e.hp>0.&&((e.kind==3&&e.windup.is_some())||(e.kind==2&&(e.melee.is_some()||e.ring.is_some()||e.charge.as_ref().is_some_and(|charge|charge.phase!=ChargePhase::Recovery))));
         if e.kind!=2||e.hp<=0. {
             if e.melee.take().is_some() {e.cd=0.45;}
         }
         if e.kind!=3||e.hp<=0. {
             if e.windup.take().is_some() {e.cd=0.65;}
         }
-        if e.hp<=0. {e.ring=None;}
+        if e.hp<=0. {e.ring=None;e.charge=None;}
         if !boss_braced {
             let kb=if e.kind>=2 {knockback*0.2}else{knockback};
             e.p=e.p.add(dir,kb).bound();
@@ -441,6 +475,26 @@ impl Game {
             if e.hp<=0. {continue}
             e.slow=(e.slow-dt).max(0.);
             if e.kind==3&&self.arena_strike.is_some() {continue}
+            if let Some(charge)=&mut e.charge {
+                charge.remaining=(charge.remaining-dt).max(0.);
+                match charge.phase {
+                    ChargePhase::Warning => {
+                        if charge.remaining<=0. {charge.advance(ChargePhase::Rush,0.30);}
+                    },
+                    ChargePhase::Rush => {
+                        let next=charge.origin.add(charge.end.sub(charge.origin),1.-charge.remaining/charge.duration);
+                        if !charge.hit_player&&charge.reaches(self.player,e.p,next) {
+                            hurt+=10.;charge.hit_player=true;
+                        }
+                        e.p=next;
+                        if charge.remaining<=0. {charge.advance(ChargePhase::Recovery,0.55);}
+                    },
+                    ChargePhase::Recovery => {
+                        if charge.remaining<=0. {e.charge=None;}
+                    },
+                }
+                continue;
+            }
             if let Some(ring)=&mut e.ring {
                 ring.remaining-=dt;
                 if ring.remaining<=0. {
@@ -477,6 +531,13 @@ impl Game {
             let speed=match e.kind {0=>86.,1=>61.,2=>99.,_=>73.}*if e.slow>0. {0.5}else{1.};
             if e.hit<=0.&&dist>if e.kind==1 {175.}else{23.} {e.p=e.p.add(v,speed*dt).bound();}
             if e.cd<=0.&&e.hit<=0. {
+                if self.floor==1&&e.kind==2&&dist>=60.&&dist<198. {
+                    if let Some(charge)=SluiceCharge::new(e.p,v) {
+                        e.charge=Some(charge);
+                        e.cd=0.55;
+                        continue
+                    }
+                }
                 if self.floor==2&&e.kind==2&&dist<245.&&(!e.bell_rung||e.cd<=-1.3) {
                     e.ring=Some(BellRing::new(e.p,self.player));
                     e.bell_rung=true;
@@ -1255,4 +1316,79 @@ mod bell_ring_tests {
         tick(&mut first,0.01,0.);
         assert!(first.enemies[0].ring.is_none() && first.enemies[0].melee.is_some());
     }
+}
+
+#[cfg(test)]
+mod sluice_charge_tests {
+    use super::*;
+
+    fn boss_at(distance:f32)->Game {
+        let mut game=Game::default();
+        game.start(26);
+        let boss=game.map.iter().position(|room|room.kind==BOSS).unwrap();
+        game.enter(boss,V::new(480.+distance,225.));
+        game.traps.clear();
+        game.enemies[0].cd=0.;
+        game
+    }
+    fn ticks(game:&mut Game,n:usize,x:f32,y:f32) {
+        for _ in 0..n {game.step(1./60.,x,y,0.,0.,false);}
+    }
+    fn charge(game:&Game)->serde_json::Value {
+        serde_json::to_value(&game.enemies[0]).unwrap()["charge"].clone()
+    }
+
+    #[test]
+    fn sluice_uses_a_committed_charge_at_midrange() {
+        let mut game=boss_at(116.);
+        ticks(&mut game,1,0.,0.);
+        let windup=charge(&game);
+        assert_eq!(windup["phase"],"warning","the Sluice Guard needs a fixed charge of its own");
+        ticks(&mut game,21,0.,1.);
+        let locked=charge(&game);
+        assert_eq!(locked["origin"],windup["origin"]);
+        assert_eq!(locked["end"],windup["end"]);
+        assert_eq!(locked["phase"],"warning");
+        ticks(&mut game,80,0.,0.);
+        assert_eq!(game.hp,100.,"sidestepping the marked corridor must avoid the hit");
+        assert!(game.enemies[0].p.x > 630.,"the guard itself should travel along the marker");
+    }
+
+    #[test]
+    fn sluice_charges_hit_once_and_nearby_players_can_still_bait_a_swipe() {
+        let mut game=boss_at(96.);
+        ticks(&mut game,1,0.,0.);
+        assert_eq!(charge(&game)["phase"],"warning");
+        ticks(&mut game,66,0.,0.);
+        assert_eq!(game.hp,90.);
+        game.invuln=0.;
+        ticks(&mut game,30,0.,0.);
+        assert_eq!(game.hp,90.,"recovery cannot touch the player again");
+        let mut nearby=boss_at(32.);
+        ticks(&mut nearby,1,0.,0.);
+        assert!(nearby.enemies[0].melee.is_some());
+        assert!(charge(&nearby).is_null());
+    }
+    #[test]
+    fn sluice_charge_is_bounded_and_cleared_when_the_encounter_ends() {
+        let wall=SluiceCharge::new(V::new(820.,260.),V::new(1.,0.)).unwrap();
+        assert_eq!(wall.end.x,906.);
+        assert!(SluiceCharge::new(V::new(885.,260.),V::new(1.,0.)).is_none());
+        let mut game=boss_at(116.);
+        ticks(&mut game,1,0.,0.);
+        assert!(game.enemies[0].charge.is_some());
+        let room=game.room;
+        let spawn=game.player;
+        game.save_room();
+        game.enter(room,spawn);
+        assert!(game.enemies[0].charge.is_none());
+        game.enemies[0].cd=0.;
+        ticks(&mut game,1,0.,0.);
+        assert!(game.enemies[0].charge.is_some());
+        Game::apply_hit(&mut game.enemies[0],999.,V::new(1.,0.),0.,false,&mut game.hits);
+        ticks(&mut game,45,0.,0.);
+        assert_eq!(game.hp,100.);
+        assert!(game.enemies.is_empty());
+    }
+
 }

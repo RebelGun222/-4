@@ -5,6 +5,7 @@ const LowerFloors = preload("res://lower_floors.gd")
 const FinalArena = preload("res://final_arena.gd")
 const BellRing = preload("res://bell_ring.gd")
 const BellVoice = preload("res://bell_voice.gd")
+const SluiceCharge = preload("res://sluice_charge.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -761,6 +762,12 @@ func drowned_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary
 	return {"clip":clip,"frame":Art.loop_frame(sheet,clip,clock+float(e.id)*0.13,9.0)}
 
 func guard_pose(sheet: String, e: Dictionary, entry: Dictionary) -> Dictionary:
+	var sluice = e.get("charge")
+	if sluice != null:
+		match sluice.phase:
+			"rush": return {"clip":"attack","frame":2}
+			"recovery": return {"clip":"hurt","frame":0}
+			_: return {"clip":"attack","frame":0 if float(sluice.remaining)>float(sluice.duration)*0.5 else 1}
 	var ring = e.get("ring")
 	if ring != null:
 		var charged := float(ring.remaining)/float(ring.duration) < 0.50
@@ -823,6 +830,8 @@ func draw_enemy(e: Dictionary) -> void:
 		frame=pose.frame
 		var ring = e.get("ring")
 		if ring != null: flip=float(ring.aim.x)<0.0
+		var sluice = e.get("charge")
+		if sluice != null: flip=float(sluice.aim.x)<0.0
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
@@ -887,6 +896,8 @@ func draw_run() -> void:
 	for e in state.enemies:
 		draw_ranged_tell(e)
 		draw_foe_melee(e)
+		var sluice = e.get("charge")
+		if sluice != null: SluiceCharge.draw(self,sluice)
 	if float(state.boost)>0.0:
 		draw_circle(v(state.player)+Vector2(0,9),23,Color(0.2,0.9,0.65,0.16))
 	if hero_action=="dash" and clock-hero_started<hero_duration:
@@ -1030,6 +1041,12 @@ func hud_note() -> String:
 	if rupture != null and not rupture.active:
 		return "Пол трещит. Выйди из полосы или встань на светлую соль."
 	for enemy in state.enemies:
+		var sluice = enemy.get("charge")
+		if sluice != null:
+			match sluice.phase:
+				"warning": return "Сторож поднимает затвор. Шагни поперёк полосы."
+				"recovery": return "Сторож застрял. Бей, пока не поднялся."
+				_: return "Вода прорвалась. Держись в стороне."
 		var ring = enemy.get("ring")
 		if ring != null:
 			return "Звон стихает. Колокол на миг замер." if ring.active else "Колокол звенит. В центр или за внешнюю черту."

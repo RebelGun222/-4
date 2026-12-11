@@ -59,10 +59,13 @@ func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 	var score := -INF
 	var threats: Array = []
 	var bell = null
+	var sluice = null
 	for enemy in s.enemies:
 		threats.append_array(scene.ranged_marks(enemy))
 		var ring = enemy.get("ring")
 		if ring != null and not ring.active: bell = ring
+		var charge = enemy.get("charge")
+		if charge != null and charge.phase != "recovery": sluice = charge
 	for shot in s.shots:
 		if shot.hostile:
 			var start: Vector2 = scene.v(shot.p)
@@ -90,6 +93,13 @@ func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 			if r > float(bell.inner)-7.0 and r < float(bell.outer)+7.0:
 				var gap := minf(r-float(bell.inner)+7.0,float(bell.outer)+7.0-r)
 				points -= 75.0+gap*3.0
+		if sluice != null:
+			var along: Vector2 = scene.v(sluice.aim)
+			var distance_along: float = (q-scene.v(sluice.origin)).dot(along)
+			var length: float = scene.v(sluice.origin).distance_to(scene.v(sluice.end))
+			if distance_along > -8.0 and distance_along < length+8.0:
+				var sideways: float = absf((q-scene.v(sluice.origin)).dot(along.orthogonal()))
+				points -= maxf(0.0,float(sluice.half_width)+8.0-sideways)*3.0
 		if mark != null and not mark.active:
 			for segment in mark.segments:
 				if rect(segment).grow(4).has_point(q):
@@ -98,7 +108,7 @@ func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 		if points > score:
 			score = points
 			best = motion
-	if desired == Vector2.ZERO and threats.is_empty() and mark == null and tick % 7 == 0:
+	if desired == Vector2.ZERO and threats.is_empty() and mark == null and sluice == null and tick % 7 == 0:
 		best = Vector2.ZERO
 	return [best,aim,distance < float(s.weapon.range)-6.0]
 
@@ -143,6 +153,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var saw_impact := false
 	var heard_bell: Array[String] = []
 	scene.bell_cue.connect(func(cue: String): heard_bell.append(cue))
+	var sluice_phases := {}
 	var saw_bell_warning := false
 	var saw_bell_impact := false
 	var visited_room := -1
@@ -190,7 +201,25 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			motion = cmd[0]
 			aim = cmd[1]
 			fire = cmd[2]
+			# Read the new attack before committing to the usual close-range strategy.
+			if floor_number == 1 and room.kind == 3 and sluice_phases.is_empty() and s.enemies[0].get("charge") == null:
+				var boss_point: Vector2 = scene.v(s.enemies[0].p)
+				var distance := p.distance_to(boss_point)
+				var away := boss_point.direction_to(p)
+				var free := Rect2(61,131,838,408)
+				if not free.has_point(p+away*56.0) and distance<156.0:
+					var side := away.orthogonal()
+					var center := free.get_center()
+					motion = side if (p+side*80.0).distance_squared_to(center)<(p-side*80.0).distance_squared_to(center) else -side
+				else:
+					motion = -away if distance>126.0 else (away if distance<88.0 else Vector2.ZERO)
+				fire = false
 			for enemy in s.enemies:
+				var charge = enemy.get("charge")
+				if charge != null and not sluice_phases.has(charge.phase):
+					sluice_phases[charge.phase] = true
+					if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-sluice-"+charge.phase+".png")):
+						return false
 				var ring = enemy.get("ring")
 				if ring != null and not ring.active and not saw_bell_warning:
 					saw_bell_warning = true
@@ -264,8 +293,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
-	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
-	print("  bell audio cues=%s" % [heard_bell])
+	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and sluice_phases.size() == 3 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route == 1 or (took_brew and brews_used > 0))
+	print("  bell audio cues=%s; sluice phases=%s" % [heard_bell,sluice_phases.keys()])
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:

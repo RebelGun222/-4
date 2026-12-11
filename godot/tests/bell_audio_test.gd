@@ -32,7 +32,9 @@ func run() -> void:
 	later.floor = 3
 	scene.state = warning
 	scene.update_bell_audio(idle)
+	await create_timer(0.08).timeout
 	scene.update_bell_audio(warning)
+	await create_timer(0.08).timeout
 	if emitted != ["warning"]: return fail(scene,"Warning must be emitted at its edge, once")
 	scene.toggle_pause()
 	if not scene.bell_audio.stream_paused or not scene.paused: return fail(scene,"Bell audio ignored pause")
@@ -43,18 +45,23 @@ func run() -> void:
 	scene.toggle_pause()
 	scene.state = strike
 	scene.update_bell_audio(warning)
+	await create_timer(0.08).timeout
 	scene.update_bell_audio(strike)
 	if emitted != ["warning","strike"]: return fail(scene,"Strike must be emitted at its edge, once")
 	scene.state = other
 	scene.update_bell_audio(warning)
+	await create_timer(0.08).timeout
 	if scene.bell_audio.playing: return fail(scene,"Boss sound leaked into another room")
 	scene.state = later
 	scene.update_bell_audio(warning)
+	await create_timer(0.08).timeout
 	if emitted.size() != 2: return fail(scene,"Bell voice should not play on another floor")
 	scene.state = warning
 	scene.update_bell_audio(idle)
+	await create_timer(0.08).timeout
 	scene.state = idle
 	scene.update_bell_audio(warning)
+	await create_timer(0.08).timeout
 	if emitted.size() != 3 or scene.bell_audio.playing: return fail(scene,"Canceled windup must stop without a strike")
 	for sample in [scene.bell_warning,scene.bell_strike]:
 		if sample.format != AudioStreamWAV.FORMAT_16_BITS or sample.stereo or sample.get_length() < 0.55 or sample.get_length() > 1.7:
@@ -66,5 +73,7 @@ func run() -> void:
 		if peak < 6000 or peak > 21000 or pcm.decode_s16(0) != 0 or pcm.decode_s16(pcm.size()-2) != 0:
 			return fail(scene,"Bell sample too quiet, too loud or not faded")
 	scene.queue_free()
+	# Give the mixer a callback to release stopped streams.
+	await create_timer(0.15).timeout
 	print("Bell audio: warn, strike, pause, focus loss, room change, cancel and PCM verified")
 	quit(0)
