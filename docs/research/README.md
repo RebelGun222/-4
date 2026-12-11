@@ -76,3 +76,5 @@
 - [№ 36 — Sephiria](dossiers/036-sephiria.md), замена действия предметом и проверка коллизий.
 - [№ 37 — Tiny Rogues](dossiers/037-tiny-rogues.md), обещание двери и различие между опубликованным и прототипом.
 - [№ 38 — Gamble With Your Friends](dossiers/038-gamble-with-your-friends.md), общий запас и непротиворечивое подтверждение расхода.
+- [№ 39 — Downwell](dossiers/039-downwell.md), одно действие с двумя заметными последствиями.
+- [№ 40 — Spelunky 2](dossiers/040-spelunky-2.md), взаимосвязанные маршруты и приоритет предупреждения об атаке.
