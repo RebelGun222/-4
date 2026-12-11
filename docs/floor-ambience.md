@@ -13,7 +13,13 @@ beds for 0.36 seconds; leaving the run stops both. Pause/focus loss suspend
 rather than seek, and restoring focus alone does not resume the run.
 The sound is intentionally quiet so it does not replace or mask the Bell's
 warning. The Bell still has a separate channel and damage is still Rust's
-responsibility. This slice adds no control or change to saved settings.
+responsibility.
+
+Pause has one independent control, «Звуки окружения». Muting leaves the
+Bell active during play. The preference lives in its own `audio.cfg`; the
+bank and rank save is untouched. With an unreadable or malformed audio
+file the bed defaults on. If saving a change fails, the setting still
+applies for the session and the pause screen says so.
 
 The focused Godot test opts into audio on headless runners to verify
 routing, looping PCM, and crossfades. Headless rendering/gameplay tests

@@ -13,6 +13,8 @@ var active := -1
 var floor_number := 0
 var elapsed := FADE_SECONDS
 var fading_start_gain := 0.0
+var suspended := false
+var start_pending := false
 
 func _ready() -> void:
 	for i in 2:
@@ -29,8 +31,10 @@ func sync(floor_id: int) -> void:
 		for channel in players:
 			channel.stop()
 			channel.stream_paused = false
+			channel.stream = null
 			channel.volume_db = SILENT_DB
 		active = -1
+		start_pending = false
 		set_process(false)
 		return
 	fading_start_gain = db_to_linear(players[active].volume_db) if active >= 0 else 0.0
@@ -39,17 +43,22 @@ func sync(floor_id: int) -> void:
 	channel.stop()
 	channel.stream = AMBIENCE_SAMPLES[floor_id-1]
 	channel.volume_db = SILENT_DB
-	channel.stream_paused = false
-	channel.play()
+	# Defer audio start to a frame that can actually mix it. A quick exit
+	# or an already-muted next floor never needs to allocate playback.
+	start_pending = true
 	elapsed = 0.0
-	set_process(true)
+	set_process(not suspended)
 
 func suspend(on: bool) -> void:
+	suspended = on
 	for channel in players:
 		channel.stream_paused = on
 	set_process(not on and active >= 0 and elapsed < FADE_SECONDS)
 
 func _process(delta: float) -> void:
+	if start_pending:
+		players[active].play()
+		start_pending = false
 	elapsed = minf(FADE_SECONDS,elapsed + delta)
 	var f := elapsed/FADE_SECONDS
 	var gain := db_to_linear(FLOOR_DB[floor_number-1])

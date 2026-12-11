@@ -59,8 +59,10 @@ const MENU_ACTION := Rect2(414,379,250,45)
 const HUB_ACTION := Rect2(67,434,328,58)
 const NAME_HEARTH := Vector2(480,400)
 const PAUSE_RESUME := Rect2(340,280,280,46)
-const PAUSE_QUIT := Rect2(340,342,280,46)
+const PAUSE_AMBIENCE := Rect2(340,342,280,40)
+const PAUSE_QUIT := Rect2(340,408,280,46)
 var confirm_quit := false
+var quitting := false
 
 signal bell_cue(cue: String)
 var bell_audio: AudioStreamPlayer
@@ -70,6 +72,9 @@ var floor_ambience: FloorAmbience
 # Headless gameplay fixtures have no audio audience. Mixer tests opt in.
 var enable_floor_audio_in_headless := false
 var floor_audio_enabled := true
+var ambient_enabled := true
+var audio_preferences_path := "user://audio.cfg"
+var audio_preference_error := false
 
 func _ready() -> void:
 	get_window().title = "Подпечье"
@@ -89,6 +94,8 @@ func _ready() -> void:
 	add_child(floor_ambience)
 	bell_warning = BellVoice.sample(false)
 	bell_strike = BellVoice.sample(true)
+	get_tree().auto_accept_quit = false
+	get_window().close_requested.connect(quit_after_audio)
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		smoke_ticks = 0
 		core.command("start")
@@ -96,6 +103,7 @@ func _ready() -> void:
 		var cfg := ConfigFile.new()
 		if cfg.load(save_path) == OK:
 			core.restore(int(cfg.get_value("meta", "bank", 0)), int(cfg.get_value("meta", "rank", 0)))
+		load_audio_preferences()
 	refresh()
 
 func refresh() -> void:
@@ -121,9 +129,29 @@ func refresh() -> void:
 		cfg.save(save_path)
 	queue_redraw()
 
+func load_audio_preferences() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(audio_preferences_path) != OK: return
+	var enabled = cfg.get_value("sound","ambient",true)
+	ambient_enabled = enabled if enabled is bool else true
+
+func toggle_ambient_preference() -> void:
+	ambient_enabled = not ambient_enabled
+	apply_ambient_pause()
+	var cfg := ConfigFile.new()
+	cfg.set_value("sound","ambient",ambient_enabled)
+	audio_preference_error = cfg.save(audio_preferences_path) != OK
+	confirm_quit = false
+
+func apply_ambient_pause() -> void:
+	floor_ambience.suspend(paused or not ambient_enabled)
+
 func update_floor_ambience() -> void:
 	if not floor_audio_enabled: return
-	floor_ambience.sync(int(state.get("floor",0)) if state.get("mode") == "run" else 0)
+	var target := int(state.get("floor",0)) if state.get("mode") == "run" else 0
+	if target != floor_ambience.floor_number:
+		apply_ambient_pause()
+		floor_ambience.sync(target)
 
 # The Rust snapshot is authoritative; sound never drives damage or changes the tell.
 func bell_phase(snapshot: Dictionary) -> String:
@@ -159,7 +187,7 @@ func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
 	bell_audio.stream_paused = paused
-	floor_ambience.suspend(paused)
+	apply_ambient_pause()
 	confirm_quit=false
 	fire_pending=false
 	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -172,11 +200,23 @@ func _notification(what: int) -> void:
 			refresh()
 		paused=true
 		bell_audio.stream_paused = true
-		floor_ambience.suspend(true)
+		apply_ambient_pause()
 		confirm_quit=false
 		fire_pending=false
 		suppress_fire=true
 		queue_redraw()
+
+func quit_after_audio() -> void:
+	if quitting: return
+	quitting = true
+	set_physics_process(false)
+	set_process_input(false)
+	set_process_unhandled_key_input(false)
+	floor_ambience.sync(0)
+	bell_audio.stop()
+	# Let the mixer release the last playback before the engine closes.
+	await get_tree().create_timer(0.16).timeout
+	get_tree().quit()
 
 func _input(event: InputEvent) -> void:
 	if core==null or not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
@@ -191,8 +231,10 @@ func _input(event: InputEvent) -> void:
 		if PAUSE_RESUME.has_point(mouse):
 			toggle_pause()
 		elif PAUSE_QUIT.has_point(mouse):
-			if confirm_quit: get_tree().quit()
+			if confirm_quit: quit_after_audio()
 			else: confirm_quit=true
+		elif PAUSE_AMBIENCE.has_point(mouse):
+			toggle_ambient_preference()
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
 		queue_redraw()
@@ -1270,12 +1312,14 @@ func draw_name_book() -> void:
 
 func draw_pause() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.78))
-	draw_rect(Rect2(298,207,364,230),Color("#211b2a"))
-	draw_rect(Rect2(298,207,364,230),GOLD,false,2)
+	draw_rect(Rect2(298,207,364,285),Color("#211b2a"))
+	draw_rect(Rect2(298,207,364,285),GOLD,false,2)
 	txt("ПАУЗА",Vector2(425,257),27,GOLD)
 	draw_menu_button(PAUSE_RESUME,"Продолжить · Esc")
+	draw_menu_button(PAUSE_AMBIENCE,"Звуки окружения: %s" % ("вкл." if ambient_enabled else "выкл."))
 	draw_menu_button(PAUSE_QUIT,"Подтвердить выход" if confirm_quit else "Выйти из игры")
-	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,418),14,PALE)
+	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,475),14,PALE)
+	elif audio_preference_error: txt("Настройка действует до выхода.",Vector2(320,475),14,PALE)
 
 func _process(_delta: float) -> void:
 	if paused or state.get("mode")!="run": queue_redraw()
