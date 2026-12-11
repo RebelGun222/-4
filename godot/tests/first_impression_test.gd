@@ -1,0 +1,70 @@
+extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("run")
+	create_timer(8.0).timeout.connect(func(): quit(1))
+
+func key(scene, code: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = true
+	scene._unhandled_key_input(event)
+
+func click(scene, local: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = scene.get_global_transform_with_canvas() * local
+	event.pressed = true
+	scene._input(event)
+	event.pressed = false
+	scene._input(event)
+
+func check(ok: bool, label: String) -> bool:
+	if not ok:
+		push_error(label)
+		quit(1)
+	return ok
+
+func sample(path: String) -> bool:
+	if "--capture-opening" not in OS.get_cmdline_user_args():
+		return true
+	await RenderingServer.frame_post_draw
+	return root.get_texture().get_image().save_png(path) == OK
+
+func run() -> void:
+	var scene = load("res://main.tscn").instantiate()
+	root.add_child(scene)
+	if not check(scene.state.mode == "hub" and scene.has_method("opening_prompt"), "Opening must expose a state-based prompt"):
+		return
+	if not check(scene.opening_prompt() == "", "No interact marker in hub"):
+		return
+	if not check(await sample("new-hub.png"), "Failed to capture hub"):
+		return
+	key(scene, KEY_ENTER)
+	if not check(scene.state.mode == "run" and scene.opening_prompt().begins_with("B"), "The first room shows B before combat"):
+		return
+	if not check(await sample("new-room.png"), "Failed to capture room"):
+		return
+	key(scene, KEY_B)
+	if not check(scene.state.book_open and scene.opening_prompt() == "", "Book opens and hides world prompt"):
+		return
+	key(scene, KEY_ESCAPE)
+	if not check(scene.opening_prompt().begins_with("B"), "Deferring restores prompt"):
+		return
+	key(scene, KEY_B)
+	key(scene, KEY_1)
+	if not check(scene.state.name_fate == "burn" and scene.opening_prompt() == "", "Resolved name removes prompt"):
+		return
+	scene.queue_free()
+	await process_frame
+	var mouse_scene = load("res://main.tscn").instantiate()
+	root.add_child(mouse_scene)
+	var button: Rect2 = mouse_scene.menu_action_rect()
+	click(mouse_scene,button.position-Vector2(12,12))
+	if not check(mouse_scene.state.mode == "hub", "Click outside start button must not start"):
+		return
+	click(mouse_scene,button.get_center())
+	if not check(mouse_scene.state.mode == "run" and not mouse_scene.fire_pending, "Start button must start without attacking"):
+		return
+	print("Opening state, keyboard and click passed")
+	quit(0)

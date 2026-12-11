@@ -38,6 +38,8 @@ var paused := false
 var fire_pending := false
 var suppress_fire := false
 const MENU_ACTION := Rect2(414,379,250,45)
+const HUB_ACTION := Rect2(67,434,328,58)
+const NAME_HEARTH := Vector2(480,400)
 const PAUSE_RESUME := Rect2(340,280,280,46)
 const PAUSE_QUIT := Rect2(340,342,280,46)
 var confirm_quit := false
@@ -111,7 +113,7 @@ func _input(event: InputEvent) -> void:
 	if not event.pressed:
 		suppress_fire=false
 		return
-	var mouse := get_local_mouse_position()
+	var mouse := get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
 	if state.get("book_open"):
 		suppress_fire=true
 		return
@@ -125,7 +127,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		queue_redraw()
 	elif state.get("mode")!="run":
-		if MENU_ACTION.has_point(mouse):
+		if menu_action_rect().has_point(mouse):
 			core.command("start" if state.get("mode")=="hub" else "hub")
 			refresh()
 		suppress_fire=true
@@ -582,6 +584,8 @@ func draw_run() -> void:
 	draw_floor()
 	for direction in [0,1,3]:
 		draw_wall(direction)
+	if int(state.floor) == 1 and int(state.room) == 0:
+		draw_opening_hearth()
 	for t in state.traps:
 		var p := v(t)
 		var hot: bool = fmod(float(state.time),2.2)>1.3
@@ -649,6 +653,7 @@ func draw_run() -> void:
 	for fx in effects:
 		if fx.clip not in ["dash","rune","heal"]: draw_effect(fx)
 	draw_wall(2)
+	draw_hostile_markers()
 	for spark in hit_sparks:
 		var t: float = clampf((clock-float(spark.started))/0.22,0.0,1.0)
 		var center: Vector2 = spark.p + Vector2(0,-14)
@@ -748,7 +753,109 @@ func draw_hud() -> void:
 	txt(str(state.message),Vector2(40,606),18,PALE)
 	txt("WASD: движение / двери    ЛКМ: атака    E: оружие / NPC    R: перезарядка    Space: рывок    Q: отвар    Esc: пауза",Vector2(40,637),12,GREEN)
 
+func menu_action_rect() -> Rect2:
+	return HUB_ACTION if state.get("mode") == "hub" else MENU_ACTION
+
+func draw_hub() -> void:
+	# Hand-built layers: coal sky, uphill silhouettes, courtyard, ember light.
+	for y in range(0,704,4):
+		var t := float(y)/704.0
+		draw_rect(Rect2(0,y,960,4),Color("#101823").lerp(Color("#332429"),t))
+	draw_circle(Vector2(752,178),95,Color("#473332"))
+	draw_circle(Vector2(752,178),76,Color("#ae7552"))
+	draw_circle(Vector2(752,178),68,Color("#c38a5e"))
+	draw_colored_polygon(PackedVector2Array([Vector2(0,340),Vector2(169,236),Vector2(308,299),Vector2(464,221),Vector2(589,279),Vector2(673,245),Vector2(814,274),Vector2(960,228),Vector2(960,550),Vector2(0,550)]),Color("#2b2933"))
+	for j in range(24):
+		var x := 429.0+23.0*j
+		var h := float(35+((j*37)%85))
+		var y := 371.0+float((j*17)%30)
+		draw_line(Vector2(x,y-h),Vector2(x,y+24),Color("#151d22"),4)
+		for k in range(3):
+			var yy := y-h+float(k)*13.0
+			var w := float(9+k*4)
+			draw_colored_polygon(PackedVector2Array([Vector2(x,yy),Vector2(x-w,yy+24),Vector2(x+w,yy+24)]),Color("#151d22"))
+	draw_colored_polygon(PackedVector2Array([Vector2(0,550),Vector2(377,533),Vector2(548,430),Vector2(701,392),Vector2(960,417),Vector2(960,704),Vector2(0,704)]),Color("#161d22"))
+	for j in range(7):
+		var x := 555.0+float(j)*58.0
+		var y := 376.0+float((j*13)%26)
+		draw_rect(Rect2(x,y,49,32),Color("#17171c"))
+		draw_colored_polygon(PackedVector2Array([Vector2(x-8,y+3),Vector2(x+25,y-24),Vector2(x+57,y+3)]),Color("#141519"))
+		draw_rect(Rect2(x+26,y+11,8,7),Color("#c08755"))
+	for j in range(8):
+		var r := 150.0-float(j)*15.0
+		draw_circle(Vector2(743,526),r,Color(0.82,0.31,0.10,0.03+float(j)*0.005))
+	for j in range(32):
+		var x := 516.0+float((j*83)%425)
+		var y := 319.0+float((j*39)%276)
+		draw_circle(Vector2(x,y),1.0+float(j%3)*0.38,Color(0.96,0.60,0.24,0.24+float(j%4)*0.1))
+	draw_ellipse_shadow(Vector2(718,545),41)
+	prop("candles",Vector2(800,528),Vector2(90,90))
+	Art.anim(self,"hero_native","idle",2,Vector2(683,454),Vector2(235,235))
+	for j in range(36):
+		var alpha := 0.84*(1.0-float(j)/36.0)
+		draw_rect(Rect2(j*17,0,17,704),Color(0.035,0.048,0.068,alpha))
+	draw_line(Vector2(67,128),Vector2(159,128),GOLD,3)
+	txt("ОБРЯД  /  НОЧНОЙ ОГОНЬ",Vector2(67,107),16,GOLD)
+	txt("ПРОКЛЯТЫЙ",Vector2(61,205),67,PALE)
+	txt("ДОЗОР",Vector2(62,277),74,PALE)
+	txt("Донеси огонь до рассвета.",Vector2(67,334),27,PALE)
+	txt("Он горит, пока кто-то платит именем.",Vector2(67,374),19,Color("#c5ae91"))
+	var hover := HUB_ACTION.has_point(get_local_mouse_position())
+	draw_rect(HUB_ACTION,Color("#edc384") if hover else Color("#d4a366"))
+	draw_rect(HUB_ACTION.grow(4),Color("#c9995d"),false,1)
+	txt("Взять огонь",Vector2(88,470),23,Color("#25191b"))
+	txt("Enter",Vector2(314,469),16,Color("#3e2723"))
+	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,553),17,Color("#c5ae91"))
+	draw_line(Vector2(67,592),Vector2(394,592),Color("#75583e"),1)
+	txt("WASD · идти      ЛКМ · бить      Space · рывок",Vector2(67,627),16,PALE)
+
+func opening_prompt() -> String:
+	if state.get("mode") != "run" or int(state.get("floor",0)) != 1 or int(state.get("room",-1)) != 0:
+		return ""
+	if state.get("name_fate") != "found" or state.get("book_open",false) or paused:
+		return ""
+	return "B  ·  Прочитать лист" if state.get("near_name",false) else "Лист у очага"
+
+func draw_opening_hearth() -> void:
+	var p := NAME_HEARTH+Vector2(48,5)
+	for j in range(8):
+		draw_circle(p,104.0-float(j)*11.0,Color(0.82,0.40,0.12,0.022+float(j)*0.004))
+	prop("candles",p+Vector2(0,-12),Vector2(61,61))
+	if state.get("name_fate") == "found":
+		var paper := p+Vector2(24,7)
+		draw_rect(Rect2(paper-Vector2(12,9),Vector2(26,18)),Color("#34221e"))
+		draw_colored_polygon(PackedVector2Array([paper+Vector2(-11,-9),paper+Vector2(10,-6),paper+Vector2(8,7),paper+Vector2(-13,5)]),Color("#efd6a8"))
+		draw_line(paper+Vector2(-6,-3),paper+Vector2(5,-1),Color("#86594a"),2)
+		draw_line(paper+Vector2(-7,1),paper+Vector2(2,3),Color("#86594a"),1.5)
+
+func draw_opening_marker() -> void:
+	var caption := opening_prompt()
+	if caption.is_empty():
+		return
+	var anchor := NAME_HEARTH+Vector2(0,48)
+	draw_arc(NAME_HEARTH+Vector2(0,7),32,0,TAU,32,Color(0.87,0.60,0.29,0.53),2.0,true)
+	draw_colored_polygon(PackedVector2Array([anchor+Vector2(0,-29),anchor+Vector2(7,-21),anchor+Vector2(0,-13),anchor+Vector2(-7,-21)]),GOLD)
+	var rect := Rect2(anchor+Vector2(-115,-8),Vector2(230,33))
+	draw_rect(rect,Color(0.09,0.07,0.08,0.96))
+	draw_rect(rect,GOLD,false,1)
+	var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+	txt(caption,anchor+Vector2(-width*0.5,15),17,PALE)
+
+func draw_hostile_markers() -> void:
+	for shot in state.shots:
+		if not bool(shot.hostile):
+			continue
+		var p := v(shot.p)
+		var direction := v(shot.v).normalized()
+		draw_line(p-direction*15.0,p+direction*3.0,Color("#231518"),6.0,true)
+		draw_line(p-direction*15.0,p+direction*3.0,Color("#ffe0b4"),2.0,true)
+		draw_circle(p,6.0,Color("#261920"))
+		draw_arc(p,5.0,0,TAU,12,Color("#ffe0b4"),2.0,true)
+
 func draw_menu() -> void:
+	if state.mode == "hub":
+		draw_hub()
+		return
 	draw_floor()
 	for direction in [0,1,2,3]:
 		draw_wall(direction)
@@ -766,13 +873,8 @@ func draw_menu() -> void:
 	Art.anim(self,"hero_native",clip,frame,Vector2(275,355),Vector2(220,220))
 	prop("portal",Vector2(723,365),Vector2(150,150))
 	txt("Осколки: %d    Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(425,295),19,GREEN)
-	if state.mode == "hub":
-		txt("Начальное оружие: топор",Vector2(425,340),19)
-		txt("Найди кузнеца на этаже",Vector2(425,365),17,GOLD)
-		draw_menu_button(MENU_ACTION,"Начать забег · Enter")
-	else:
-		txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
-		draw_menu_button(MENU_ACTION,"Вернуться · Enter")
+	txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
+	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
 	txt("WASD • ЛКМ • E • Space • R • Q",Vector2(192,513),18)
 
 func draw_menu_button(rect: Rect2, caption: String) -> void:
@@ -812,8 +914,7 @@ func _draw() -> void:
 	if state.mode == "run":
 		draw_run()
 		draw_hud()
-		if state.get("near_name"):
-			txt("B · Лист с именем",Vector2(414,382),17,GOLD)
+		draw_opening_marker()
 		if state.get("book_open"): draw_name_book()
 		if paused: draw_pause()
 	else:
