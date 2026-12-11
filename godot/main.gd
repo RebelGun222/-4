@@ -161,7 +161,10 @@ func _physics_process(delta: float) -> void:
 		refresh()
 		smoke_ticks += 1
 		if smoke_ticks >= 12:
-			get_tree().quit(0 if state.get("mode") == "run" and state.get("enemies", []).size() > 0 else 1)
+			var ok: bool = state.mode == "run" and state.floor == 1 and state.room == 0 and state.enemies.size() > 0 and state.player.x > 480.0
+			if ok: print("PODPECHYE_SMOKE_OK v1 ticks=12 floor=1 room=0")
+			else: push_error("Smoke test did not advance in the first combat room")
+			get_tree().quit(0 if ok else 1)
 		return
 	var firing := not suppress_fire and (fire_pending or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	fire_pending=false
