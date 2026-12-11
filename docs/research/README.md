@@ -82,3 +82,5 @@
 - [№ 42 — SYNTHETIK: Legion Rising](dossiers/042-synthetik-legion-rising.md), фазы действия, расход и восстановление после ошибки.
 - [№ 43 — Soulstone Survivors](dossiers/043-soulstone-survivors.md), совпадение предупреждений и фактического попадания.
 - [№ 44 — Magicraft](dossiers/044-magicraft.md), восстановление составных заклинаний и проверка сочетаний.
+- [№ 45 — Bad North: Jotunn Edition](dossiers/045-bad-north-jotunn-edition.md), видимый риск до развилки и контрольные состояния.
+- [№ 46 — Rogue Legacy](dossiers/046-rogue-legacy.md), сюжетное объяснение преемственности и сохранение последствий.
