@@ -86,3 +86,5 @@
 - [№ 46 — Rogue Legacy](dossiers/046-rogue-legacy.md), сюжетное объяснение преемственности и сохранение последствий.
 - [№ 47 — Anomaly Agent](dossiers/047-anomaly-agent.md), честное разделение повторяемого режима и сюжетной кампании.
 - [№ 48 — Yet Another Zombie Survivors](dossiers/048-yet-another-zombie-survivors.md), достижимость порогов и обновление журнала.
+- [№ 49 — Spelunky (HD)](dossiers/049-spelunky.md), сравнение маршрутов на одной раскладке.
+- [№ 50 — Astral Ascent](dossiers/050-astral-ascent.md), отмена приёма на границе эффекта и расхода.
