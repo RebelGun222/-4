@@ -61,6 +61,18 @@ func run() -> void:
 				await process_frame
 				key(scene, KEY_Q)
 				if scene.state.boost <= 0: break
+				if not scene.uses_flooded_art() or not scene.world_props().any(func(prop): return prop.type == "forge_bench"):
+					push_error("First-floor forge must retain the flooded street art and show an actual bench")
+					quit(1)
+					return
+				var args := OS.get_cmdline_user_args()
+				var flag := args.find("--capture-forge")
+				if flag >= 0:
+					await RenderingServer.frame_post_draw
+					if flag + 1 >= args.size() or root.get_texture().get_image().save_png(args[flag+1].path_join("new-forge.png")) != OK:
+						push_error("Forge window capture failed")
+						quit(1)
+						return
 				print("Seed 1A: reached forge through combat; F twice gave one brew; Q activated it. Room ",s.room)
 				quit(0)
 				return

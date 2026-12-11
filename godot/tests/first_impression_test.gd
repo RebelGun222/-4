@@ -29,20 +29,29 @@ func sample(path: String) -> bool:
 	if "--capture-opening" not in OS.get_cmdline_user_args():
 		return true
 	await RenderingServer.frame_post_draw
-	return root.get_texture().get_image().save_png(path) == OK
+	var args := OS.get_cmdline_user_args()
+	var flag := args.find("--capture-opening")
+	if flag + 1 >= args.size(): return false
+	var target := args[flag+1]
+	return root.get_texture().get_image().save_png(target.path_join(path)) == OK
 
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	if not check(scene.state.mode == "hub" and scene.has_method("opening_prompt"), "Opening must expose a state-based prompt"):
 		return
-	if not check(scene.opening_prompt() == "" and not scene.is_watchhouse(), "No interact marker or watchhouse in hub"):
+	if not check(scene.opening_prompt() == "" and not scene.is_watchhouse() and scene.has_method("uses_flooded_art") and scene.uses_flooded_art(), "Hub must use flooded art without an interact marker"):
 		return
 	if not check(await sample("new-hub.png"), "Failed to capture hub"):
 		return
 	key(scene, KEY_ENTER)
-	if not check(scene.state.mode == "run" and scene.is_watchhouse() and scene.opening_prompt().begins_with("B") and "У очага" in scene.hud_note(), "The first room shows the watchhouse and B before combat"):
+	if not check(scene.state.mode == "run" and scene.is_watchhouse() and scene.uses_flooded_art() and scene.opening_prompt().begins_with("B") and "У очага" in scene.hud_note(), "The first room shows the watchhouse and B before combat"):
 		return
+	var original_floor: int = scene.state.floor
+	scene.state.floor = 2
+	if not check(not scene.uses_flooded_art(), "Do not style floor two as flooded street"):
+		return
+	scene.state.floor = original_floor
 	if not check(await sample("new-room.png"), "Failed to capture room"):
 		return
 	key(scene, KEY_F2)

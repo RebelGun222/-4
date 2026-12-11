@@ -1,8 +1,7 @@
 extends Node2D
 
 const Art = preload("res://art.gd")
-const WATCHHOUSE_FLOOR: Texture2D = preload("res://assets/watchhouse_floor.webp")
-const WATCHHOUSE_TIMBER: Texture2D = preload("res://assets/watchhouse_timber.webp")
+const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
 const RED := Color("#b9474b")
@@ -47,6 +46,7 @@ const PAUSE_QUIT := Rect2(340,342,280,46)
 var confirm_quit := false
 
 func _ready() -> void:
+	get_window().title = "Подпечье"
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if not Art.validate():
 		get_tree().quit(1)
@@ -326,13 +326,12 @@ func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
 	var shade: Color = [Color("#acb9a2"),Color("#cba8aa"),Color("#aa9ac6")][floor_number-1]
 	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
-	if is_watchhouse():
-		draw_texture_rect(WATCHHOUSE_FLOOR,Rect2(38,108,884,450),false)
-		# A cooler shadow at the edge, leaving actor silhouettes unaffected.
-		for i in range(10):
-			var inset := float(i)*4.0
-			var edge := Rect2(38+inset,108+inset,884-2.0*inset,450-2.0*inset)
-			draw_rect(edge,Color(0.054,0.091,0.13,0.20-float(i)*0.014),false,4)
+	if uses_flooded_art():
+		var kind: int = int(room_data().get("kind",0))
+		var tone := Color("#d0d5d4")
+		if is_watchhouse(): tone = Color.WHITE
+		elif kind==2: tone = Color("#d6c6b5")
+		FloodedStreet.deck(self,tone)
 	else:
 		var width: float = 884.0/12.0
 		var height: float = 450.0/6.0
@@ -358,6 +357,10 @@ func draw_floor() -> void:
 			var sill := Vector2(96,27) if d==2 else Vector2(27,96)
 			prop("floor0",center,sill,wall_tint().darkened(0.18))
 
+func uses_flooded_art() -> bool:
+	var mode: String = state.get("mode","")
+	return mode == "hub" or (mode == "run" and int(state.get("floor",0)) == 1)
+
 func is_watchhouse() -> bool:
 	return state.get("mode") == "run" and int(state.get("floor",0)) == 1 and int(state.get("room",-1)) == 0
 
@@ -375,8 +378,10 @@ func draw_wall(direction: int) -> void:
 	var column := Art.wall_column(open,locked,exists)
 	var tint := wall_tint()
 	if direction==0:
-		if is_watchhouse():
-			draw_watchhouse_north(exists,column)
+		if uses_flooded_art():
+			FloodedStreet.rear(self)
+			if exists:
+				Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),Color("#a8b5b2"))
 			return
 		# North faces the player. Its lower edge meets the rear edge of the floor.
 		var cell := 912.0/9.0
@@ -397,32 +402,12 @@ func draw_wall(direction: int) -> void:
 	for side in [-1,1]:
 		for i in (4 if south else 2):
 			var offset: float = side*(gate_span*0.5+(i+0.5)*segment)
-			if is_watchhouse():
-				draw_watchhouse_beam(center+axis*offset,segment+1,thickness,angle)
+			if uses_flooded_art():
+				FloodedStreet.rail(self,center+axis*offset,segment+1,thickness,angle)
 			else:
 				Art.wall_cap(self,0,center+axis*offset,segment+1,thickness,angle,tint)
 	if exists:
 		Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
-
-func draw_watchhouse_north(has_door: bool, column: int) -> void:
-	var rect := Rect2(24,73,912,54)
-	draw_texture_rect(WATCHHOUSE_TIMBER,rect,false)
-	draw_rect(Rect2(24,73,912,4),Color("#504136"))
-	draw_rect(Rect2(24,119,912,8),Color("#242023"))
-	for x in [45,221,411,549,739,915]:
-		draw_rect(Rect2(x-8,72,16,57),Color("#2a211e"))
-		draw_line(Vector2(x-5,75),Vector2(x-5,125),Color("#625043"),2)
-		draw_circle(Vector2(x+2,83),2,Color("#97816b"))
-	if has_door:
-		Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),Color("#c1aa91"))
-
-func draw_watchhouse_beam(center: Vector2, width: float, thickness: float, angle: float) -> void:
-	draw_set_transform(center,angle)
-	var rect := Rect2(-width*0.5,-thickness*0.5,width,thickness)
-	draw_texture_rect(WATCHHOUSE_TIMBER,rect,false,Color("#a99b89"))
-	draw_line(rect.position,rect.position+Vector2(width,0),Color("#645449"),2)
-	draw_line(rect.end-Vector2(width,0),rect.end,Color("#231c1b"),3)
-	draw_set_transform(Vector2.ZERO)
 
 func prop_at_feet(name: String, feet: Vector2, limit: Vector2, tint: Color = Color.WHITE) -> void:
 	var size: Vector2 = Art.prop_size(name,limit)
@@ -438,7 +423,10 @@ func world_props() -> Array:
 	match int(room.kind):
 		1: result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
 		2:
-			result.append({"y":257.0,"type":"prop","name":"rune_totem","p":Vector2(424,257),"size":Vector2(66,95)})
+			if uses_flooded_art():
+				result.append({"y":226.0,"type":"forge_bench","p":Vector2(291,226)})
+			else:
+				result.append({"y":257.0,"type":"prop","name":"rune_totem","p":Vector2(424,257),"size":Vector2(66,95)})
 			result.append({"y":260.0,"type":"merchant","p":Vector2(480,260)})
 		3:
 			if room.cleared: result.append({"y":215.0,"type":"prop","name":"stairs","p":Vector2(480,215),"size":Vector2(110,92)})
@@ -617,6 +605,8 @@ func draw_enemy_label(e: Dictionary) -> void:
 		txt("Темногоб" if int(e.kind)==3 else "Приспешник",p+Vector2(-45,-size.y*0.53-8),15,GOLD)
 
 func draw_run() -> void:
+	if uses_flooded_art():
+		FloodedStreet.behind_deck(self,clock)
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
@@ -677,6 +667,7 @@ func draw_run() -> void:
 				txt("Дарья",feet+Vector2(-20,-52),16,GOLD)
 				if feet.distance_to(v(state.player)) <= 65:
 					txt("F · поговорить" if state.darya_gave_brew else "F · взять отвар",feet+Vector2(18,-15),15,PALE)
+			"forge_bench": FloodedStreet.forge_bench(self,actor.p,clock)
 			"merchant": icon("merchant",actor.p+Vector2(0,-35),74)
 			"corpse":
 				var c: Dictionary = actor.data
@@ -761,9 +752,11 @@ func hud_note() -> String:
 
 func draw_hud() -> void:
 	var top := Vector2(0,-ROOM_OFFSET_Y)
+	if uses_flooded_art():
+		draw_rect(Rect2(0,top.y,960,56),Color(0.027,0.067,0.078,0.80))
 	draw_rect(Rect2(24,top.y+11,239,77),Color("#151c22"))
 	draw_line(top+Vector2(24,89),top+Vector2(263,89),Color("#4a4941"),1)
-	txt("Жизнь дозорного",top+Vector2(40,34),16,PALE)
+	txt("Здоровье",top+Vector2(40,34),16,PALE)
 	var health := clampf(float(state.hp)/maxf(1.0,float(state.max_hp)),0.0,1.0)
 	draw_rect(Rect2(top+Vector2(40,44),Vector2(200,8)),Color("#342a29"))
 	draw_rect(Rect2(top+Vector2(40,44),Vector2(200.0*health,8)),Color("#d07960"))
@@ -805,53 +798,15 @@ func menu_action_rect() -> Rect2:
 	return HUB_ACTION if state.get("mode") == "hub" else MENU_ACTION
 
 func draw_hub() -> void:
-	# Hand-built layers: coal sky, uphill silhouettes, courtyard, ember light.
-	for y in range(0,704,4):
-		var t := float(y)/704.0
-		draw_rect(Rect2(0,y,960,4),Color("#101823").lerp(Color("#332429"),t))
-	draw_circle(Vector2(752,178),95,Color("#473332"))
-	draw_circle(Vector2(752,178),76,Color("#ae7552"))
-	draw_circle(Vector2(752,178),68,Color("#c38a5e"))
-	draw_colored_polygon(PackedVector2Array([Vector2(0,340),Vector2(169,236),Vector2(308,299),Vector2(464,221),Vector2(589,279),Vector2(673,245),Vector2(814,274),Vector2(960,228),Vector2(960,550),Vector2(0,550)]),Color("#2b2933"))
-	for j in range(24):
-		var x := 429.0+23.0*j
-		var h := float(35+((j*37)%85))
-		var y := 371.0+float((j*17)%30)
-		draw_line(Vector2(x,y-h),Vector2(x,y+24),Color("#151d22"),4)
-		for k in range(3):
-			var yy := y-h+float(k)*13.0
-			var w := float(9+k*4)
-			draw_colored_polygon(PackedVector2Array([Vector2(x,yy),Vector2(x-w,yy+24),Vector2(x+w,yy+24)]),Color("#151d22"))
-	draw_colored_polygon(PackedVector2Array([Vector2(0,550),Vector2(377,533),Vector2(548,430),Vector2(701,392),Vector2(960,417),Vector2(960,704),Vector2(0,704)]),Color("#161d22"))
-	for j in range(7):
-		var x := 555.0+float(j)*58.0
-		var y := 376.0+float((j*13)%26)
-		draw_rect(Rect2(x,y,49,32),Color("#17171c"))
-		draw_colored_polygon(PackedVector2Array([Vector2(x-8,y+3),Vector2(x+25,y-24),Vector2(x+57,y+3)]),Color("#141519"))
-		draw_rect(Rect2(x+26,y+11,8,7),Color("#c08755"))
-	for j in range(8):
-		var r := 150.0-float(j)*15.0
-		draw_circle(Vector2(743,526),r,Color(0.82,0.31,0.10,0.03+float(j)*0.005))
-	for j in range(32):
-		var x := 516.0+float((j*83)%425)
-		var y := 319.0+float((j*39)%276)
-		draw_circle(Vector2(x,y),1.0+float(j%3)*0.38,Color(0.96,0.60,0.24,0.24+float(j%4)*0.1))
-	draw_ellipse_shadow(Vector2(718,545),41)
-	prop("candles",Vector2(800,528),Vector2(90,90))
-	Art.anim(self,"hero_native","idle",2,Vector2(683,454),Vector2(235,235))
-	for j in range(36):
-		var alpha := 0.84*(1.0-float(j)/36.0)
-		draw_rect(Rect2(j*17,0,17,704),Color(0.035,0.048,0.068,alpha))
-	draw_line(Vector2(67,128),Vector2(159,128),GOLD,3)
-	txt("ОБРЯД  /  НОЧНОЙ ОГОНЬ",Vector2(67,107),16,GOLD)
-	txt("ПРОКЛЯТЫЙ",Vector2(61,205),67,PALE)
-	txt("ДОЗОР",Vector2(62,277),74,PALE)
-	txt("Донеси огонь до рассвета.",Vector2(67,334),27,PALE)
-	txt("Он горит, пока кто-то платит именем.",Vector2(67,374),19,Color("#c5ae91"))
+	FloodedStreet.title_backdrop(self)
+	draw_line(Vector2(67,154),Vector2(142,154),GOLD,2)
+	txt("ПОДПЕЧЬЕ",Vector2(62,228),70,PALE)
+	txt("Под деревней горит окно.",Vector2(67,311),24,PALE)
+	txt("Никто не помнит, чья это изба.",Vector2(67,351),18,Color("#d2bca1"))
 	var hover := HUB_ACTION.has_point(get_local_mouse_position())
 	draw_rect(HUB_ACTION,Color("#edc384") if hover else Color("#d4a366"))
 	draw_rect(HUB_ACTION.grow(4),Color("#c9995d"),false,1)
-	txt("Взять огонь",Vector2(88,470),23,Color("#25191b"))
+	txt("Спуститься",Vector2(88,470),23,Color("#25191b"))
 	txt("Enter",Vector2(314,469),16,Color("#3e2723"))
 	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,553),17,Color("#c5ae91"))
 	draw_line(Vector2(67,592),Vector2(394,592),Color("#75583e"),1)
