@@ -25,6 +25,33 @@ const HEARTH_RADIUS:f32=100.;
 const FROST_MARK_DURATION:f32=1.25;
 const FROST_SHATTER:f32=1.25;
 const HEAVY_FOLLOW_THROUGH:f32=0.55;
+const TRAP_CYCLE:f32=2.2;
+const TRAP_WARNING:f32=0.9;
+const TRAP_ACTIVE:f32=1.3;
+const TRAP_RADIUS:f32=30.;
+
+#[derive(Serialize,PartialEq)]
+#[serde(rename_all="snake_case")]
+enum FloorTrapPhase { Idle, Warning, Active }
+#[derive(Serialize)]
+pub struct FloorTrapSignal {
+    phase:FloorTrapPhase,
+    progress:f32,
+    radius:f32,
+}
+impl FloorTrapSignal {
+    fn at(time:f32)->Self {
+        let t=time%TRAP_CYCLE;
+        let (phase,progress)=if t>TRAP_ACTIVE {
+            (FloorTrapPhase::Active,(t-TRAP_ACTIVE)/(TRAP_CYCLE-TRAP_ACTIVE))
+        } else if t>=TRAP_WARNING {
+            (FloorTrapPhase::Warning,(t-TRAP_WARNING)/(TRAP_ACTIVE-TRAP_WARNING))
+        } else {
+            (FloorTrapPhase::Idle,0.)
+        };
+        Self{phase,progress,radius:TRAP_RADIUS}
+    }
+}
 const JUNCTION_ARRIVAL_CLEARANCE:f32=105.;
 const JUNCTION_SPAWN_SEPARATION:f32=47.;
 const JUNCTION_SPAWN_ALTERNATIVES:[V;4]=[V::new(245.,240.),V::new(345.,240.),V::new(615.,240.),V::new(715.,240.)];
@@ -359,6 +386,9 @@ impl Game {
             if p.x<=54.&&m.x< -0.1 {return self.move_room(3)}
         }
         false
+    }
+    pub fn floor_trap(&self)->Option<FloorTrapSignal> {
+        (!self.traps.is_empty()).then(||FloorTrapSignal::at(self.time))
     }
     fn cancel_attack(&mut self) {
         self.attack=0.;self.swing=0.;self.attacking=false;self.pending_attack=false;self.attack_phase=0.;
@@ -877,7 +907,9 @@ impl Game {
         let destroyed:Vec<V>=self.crates.iter().filter(|c|c.hp<=0.).map(|c|c.p).collect();
         self.crates.retain(|c|c.hp>0.);
         for p in destroyed {self.drop_item(0,p,1,None);}
-        if self.time%2.2>1.3&&self.traps.iter().any(|t|t.sub(self.player).len()<30.) {hurt+=7.;}
+        if let Some(trap)=self.floor_trap() {
+            if trap.phase==FloorTrapPhase::Active&&self.traps.iter().any(|t|t.sub(self.player).len()<trap.radius) {hurt+=7.;}
+        }
         if hurt>0.&&self.invuln<=0. {self.hp-=hurt.min(12.);self.invuln=1.0;}
         if self.hp<=0. {self.hp=0.;self.finish(false);return}
         if self.enemies.is_empty()&&!self.map[self.room].cleared {
@@ -2293,5 +2325,71 @@ mod heavy_crossbow_tests {
             assert_eq!(tick(&mut g,0.25),vec![(id,damage)]);
             assert!(g.shots.is_empty());
         }
+    }
+}
+
+#[cfg(test)]
+mod floor_trap_tests {
+    use super::*;
+
+    fn fixture() -> Game {
+        let mut g=Game::default();
+        g.command("start:1A");
+        g.hearth_standoff=false;
+        g.player=V::new(640.,330.);
+        g.traps=vec![g.player];
+        g.enemies.clear();
+        g.crates.clear();
+        g
+    }
+
+    fn phase(g:&Game)->serde_json::Value {
+        // Test the JSON contract and old implementation without depending
+        // on the shape of the new Rust type.
+        serde_json::to_value(crate::make_snapshot(g)).unwrap()["floor_trap"].clone()
+    }
+
+    #[test]
+    fn warning_and_damage_use_the_same_cadence_and_radius() {
+        let mut g=fixture();
+        let hp=g.hp;
+        g.time=0.89;
+        assert_eq!(phase(&g)["phase"],"idle");
+        g.step(0.02,0.,0.,0.,0.,false);
+        assert_eq!(phase(&g)["phase"],"warning");
+        assert_eq!(g.hp,hp);
+        g.time=1.29;
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!(phase(&g)["phase"],"warning");
+        assert_eq!(g.hp,hp);
+        g.step(0.015,0.,0.,0.,0.,false);
+        assert_eq!(phase(&g)["phase"],"active");
+        assert_eq!(phase(&g)["radius"],30.);
+        assert_eq!(g.hp,hp-7.);
+        g.time=2.19;
+        g.step(0.02,0.,0.,0.,0.,false);
+        assert_eq!(phase(&g)["phase"],"idle");
+        g.traps.clear();
+        assert!(phase(&g).is_null());
+    }
+
+    #[test]
+    fn active_ring_is_exact_and_book_freezes_warning() {
+        let mut g=fixture();
+        let hp=g.hp;
+        g.traps[0]=g.player.add(V::new(1.,0.),30.);
+        g.time=1.315;
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!(phase(&g)["phase"],"active");
+        assert_eq!(g.hp,hp);
+        g.traps[0]=g.player.add(V::new(1.,0.),29.5);
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!(g.hp,hp-7.);
+        g.time=1.1;
+        let paused=phase(&g);
+        assert!(paused["progress"].as_f64().is_some_and(|p|(0.49..0.51).contains(&p)));
+        g.book_open=true;
+        g.step(0.5,0.,0.,0.,0.,false);
+        assert_eq!(phase(&g),paused);
     }
 }

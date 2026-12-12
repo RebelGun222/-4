@@ -4,6 +4,7 @@ const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const DeepDressing = preload("res://deep_dressing.gd")
 const EmberBrazier = preload("res://ember_brazier.gd")
+const FloorTrap = preload("res://floor_trap.gd")
 const FinalArena = preload("res://final_arena.gd")
 const FurnaceStory = preload("res://furnace_story.gd")
 const BellRing = preload("res://bell_ring.gd")
@@ -1314,10 +1315,10 @@ func draw_run() -> void:
 		draw_wall(direction)
 	if is_watchhouse():
 		draw_opening_hearth()
-	for t in state.traps:
-		var p := v(t)
-		var hot: bool = fmod(float(state.time),2.2)>1.3
-		prop("trap_open" if hot else "trap_closed",p,Vector2(70,70))
+	var trap_signal = state.get("floor_trap")
+	if trap_signal != null:
+		for t in state.traps:
+			FloorTrap.draw(self,v(t),int(state.floor),trap_signal)
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
 	var actors: Array = world_props()

@@ -7,6 +7,7 @@ const TICK_LIMIT := 36000
 var target_kind := -1
 var check_frost := false
 var check_heavy := false
+var check_traps := false
 var check_story := false
 var check_trial := false
 var check_fork := false
@@ -186,6 +187,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ranged_bosses := {}
 	var switched_back := false
 	var through_seen := false
+	var trap_phases := {}
 	var frost_seen := false
 	var shatter_seen := false
 	var traces_read := {}
@@ -201,6 +203,20 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		if check_traps:
+			var trap = s.get("floor_trap")
+			if (trap == null) != s.traps.is_empty():
+				push_error("The floor-trap cue must exist exactly in rooms with traps")
+				return false
+			if trap != null:
+				var phase: String = trap.phase
+				if phase not in ["idle","warning","active"] or float(trap.radius) != 30.0 or not (float(trap.progress) >= 0.0 and float(trap.progress) <= 1.0):
+					push_error("The authoritative trap cue is malformed")
+					return false
+				if not trap_phases.has(floor_number): trap_phases[floor_number] = {}
+				if not trap_phases[floor_number].has(phase) and (phase != "warning" or float(trap.progress) >= 0.4):
+					trap_phases[floor_number][phase] = true
+					if capture_dir != "" and not await capture(capture_dir.path_join("trap-%d-%s.png" % [floor_number,phase])): return false
 		if check_heavy and got_weapon and not through_seen and s.hits.any(func(hit): return bool(hit.get("through",false))):
 			through_seen = true
 			if not scene.damage_numbers.any(func(number): return number.get("through",false)):
@@ -547,6 +563,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
+	if check_traps:
+		var saw_all := trap_phases.size() == 3 and trap_phases.values().all(func(phases): return phases.size() == 3)
+		ok = ok and saw_all
+		if saw_all: print("Floor traps: all three states on three floors, victory")
 	if check_heavy:
 		ok = ok and through_seen
 		if through_seen: print("Heavy Crossbow: picked up, swapped, pierced and won")
@@ -587,6 +607,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3 and args[2] == "traps":
+		check_traps = true
+		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
+		return
 	if args.size() >= 3 and args[2] == "fork":
 		check_fork = true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
