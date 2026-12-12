@@ -358,11 +358,40 @@ try {
     Write-Output 'WIN_WINDOW_STAGE: real Space dash spends and refills the HUD gauge'
     Send-Key 0x1b
 
+    Send-Key 0x28 # Down to master
+    Send-Key 0x28 # Down to ambience
+    Save-Frame '13-keyboard-focus'
+    Assert-Color '13-keyboard-focus' 329 372 @(164,208,201)
+    Send-Key 0x0d
+    Save-Frame '13-keyboard-muted'
+    $mix=Get-Content -Raw -LiteralPath $soundPath
+    if ($mix -notmatch '(?m)^ambient=false\s*$') { throw 'Enter did not activate the focused ambience control' }
+    if ((Count-Changed '13-keyboard-focus' '13-keyboard-muted' @(390,365,571,388)) -lt 20) {
+        throw 'Keyboard ambience action did not visibly update its label'
+    }
+    Send-Key 0x26
+    Send-Key 0x26
+    Send-Key 0x26 # Wrap from Continue to Display
+    Send-Key 0x0d
+    Await-Display $true
+    Send-Key 0x0d
+    Await-Display $false
+    Write-Output 'WIN_WINDOW_STAGE: display switched both ways from keyboard focus'
     Send-Click 480 523
     if ($proc.HasExited) { throw 'First exit click skipped confirmation' }
     Save-Frame '13-confirm-exit'
-    Send-Click 480 523
-    if (-not $proc.WaitForExit(8000) -or $proc.ExitCode -ne 0) { throw 'Second click did not close the game cleanly' }
+    Send-Key 0x26 # Up to Controls cancels the pending exit
+    Save-Frame '13-keyboard-cancel-quit'
+    if ((Count-Changed '13-confirm-exit' '13-keyboard-cancel-quit' @(320,554,633,576)) -lt 100) {
+        throw 'Keyboard did not visibly cancel the exit confirmation'
+    }
+    Send-Key 0x28 # Down to Quit again
+    Send-Key 0x0d
+    if ($proc.HasExited) { throw 'First keyboard activation skipped confirmation' }
+    Save-Frame '13-keyboard-confirm-quit'
+    Send-Key 0x0d
+    if (-not $proc.WaitForExit(8000) -or $proc.ExitCode -ne 0) { throw 'Second Enter did not close the game cleanly' }
+    Write-Output 'WIN_WINDOW_STAGE: keyboard pause focus, ambience and safe two-press exit'
     if (-not (Test-Path -LiteralPath $log) -or (Select-String -LiteralPath $log -Pattern 'SCRIPT ERROR|Parse Error|GDExtension missing|^ERROR:')) {
         throw 'Windows game log missing or contains an error'
     }

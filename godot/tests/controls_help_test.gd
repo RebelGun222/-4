@@ -4,10 +4,12 @@ func _initialize() -> void:
 	call_deferred("run")
 	create_timer(8.0).timeout.connect(func(): quit(1))
 
-func key(code: Key) -> void:
+func key(code: Key, reverse: bool=false, repeated: bool=false) -> void:
 	for pressed in [true,false]:
 		var ev := InputEventKey.new()
 		ev.physical_keycode = code
+		ev.shift_pressed = reverse
+		ev.echo = repeated and pressed
 		ev.pressed = pressed
 		root.push_input(ev,true)
 
@@ -74,7 +76,58 @@ func run() -> void:
 	key(KEY_ESCAPE)
 	if scene.paused or scene.controls_open or scene.fire_pending or snap!=str(scene.core.snapshot()):
 		return fail("Second Esc must resume without firing or changing the game state")
-	print("In-game controls: F1, Esc, click, frozen combat, name book and quit confirmation verified")
+	key(KEY_ESCAPE)
+	key(KEY_TAB)
+	key(KEY_ENTER)
+	if not scene.paused or scene.master_level!=70:
+		return fail("Tab and Enter must change Master without resuming the fight")
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	if scene.ambient_enabled or not scene.paused:
+		return fail("Down and Enter must toggle ambience")
+	key(KEY_TAB)
+	key(KEY_ENTER)
+	if scene.effects_level!=70 or not scene.paused:
+		return fail("Tab and Enter must change effects")
+	key(KEY_TAB)
+	key(KEY_ENTER)
+	if not scene.controls_open:
+		return fail("Enter must open focused Controls")
+	key(KEY_ENTER)
+	if scene.controls_open or not scene.paused:
+		return fail("Enter must dismiss controls without resuming combat")
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	if not scene.confirm_quit or scene.quitting:
+		return fail("First Enter on Quit must only ask for confirmation")
+	key(KEY_ENTER,false,true)
+	if not scene.confirm_quit or scene.quitting:
+		return fail("Held Enter cannot confirm Quit")
+	key(KEY_TAB)
+	if scene.confirm_quit or scene.quitting:
+		return fail("Moving away from Quit must cancel confirmation")
+	key(KEY_TAB)
+	key(KEY_TAB,true)
+	key(KEY_TAB,true)
+	key(KEY_UP)
+	key(KEY_ENTER)
+	if not scene.controls_open or scene.quitting:
+		return fail("Reverse Tab and Up must wrap to the expected item")
+	key(KEY_ESCAPE)
+	key(KEY_DOWN)
+	key(KEY_DOWN)
+	key(KEY_DOWN)
+	key(KEY_ENTER)
+	if scene.paused or scene.fire_pending or snap!=str(scene.core.snapshot()):
+		return fail("Focused Continue must resume without firing or changing the freeze snapshot")
+	key(KEY_TAB)
+	key(KEY_ENTER)
+	if not scene.floor_chart_open or not scene.paused or scene.fire_pending:
+		return fail("Enter in the chart must not activate a hidden pause item")
+	key(KEY_TAB)
+	if scene.floor_chart_open or scene.paused or scene.fire_pending or scene.state.mode!="run":
+		return fail("Tab must still close the chart without firing")
+	print("In-game controls: keyboard focus, volume, ambience, modal isolation and safe exit verified")
 	scene.queue_free()
 	await process_frame
 	quit(0)

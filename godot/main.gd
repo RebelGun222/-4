@@ -102,7 +102,7 @@ const BOOK_DEFER := Rect2(340,430,280,44)
 var book_press := ""
 var book_click_rect := Rect2()
 
-const PAUSE_PANEL := Rect2(298,130,364,472)
+const PAUSE_PANEL := Rect2(298,130,364,503)
 const PAUSE_RESUME := Rect2(340,195,280,44)
 const PAUSE_MASTER := Rect2(340,250,280,40)
 const PAUSE_AMBIENCE := Rect2(340,300,280,40)
@@ -111,6 +111,10 @@ const PAUSE_CONTROLS := Rect2(340,401,280,41)
 const VOLUME_LEVELS := [100,70,40,0]
 const PAUSE_QUIT := Rect2(340,453,280,46)
 const PAUSE_DISPLAY := Rect2(340,544,280,42)
+enum PauseAction {RESUME, MASTER, AMBIENCE, EFFECTS, CONTROLS, QUIT, DISPLAY}
+const PAUSE_BUTTONS := [PAUSE_RESUME,PAUSE_MASTER,PAUSE_AMBIENCE,PAUSE_EFFECTS,PAUSE_CONTROLS,PAUSE_QUIT,PAUSE_DISPLAY]
+const PAUSE_FOCUS_COLOR := Color("#a4d0c9")
+var pause_selection: int = PauseAction.RESUME
 const CONTROLS_BACK := Rect2(340,502,280,43)
 const CONTROLS_PANEL := Rect2(220,118,520,451)
 const CONTROLS_KEY_X := 256.0
@@ -378,6 +382,7 @@ func read_movement() -> Vector2:
 func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
+	pause_selection=PauseAction.RESUME
 	controls_open=false
 	floor_chart_open=false
 	bell_audio.stream_paused = paused
@@ -390,10 +395,29 @@ func toggle_pause() -> void:
 	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	queue_redraw()
 
+func select_pause_action(index: int) -> void:
+	pause_selection = posmod(index,PAUSE_BUTTONS.size())
+	if pause_selection!=PauseAction.QUIT: confirm_quit=false
+	queue_redraw()
+
+func activate_pause_action(index: int) -> void:
+	select_pause_action(index)
+	match pause_selection:
+		PauseAction.RESUME: toggle_pause()
+		PauseAction.MASTER: cycle_master_preference()
+		PauseAction.AMBIENCE: toggle_ambient_preference()
+		PauseAction.EFFECTS: cycle_effects_preference()
+		PauseAction.CONTROLS: set_controls_open(true)
+		PauseAction.QUIT:
+			if confirm_quit: quit_after_audio()
+			else: confirm_quit=true
+		PauseAction.DISPLAY: toggle_display_choice()
+
 func set_controls_open(value: bool) -> void:
 	if state.get("mode")!="run" or state.get("book_open",false): return
 	if value and not paused: toggle_pause()
 	controls_open=value
+	pause_selection=PauseAction.CONTROLS
 	confirm_quit=false
 	fire_pending=false
 	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -415,6 +439,7 @@ func _notification(what: int) -> void:
 			core.command("close_book")
 			refresh()
 		paused=true
+		pause_selection=PauseAction.RESUME
 		bell_audio.stream_paused = true
 		sluice_audio.stream_paused = true
 		furnace_audio.stream_paused = true
@@ -590,21 +615,11 @@ func _input(event: InputEvent) -> void:
 			if FLOOR_CHART_CLOSE.has_point(mouse): toggle_pause()
 		elif controls_open:
 			if CONTROLS_BACK.has_point(mouse): set_controls_open(false)
-		elif PAUSE_RESUME.has_point(mouse):
-			toggle_pause()
-		elif PAUSE_CONTROLS.has_point(mouse):
-			set_controls_open(true)
-		elif PAUSE_QUIT.has_point(mouse):
-			if confirm_quit: quit_after_audio()
-			else: confirm_quit=true
-		elif PAUSE_MASTER.has_point(mouse):
-			cycle_master_preference()
-		elif PAUSE_AMBIENCE.has_point(mouse):
-			toggle_ambient_preference()
-		elif PAUSE_EFFECTS.has_point(mouse):
-			cycle_effects_preference()
-		elif PAUSE_DISPLAY.has_point(mouse):
-			toggle_display_choice()
+		else:
+			for idx in PAUSE_BUTTONS.size():
+				if PAUSE_BUTTONS[idx].has_point(mouse):
+					activate_pause_action(idx)
+					break
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
 		queue_redraw()
@@ -681,10 +696,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		else: toggle_pause()
 		return
 	if paused:
-		if not controls_open:
+		if controls_open:
+			if event.physical_keycode in [KEY_ENTER,KEY_KP_ENTER]: set_controls_open(false)
+		else:
 			match event.physical_keycode:
-				KEY_M: cycle_effects_preference()
-				KEY_V: cycle_master_preference()
+				KEY_UP: select_pause_action(pause_selection-1)
+				KEY_DOWN: select_pause_action(pause_selection+1)
+				KEY_TAB: select_pause_action(pause_selection+(-1 if event.shift_pressed else 1))
+				KEY_ENTER, KEY_KP_ENTER: activate_pause_action(pause_selection)
+				KEY_M: activate_pause_action(PauseAction.EFFECTS)
+				KEY_V: activate_pause_action(PauseAction.MASTER)
+		get_viewport().set_input_as_handled()
 		return
 	var action := ""
 	match event.physical_keycode:
@@ -2313,6 +2335,12 @@ func draw_pause() -> void:
 	elif audio_preference_error: txt("Настройка действует до выхода.",Vector2(320,520),14,PALE)
 	draw_menu_button(PAUSE_DISPLAY,"В окно · F11" if is_fullscreen() else "Во весь экран · F11")
 	if display_preference_error: txt("Режим действует до выхода.",Vector2(320,597),13,PALE)
+	var focused: Rect2 = PAUSE_BUTTONS[pause_selection]
+	var left := focused.position.x
+	var mid := focused.get_center().y
+	draw_rect(focused.grow(3),PAUSE_FOCUS_COLOR,false,1.5,true)
+	draw_colored_polygon(PackedVector2Array([Vector2(left-13,mid-5),Vector2(left-5,mid),Vector2(left-13,mid+5)]),PAUSE_FOCUS_COLOR)
+	txt("↑ ↓ / Tab · выбрать     Enter · применить",Vector2(332,624),14,PALE)
 
 func draw_controls_card() -> void:
 	draw_rect(CONTROLS_PANEL,Color("#211b2a"))
@@ -2325,7 +2353,7 @@ func draw_controls_card() -> void:
 		txt(CONTROLS_ROWS[i][0],Vector2(CONTROLS_KEY_X,y),16,GOLD)
 		txt(CONTROLS_ROWS[i][1],Vector2(CONTROLS_DESC_X,y),16,PALE)
 	draw_line(Vector2(CONTROLS_KEY_X,467),Vector2(704,467),Color("#66514a"),1)
-	draw_menu_button(CONTROLS_BACK,"В меню паузы · Esc")
+	draw_menu_button(CONTROLS_BACK,"В меню паузы · Enter / Esc")
 
 func _process(_delta: float) -> void:
 	if paused or state.get("book_open") or state.get("mode")!="run": queue_redraw()
