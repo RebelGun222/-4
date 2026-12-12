@@ -55,6 +55,9 @@ var save_path := "user://watch.cfg"
 var clock: float = 0.0
 var mode_started: float = 0.0
 var cover_hint_until := -1.0
+var first_combat_tip := ""
+var first_combat_tip_until := -1.0
+var first_combat_seen := {}
 var hero_action: String = ""
 var hero_started: float = 0.0
 var hero_duration: float = 0.0
@@ -647,6 +650,8 @@ func update_visuals(previous: Dictionary) -> void:
 		damage_numbers.clear()
 		hit_sparks.clear()
 		cover_hint_until = -1.0
+		first_combat_tip = ""
+		first_combat_seen.clear()
 		return
 	if state.mode != "run":
 		return
@@ -660,6 +665,7 @@ func update_visuals(previous: Dictionary) -> void:
 		damage_numbers.clear()
 		hit_sparks.clear()
 		cover_hint_until = -1.0
+		first_combat_tip = ""
 		return
 	var p := v(state.player)
 	if state.time>previous.time:
@@ -667,6 +673,7 @@ func update_visuals(previous: Dictionary) -> void:
 	if int(state.release_id)!=int(previous.release_id) and int(state.weapon.kind)==1:
 		add_fx("rune",v(state.strike_origin)+Vector2(0,10),Vector2(90,52),0.30)
 	if float(state.dash)>float(previous.dash)+0.02:
+		first_combat_tip = ""
 		dash_from = v(previous.player)
 		dash_to = p
 		start_hero("dash",0.20)
@@ -692,6 +699,7 @@ func update_visuals(previous: Dictionary) -> void:
 			var counter := bool(hit.get("counter",false))
 			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed),"shatter":cracked,"through":through,"counter":counter})
 			hit_sparks.append({"p":hp,"started":clock,"shatter":cracked,"through":through,"counter":counter})
+	if float(state.time)>float(previous.time): update_first_combat_tip()
 	var old_enemies: Dictionary = {}
 	for e in previous.enemies:
 		old_enemies[int(e.id)] = e
@@ -1738,6 +1746,40 @@ func hearth_shelter_note() -> String:
 		return "У очага тихо. Выйди из света или ударь, чтобы начать бой."
 	return "Выйди из света или ударь, когда будешь готов к бою."
 
+func update_first_combat_tip() -> void:
+	if not is_watchhouse() or paused or state.get("book_open",false) or state.get("hearth_shelter")!=null or bool(room_data().get("cleared",true)) or clock<cover_hint_until:
+		return
+	var active := first_combat_tip if clock<first_combat_tip_until else ""
+	if active=="melee": return
+	var player := v(state.player)
+	# Read the existing visible danger areas, without inventing a second hitbox.
+	if not first_combat_seen.has("melee"):
+		for enemy in state.enemies:
+			var mark = enemy.get("melee")
+			if int(enemy.kind)==0 and mark!=null and Geometry2D.is_point_in_polygon(player,melee_polygon(mark)):
+				remember_first_combat_tip("melee")
+				return
+	if active!="" or first_combat_seen.has("ranged"): return
+	for enemy in state.enemies:
+		if int(enemy.kind)!=1: continue
+		for ray in ranged_marks(enemy):
+			if Geometry2D.get_closest_point_to_segment(player,ray[0],ray[1]).distance_to(player)<=17.0:
+				remember_first_combat_tip("ranged")
+				return
+
+func remember_first_combat_tip(kind: String) -> void:
+	first_combat_tip = kind
+	first_combat_tip_until = clock+1.65
+	first_combat_seen[kind]=true
+
+func first_combat_note() -> String:
+	if not is_watchhouse() or paused or state.get("book_open",false) or clock>=first_combat_tip_until or bool(room_data().get("cleared",true)):
+		return ""
+	match first_combat_tip:
+		"melee": return "Против крюка Плетённика: выйди за дугу удара."
+		"ranged": return "От выстрела Соляницы: Space, рывок поперёк линии."
+	return ""
+
 func watchhouse_note() -> String:
 	if not is_watchhouse() or state.get("book_open",false):
 		return ""
@@ -1754,6 +1796,8 @@ func watchhouse_note() -> String:
 	var shelter := hearth_shelter_note()
 	if not shelter.is_empty(): return shelter
 	if clock<cover_hint_until: return "Ящик принял выстрел. Под огнём доски ломаются."
+	var combat := first_combat_note()
+	if not combat.is_empty(): return combat
 	if int(state.get("release_id",0))==0 and not opening_prompt().is_empty():
 		return "У очага лежит лист. Прочитай его или отбейся."
 	return "ЛКМ · удар по курсору. Space · рывок из-под удара."
@@ -1887,7 +1931,10 @@ func opening_prompt() -> String:
 		return ""
 	if state.get("name_fate") != "found" or state.get("book_open",false) or paused:
 		return ""
-	return "B  ·  Прочитать лист" if state.get("near_name",false) else "Лист у очага"
+	if state.get("near_name",false): return "B  ·  Прочитать лист"
+	if state.get("hearth_shelter") != null or bool(room_data().get("cleared",false)):
+		return "Лист у очага"
+	return ""
 
 func draw_opening_hearth() -> void:
 	var hold = state.get("hearth_shelter")

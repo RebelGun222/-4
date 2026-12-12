@@ -17,6 +17,8 @@ func run() -> void:
 	for evade in [false,true]:
 		var scene = load("res://main.tscn").instantiate()
 		root.add_child(scene)
+		scene.floor_audio_enabled = false
+		scene.hit_audio_enabled = false
 		scene.set_physics_process(false)
 		scene.core.command("start:1A")
 		# Start the encounter with an ordinary swing away from the enemies.
@@ -40,6 +42,12 @@ func run() -> void:
 			if not mark.is_empty(): break
 			step(scene,player.direction_to(nearest) if best>25.0*25.0 else Vector2.ZERO)
 		if mark.is_empty() or scene.state.hp!=100.0: return fail("No melee warning before first damage")
+		if not scene.has_method("first_combat_note") or not "дугу" in scene.first_combat_note():
+			return fail("First melee windup targeting the player needs a step-out lesson")
+		if scene.font.get_string_size(scene.first_combat_note(),HORIZONTAL_ALIGNMENT_LEFT,-1,18).x>890.0:
+			return fail("A lesson cannot overflow the footer")
+		if not scene.state.near_name and not scene.opening_prompt().is_empty():
+			return fail("A distant Book label must not compete with combat")
 		var points: PackedVector2Array = scene.melee_polygon(mark)
 		var origin: Vector2 = scene.v(mark.origin)
 		var aim: Vector2 = scene.v(mark.aim)
@@ -59,6 +67,9 @@ func run() -> void:
 			var out := Vector2(-aim.y,aim.x)
 			scene.core.command("dash:%f:%f" % [out.x,out.y])
 			scene.refresh()
+			if not scene.first_combat_note().is_empty():
+				return fail("The lesson must clear immediately with the dash")
+
 		for tick in range(ceili(float(mark.remaining)/DT)+1):
 			step(scene)
 		var expected := 100.0 if evade else 93.0

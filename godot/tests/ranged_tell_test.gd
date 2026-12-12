@@ -25,6 +25,8 @@ func run() -> void:
 		if not caster.is_empty(): break
 	if caster.is_empty() or not scene.state.shots.is_empty():
 		return fail("First caster never warned before firing")
+	if not scene.has_method("first_combat_note") or not "поперёк" in scene.first_combat_note() or not "Space" in scene.hud_note():
+		return fail("First targeted caster windup needs a readable sidestep lesson")
 	var marker: Array = scene.ranged_marks(caster)
 	if marker.size()!=1:
 		return fail("Caster must have one readable line")
@@ -40,6 +42,13 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		if root.get_texture().get_image().save_png(args[capture+1])!=OK:
 			return fail("Could not capture ranged tell")
+	scene.toggle_pause()
+	if not scene.first_combat_note().is_empty(): return fail("Pause must hide a lesson without changing the run")
+	scene.toggle_pause()
+	if not "поперёк" in scene.first_combat_note(): return fail("Resume must preserve the remaining lesson time")
+	scene.clock+=1.8
+	scene.update_first_combat_tip()
+	if not scene.first_combat_note().is_empty(): return fail("The same windup must not extend or replay its lesson")
 	for tick in 35:
 		scene.core.step(1.0/60.0,Vector2.LEFT,Vector2(500,300),false)
 		scene.refresh()

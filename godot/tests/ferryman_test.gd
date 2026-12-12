@@ -99,11 +99,13 @@ func run() -> void:
 		return fail("Expected dash bank to the left")
 	if not await capture(args,"dash"): return fail("Could not capture dash")
 	var hurt_seen := false
+	var learned_while_alive: bool = not scene.first_combat_seen.is_empty()
 	for tick in range(3600):
 		scene.core.step(1.0/60.0,Vector2.ZERO,Vector2(750,400),false)
 		scene.clock+=1.0/60.0
 		scene.refresh()
 		if scene.state.mode=="dead": break
+		learned_while_alive = learned_while_alive or not scene.first_combat_seen.is_empty()
 		if not hurt_seen and scene.ferryman_pose().clip=="hurt":
 			hurt_seen=true
 			if not await capture(args,"hurt"): return fail("Could not capture damage reaction")
@@ -134,9 +136,13 @@ func run() -> void:
 	scene.refresh()
 	if scene.run_result_lines(scene.state)!=report:
 		return fail("Result time and reserve must not drift after defeat")
+	if not learned_while_alive: return fail("The old run must actually have seen a first-fight lesson")
 	key(KEY_T)
 	if scene.state.mode!="run" or scene.state.seed_text!=seed or int(scene.state.bank)!=wallet:
 		return fail("T must start a new run on the same map without duplicate bank rewards")
+	if not scene.first_combat_seen.is_empty() or not scene.first_combat_note().is_empty():
+		return fail("Retry must reset the combat lessons without changing the map")
+
 	scene.core.step(0.05,Vector2.ZERO,Vector2.RIGHT,false)
 	scene.refresh()
 	var elapsed: float = scene.state.time
