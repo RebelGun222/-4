@@ -1,0 +1,105 @@
+extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("run")
+	create_timer(10).timeout.connect(func(): quit(1))
+
+func key(code: Key, echo := false) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode=code
+	ev.pressed=true
+	ev.echo=echo
+	root.push_input(ev,true)
+	ev=InputEventKey.new()
+	ev.physical_keycode=code
+	ev.pressed=false
+	root.push_input(ev,true)
+
+func mouse(scene, point: Vector2, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.position=scene.get_global_transform_with_canvas()*point
+	ev.global_position=ev.position
+	ev.pressed=pressed
+	ev.button_index=MOUSE_BUTTON_LEFT
+	root.push_input(ev,true)
+
+func fail(message: String) -> void:
+	push_error(message)
+	quit(1)
+
+func run() -> void:
+	var scene = load("res://main.tscn").instantiate()
+	scene.save_path=""
+	scene.audio_preferences_path=""
+	scene.floor_audio_enabled=false
+	root.add_child(scene)
+	scene.set_physics_process(false)
+	key(KEY_TAB)
+	if scene.state.mode!="hub" or scene.paused: return fail("Tab disturbed title")
+	scene.core.command("start:1A")
+	scene.refresh()
+	key(KEY_B)
+	key(KEY_TAB)
+	if not scene.state.book_open or scene.paused: return fail("Chart stole book")
+	key(KEY_ESCAPE)
+	key(KEY_ESCAPE)
+	key(KEY_TAB)
+	if not scene.paused: return fail("Tab interfered with existing pause")
+	key(KEY_ESCAPE)
+	for title in ["Этаж 3 · После боя","Этаж 1 · У очага","Этаж 2 · В бою"]:
+		var title_width: float = scene.font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x
+		if title_width+15 >= 134: return fail("HUD title crowds Tab shortcut")
+	var before: String = scene.core.snapshot()
+	var time: float = scene.clock
+	key(KEY_TAB)
+	if not scene.paused or not ("floor_chart_open" in scene) or not scene.floor_chart_open:
+		return fail("Tab did not open floor chart")
+	key(KEY_TAB,true)
+	key(KEY_F1)
+	key(KEY_SPACE)
+	key(KEY_Q)
+	key(KEY_E)
+	key(KEY_R)
+	key(KEY_ENTER)
+	mouse(scene,scene.PAUSE_RESUME.get_center(),true)
+	mouse(scene,scene.PAUSE_RESUME.get_center(),false)
+	scene._physics_process(0.2)
+	if not scene.floor_chart_open or scene.controls_open or scene.fire_pending or scene.core.snapshot()!=before or scene.clock!=time:
+		return fail("Chart leaked keys or mouse into combat")
+	var visible: Dictionary = scene.minimap_centers(scene.state.map,int(scene.state.room))
+	var bounds: Rect2 = scene.FLOOR_CHART_GRID
+	var expanded: Dictionary = scene.map_centers(scene.state.map,int(scene.state.room),bounds,55.0)
+	if visible.size() >= scene.state.map.size() or visible.keys()!=expanded.keys():
+		return fail("Chart must not reveal undiscovered rooms")
+	for p in expanded.values():
+		if not bounds.grow(-10).has_point(p): return fail("Chart nodes overflow grid")
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		await process_frame
+		await RenderingServer.frame_post_draw
+		if root.get_texture().get_image().save_png(args[0])!=OK: return fail("Chart capture failed")
+	key(KEY_ESCAPE)
+	if scene.paused or scene.floor_chart_open or scene.fire_pending or scene.core.snapshot()!=before:
+		return fail("Esc must resume without changing run snapshot")
+	var map_point: Vector2 = scene.MINIMAP_PANEL.get_center()
+	mouse(scene,map_point,true)
+	if not scene.floor_chart_open or scene.fire_pending: return fail("Chart click fired a weapon")
+	mouse(scene,map_point,false)
+	var back: Vector2 = scene.FLOOR_CHART_CLOSE.get_center()
+	mouse(scene,back,true)
+	if scene.paused or scene.floor_chart_open or scene.fire_pending or not scene.suppress_fire:
+		return fail("Chart close click leaked while held")
+	mouse(scene,back,false)
+	if scene.suppress_fire: return fail("Releasing chart click should clear fire guard")
+	key(KEY_TAB)
+	scene._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if not scene.paused or scene.floor_chart_open: return fail("Focus loss must return to pause, not combat")
+	key(KEY_ESCAPE)
+	if scene.paused: return fail("Pause no longer resumes after chart")
+	key(KEY_TAB)
+	key(KEY_TAB)
+	if scene.paused or scene.floor_chart_open: return fail("Tab did not close chart")
+	print("Floor chart: Tab, clicks, no input leak, fog parity and focus loss verified")
+	scene.queue_free()
+	await process_frame
+	quit(0)

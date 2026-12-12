@@ -210,6 +210,19 @@ try {
     Send-Key 0x1b
     Save-Frame '08-book-closed'
     Assert-Color '08-book-closed' 35 30 @(21,28,34)
+    Send-Key 0x09 # Tab
+    Save-Frame '08a-floor-chart-key'
+    Assert-Color '08a-floor-chart-key' 150 153 @(21,33,38)
+    Send-Key 0x1b
+    Send-Click 846 60
+    Save-Frame '08b-floor-chart-mouse'
+    Assert-Color '08b-floor-chart-mouse' 150 153 @(21,33,38)
+    Send-Click 478 600
+    Save-Frame '08c-floor-chart-closed'
+    Assert-Color '08c-floor-chart-closed' 35 30 @(21,28,34)
+    $afterChart=Count-Cue '08c-floor-chart-closed' $true
+    if ($afterChart -lt $ring/2) { throw 'Floor chart click fired weapon while returning to hearth' }
+    Write-Output 'WIN_WINDOW_STAGE: floor chart via Tab and mouse; Escape and click closed without firing'
     Send-Click 500 250
     Save-Frame '09-combat'
     $cleared=Count-Cue '09-combat' $true

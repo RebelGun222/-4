@@ -23,6 +23,9 @@ const GREEN := Color("#7db79a")
 const INK := Color("#13181d")
 const ROOM_OFFSET_Y := 52.0
 const MINIMAP_PANEL := Rect2(775,8-ROOM_OFFSET_Y,161,111)
+const FLOOR_CHART_PANEL := Rect2(142,80,676,510)
+const FLOOR_CHART_GRID := Rect2(164,159,463,347)
+const FLOOR_CHART_CLOSE := Rect2(310,531,340,42)
 const FINAL_BOSS_PANEL := Rect2(634,580,302,48)
 const FERRYMAN_CELL_SIZE := Vector2(82,82)
 const DARYA_SPRITE: Texture2D = preload("res://assets/darya_forge.webp")
@@ -66,6 +69,7 @@ var smoke_ticks: int = -1
 var debug_hitboxes: bool = false
 var paused := false
 var controls_open := false
+var floor_chart_open := false
 var fire_pending := false
 var suppress_fire := false
 const MENU_ACTION := Rect2(414,379,250,45)
@@ -97,6 +101,7 @@ const CONTROLS_ROWS := [
 	["R","Перезарядить арбалет"],
 	["Q","Выпить отвар"],
 	["B / F","Прочитать лист / поговорить"],
+	["Tab","Карта текущего этажа"],
 ]
 var confirm_quit := false
 var quitting := false
@@ -160,6 +165,7 @@ func refresh() -> void:
 	if state.get("mode")!="run":
 		paused=false
 		controls_open=false
+		floor_chart_open=false
 		confirm_quit=false
 		fire_pending=false
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
@@ -257,6 +263,7 @@ func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
 	controls_open=false
+	floor_chart_open=false
 	bell_audio.stream_paused = paused
 	hit_audio.suspend(paused)
 	apply_ambient_pause()
@@ -274,7 +281,17 @@ func set_controls_open(value: bool) -> void:
 	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	queue_redraw()
 
+func open_floor_chart() -> void:
+	if paused or state.get("mode")!="run" or state.get("book_open",false): return
+	toggle_pause()
+	floor_chart_open=true
+
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and floor_chart_open:
+		floor_chart_open=false
+		suppress_fire=true
+		queue_redraw()
+		return
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and state.get("mode")=="run" and not paused:
 		if state.get("book_open"):
 			core.command("close_book")
@@ -413,7 +430,9 @@ func _input(event: InputEvent) -> void:
 		suppress_fire=true
 		return
 	if paused:
-		if controls_open:
+		if floor_chart_open:
+			if FLOOR_CHART_CLOSE.has_point(mouse): toggle_pause()
+		elif controls_open:
 			if CONTROLS_BACK.has_point(mouse): set_controls_open(false)
 		elif PAUSE_RESUME.has_point(mouse):
 			toggle_pause()
@@ -438,6 +457,10 @@ func _input(event: InputEvent) -> void:
 		elif menu_action_rect().has_point(mouse):
 			core.command("start" if state.get("mode")=="hub" else "hub")
 			refresh()
+		suppress_fire=true
+		get_viewport().set_input_as_handled()
+	elif MINIMAP_PANEL.has_point(mouse):
+		open_floor_chart()
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
 	else:
@@ -483,6 +506,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		fire_pending=false
 		core.command("book")
 		refresh()
+		return
+	if floor_chart_open:
+		if event.physical_keycode in [KEY_TAB,KEY_ESCAPE]: toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if not paused and state.get("mode")=="run" and event.physical_keycode==KEY_TAB:
+		open_floor_chart()
+		get_viewport().set_input_as_handled()
 		return
 	if state.get("mode")=="run" and event.physical_keycode==KEY_F1:
 		set_controls_open(not controls_open)
@@ -1458,6 +1489,11 @@ func draw_effect(fx: Dictionary) -> void:
 
 # Fit the discovered shape without anchoring it on the current room.
 func minimap_centers(map: Array, current_index: int) -> Dictionary:
+	var centers := map_centers(map,current_index,Rect2(MINIMAP_PANEL.position+Vector2(0,20),MINIMAP_PANEL.size-Vector2(0,26)),22.0)
+	if centers.size()==1: centers[current_index]=MINIMAP_PANEL.get_center()
+	return centers
+
+func map_centers(map: Array, current_index: int, bounds: Rect2, max_cell: float) -> Dictionary:
 	var neighbours := PackedInt32Array(map[current_index].doors)
 	var coords := {}
 	var low := Vector2.INF
@@ -1471,11 +1507,11 @@ func minimap_centers(map: Array, current_index: int) -> Dictionary:
 		low = low.min(point)
 		high = high.max(point)
 	var span := high-low
-	var usable := MINIMAP_PANEL.size-Vector2(24,41)
-	var cell := minf(22.0,minf(usable.x/maxf(span.x,1.0),usable.y/maxf(span.y,1.0)))
+	var usable := bounds.size-Vector2(24,15)
+	var cell := minf(max_cell,minf(usable.x/maxf(span.x,1.0),usable.y/maxf(span.y,1.0)))
 	var center := (high+low)*0.5
 	for i in coords:
-		coords[i] = MINIMAP_PANEL.get_center()+(Vector2.ZERO if span.is_zero_approx() else Vector2(0,7))+(coords[i]-center)*cell
+		coords[i] = bounds.get_center()+(coords[i]-center)*cell
 	return coords
 
 func minimap_edges(map: Array, centers: Dictionary, current: int, keys: int) -> Array:
@@ -1520,7 +1556,7 @@ func draw_map_room(room: Dictionary, point: Vector2, radius: float, active: bool
 	draw_rect(rect,fill)
 	draw_rect(rect,outline,false,1.0)
 	var symbol := Color("#e9d5aa") if room.visited else Color("#b0ab97")
-	var scale := clampf(inset/4.0,0.55,1.0)
+	var scale := clampf(inset/4.0,0.55,2.05)
 	match int(room.kind):
 		1:
 			draw_colored_polygon(PackedVector2Array([point+Vector2.UP*3.2*scale,point+Vector2.RIGHT*3.0*scale,point+Vector2.DOWN*3.2*scale,point+Vector2.LEFT*3.0*scale]),symbol)
@@ -1542,7 +1578,8 @@ func draw_minimap() -> void:
 	var label := "Этаж %d · %s" % [int(state.floor),"После боя" if state.map[current].cleared else "В бою"]
 	if state.get("hearth_shelter") != null: label = "Этаж %d · У очага" % int(state.floor)
 	var title_pos := MINIMAP_PANEL.position+Vector2(10,15)
-	txt(label,title_pos,13,Color("#e1cba5"))
+	txt(label,title_pos,12,Color("#e1cba5"))
+	txt("Tab",MINIMAP_PANEL.position+Vector2(134,15),12,PALE)
 	draw_line(MINIMAP_PANEL.position+Vector2(8,21),MINIMAP_PANEL.position+Vector2(MINIMAP_PANEL.size.x-8,21),Color("#474b46"),1)
 	var edges := minimap_edges(state.map,centers,current,int(state.keys))
 	var cell := 22.0
@@ -1550,6 +1587,37 @@ func draw_minimap() -> void:
 	var radius := clampf(cell*0.36,2.5,5.0)
 	for edge in edges: draw_map_link(centers[edge.a],centers[edge.b],edge.status,radius)
 	for i in centers: draw_map_room(state.map[i],centers[i],radius,i==current)
+
+func draw_floor_chart() -> void:
+	draw_rect(FLOOR_CHART_PANEL,Color("#152126"))
+	draw_rect(FLOOR_CHART_PANEL,Color("#796d54"),false,1.5)
+	txt("Карта · Этаж %d" % int(state.floor),Vector2(164,119),28,PALE)
+	txt("Забег на паузе",Vector2(164,143),14,Color("#a4b5ad"))
+	draw_rect(FLOOR_CHART_GRID,Color("#111a1d"))
+	draw_rect(FLOOR_CHART_GRID,Color("#43534e"),false)
+	var current := int(state.room)
+	var centers := map_centers(state.map,current,FLOOR_CHART_GRID.grow(-14),55.0)
+	var edges := minimap_edges(state.map,centers,current,int(state.keys))
+	var cell := 55.0
+	for edge in edges: cell = minf(cell,centers[edge.a].distance_to(centers[edge.b]))
+	var radius := clampf(cell*0.29,6.0,12.0)
+	for edge in edges: draw_map_link(centers[edge.a],centers[edge.b],edge.status,radius)
+	for i in centers: draw_map_room(state.map[i],centers[i],radius,i==current)
+
+	txt("Обозначения",Vector2(650,181),17,GOLD)
+	var rooms := ["Вы здесь","Кладовая","Кузница","Босс"]
+	for i in rooms.size():
+		var y := 208.0+float(i)*28.0
+		draw_map_room({"visited":true,"cleared":false,"kind":i},Vector2(658,y),8.0,i==0)
+		txt(rooms[i],Vector2(680,y+5),15)
+	draw_line(Vector2(647,322),Vector2(791,322),Color("#43534e"))
+	var doors := ["Открыто","Идёт бой","Нужен ключ","Ключ есть"]
+	var statuses := ["open","combat","locked","key_ready"]
+	for i in doors.size():
+		var y := 350.0+float(i)*31.0
+		draw_map_link(Vector2(646,y),Vector2(669,y),statuses[i],7.0)
+		txt(doors[i],Vector2(680,y+5),15)
+	draw_menu_button(FLOOR_CHART_CLOSE,"Вернуться в игру · Tab / Esc")
 
 func draw_final_boss_hud() -> void:
 	for enemy in state.enemies:
@@ -1838,6 +1906,9 @@ func draw_name_book() -> void:
 
 func draw_pause() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.78))
+	if floor_chart_open:
+		draw_floor_chart()
+		return
 	if controls_open:
 		draw_controls_card()
 		return
@@ -1859,7 +1930,7 @@ func draw_controls_card() -> void:
 	txt("Забег на паузе",Vector2(CONTROLS_KEY_X,196),16,Color("#b5a89c"))
 	draw_line(Vector2(CONTROLS_KEY_X,213),Vector2(704,213),Color("#66514a"),1)
 	for i in CONTROLS_ROWS.size():
-		var y := 243.0+float(i)*33.0
+		var y := 243.0+float(i)*30.0
 		txt(CONTROLS_ROWS[i][0],Vector2(CONTROLS_KEY_X,y),16,GOLD)
 		txt(CONTROLS_ROWS[i][1],Vector2(CONTROLS_DESC_X,y),16,PALE)
 	draw_line(Vector2(CONTROLS_KEY_X,467),Vector2(704,467),Color("#66514a"),1)
