@@ -176,6 +176,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var salt_tells := {}
 	var sluice_phases := {}
 	var heard_sluice: Array[String] = []
+	var heard_furnace: Array[String] = []
+	scene.furnace_audio.cued.connect(func(cue: String): heard_furnace.append(cue))
 	scene.sluice_audio.cued.connect(func(cue: String): heard_sluice.append(cue))
 	var counters := 0
 	var saw_bell_warning := false
@@ -688,7 +690,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if frost_seen and shatter_seen:
 			print("Frost wand: found, equipped, marked, shattered and won")
 	if check_fork:
-		ok = ok and fork_warning and fork_impact
+		var fork_cue := heard_furnace.find("warning_fork")
+		var sounds_right := fork_cue>=0 and fork_cue+1<heard_furnace.size() and heard_furnace[fork_cue+1]=="impact"
+		ok = ok and fork_warning and fork_impact and sounds_right
+		if sounds_right: print("Live Furnace audio: double warning and one active impact")
 		if fork_warning and fork_impact:
 			print("Live Furnace: transitioned, warned both bands, resolved impact and won")
 	if check_trial:
@@ -723,6 +728,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		else: click(scene,scene.menu_action_rect().get_center())
 		ok = scene.state.mode == "hub" and scene.state.bank == s.bank and not scene.fire_pending
 	scene.sluice_audio.stop()
+	scene.furnace_audio.stop()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(scene.save_path))
 	root.remove_child(scene)
 	scene.queue_free()

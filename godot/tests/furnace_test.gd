@@ -42,6 +42,9 @@ func run() -> void:
 	scene.core.command("start:1A")
 	scene.refresh()
 	var defaults: Dictionary = scene.state.duplicate(true)
+	if not scene.has_method("update_furnace_audio"):
+		return fail("Missing Furnace sound driven by attack snapshots")
+
 	if not scene.has_method("furnace_hall_heat") or scene.furnace_hall_heat()!=-1.0:
 		return fail("Final chamber panorama must be exclusive to the Furnace")
 
@@ -94,5 +97,78 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		if root.get_texture().get_image().save_png(args[1].path_join("furnace-collapse.png"))!=OK:
 			return fail("Could not capture collapsed furnace fixture")
+	if not await verify_audio(scene,defaults,args[0]): return
+	scene.queue_free()
+	await create_timer(0.18).timeout
 	print("Furnace poses, floor warning and impact agree with the core snapshots")
 	quit(0)
+
+func audio_state(defaults: Dictionary, directory: String, file: String) -> Dictionary:
+	var state := defaults.duplicate(true)
+	var fixture = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join(file+".json")))
+	if not fixture is Dictionary: return {}
+	state.merge(fixture,true)
+	return state
+
+func deny(label: String) -> bool:
+	fail(label)
+	return false
+
+func verify_audio(scene: Node, defaults: Dictionary, directory: String) -> bool:
+	var warn := audio_state(defaults,directory,"warning")
+	var impact := audio_state(defaults,directory,"impact")
+	var fork := audio_state(defaults,directory,"fork-warning")
+	var fork_impact := audio_state(defaults,directory,"fork-impact")
+	var idle := warn.duplicate(true)
+	idle.arena_strike=null
+	var heard: Array[String] = []
+	scene.furnace_audio.cued.connect(func(cue: String): heard.append(cue))
+	scene.state=warn
+	scene.update_furnace_audio(idle)
+	scene.update_furnace_audio(warn)
+	if heard!=["warning"] or not scene.furnace_audio.playing:
+		return deny("One normal warning must be sounded once")
+	scene.toggle_pause()
+	if not scene.furnace_audio.stream_paused: return deny("Furnace audio ignored pause")
+	scene.toggle_pause()
+	scene._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	if not scene.furnace_audio.stream_paused: return deny("Furnace audio ignored lost focus")
+	scene.toggle_pause()
+	scene.ambient_enabled=false
+	scene.apply_ambient_pause()
+	if scene.furnace_audio.stream_paused: return deny("Turning off ambience must not silence the warning")
+	scene.effects_level=40
+	scene.apply_effects_gain()
+	if not is_equal_approx(scene.furnace_audio.volume_linear,db_to_linear(-7.0)*0.4):
+		return deny("Furnace cue must follow Effects")
+	scene.state=impact
+	scene.update_furnace_audio(warn)
+	scene.update_furnace_audio(impact)
+	scene.state=idle
+	scene.update_furnace_audio(impact)
+	scene.state=fork
+	scene.update_furnace_audio(idle)
+	if heard!=["warning","impact","warning_fork"] or scene.furnace_audio.stream!=scene.furnace_audio.fork:
+		return deny("Forked cracks must use their distinct warning")
+	scene.state=fork_impact
+	scene.update_furnace_audio(fork)
+	if heard!=["warning","impact","warning_fork","impact"]:
+		return deny("Forked impact should sound once, not twice")
+	var transition := fork_impact.duplicate(true)
+	transition.room=0
+	scene.state=transition
+	scene.update_furnace_audio(fork_impact)
+	if scene.furnace_audio.playing: return deny("The sound leaked to an adjacent room")
+	scene.state=fork
+	scene.update_furnace_audio(idle)
+	scene.state=idle
+	scene.update_furnace_audio(fork)
+	if heard.size()!=5 or scene.furnace_audio.playing: return deny("Canceled warning must not play impact")
+	for sound in [scene.furnace_audio.normal,scene.furnace_audio.fork,scene.furnace_audio.impact]:
+		var pcm: PackedByteArray = sound.data
+		var peak := 0
+		for i in range(0,pcm.size(),2): peak=maxi(peak,absi(pcm.decode_s16(i)))
+		if sound.stereo or sound.get_length()<0.32 or sound.get_length()>1.10 or peak<4000 or peak>25000 or pcm.decode_s16(0)!=0 or pcm.decode_s16(pcm.size()-2)!=0:
+			return deny("Incorrect peak, fade or duration of the Furnace PCM")
+	print("Furnace audio: normal pressure, double warning, impact, pause and cancellation verified")
+	return true

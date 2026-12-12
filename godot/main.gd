@@ -15,6 +15,7 @@ const FloorAmbience = preload("res://floor_ambience.gd")
 const HitAudio = preload("res://hit_audio.gd")
 const BellVoice = preload("res://bell_voice.gd")
 const SluiceAudio = preload("res://sluice_audio.gd")
+const FurnaceAudio = preload("res://furnace_audio.gd")
 const SluiceCharge = preload("res://sluice_charge.gd")
 const NameEpilogues = preload("res://name_epilogues.gd")
 const DEEP_FOES := ["salt_breaker","salt_weigher","kiln_hound","ash_mourner"]
@@ -128,6 +129,7 @@ var bell_audio: AudioStreamPlayer
 var bell_warning: AudioStreamWAV
 var bell_strike: AudioStreamWAV
 var sluice_audio: SluiceAudio
+var furnace_audio: FurnaceAudio
 var floor_ambience: FloorAmbience
 # Headless gameplay fixtures have no audio audience. Mixer tests opt in.
 var enable_floor_audio_in_headless := false
@@ -156,6 +158,8 @@ func _ready() -> void:
 	add_child(bell_audio)
 	sluice_audio = SluiceAudio.new()
 	add_child(sluice_audio)
+	furnace_audio=FurnaceAudio.new()
+	add_child(furnace_audio)
 	floor_audio_enabled = DisplayServer.get_name() != "headless" or enable_floor_audio_in_headless
 	floor_ambience = FloorAmbience.new()
 	add_child(floor_ambience)
@@ -195,6 +199,7 @@ func refresh() -> void:
 	update_visuals(previous)
 	update_bell_audio(previous)
 	update_sluice_audio(previous)
+	update_furnace_audio(previous)
 	update_hit_audio(previous)
 	update_floor_ambience()
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
@@ -239,6 +244,7 @@ func apply_effects_gain() -> void:
 	var gain := float(effects_level)*0.01
 	bell_audio.volume_linear = gain
 	sluice_audio.set_effects_gain(gain)
+	furnace_audio.set_effects_gain(gain)
 	hit_audio.set_mix_gain(gain)
 
 func apply_ambient_pause() -> void:
@@ -282,6 +288,9 @@ func update_bell_audio(previous: Dictionary) -> void:
 func update_sluice_audio(previous: Dictionary) -> void:
 	sluice_audio.sync(previous,state,paused)
 
+func update_furnace_audio(previous: Dictionary) -> void:
+	furnace_audio.sync(previous,state,paused)
+
 func read_movement() -> Vector2:
 	return Vector2(
 		float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)),
@@ -294,6 +303,7 @@ func toggle_pause() -> void:
 	floor_chart_open=false
 	bell_audio.stream_paused = paused
 	sluice_audio.stream_paused = paused
+	furnace_audio.stream_paused = paused
 	hit_audio.suspend(paused)
 	apply_ambient_pause()
 	confirm_quit=false
@@ -328,6 +338,7 @@ func _notification(what: int) -> void:
 		paused=true
 		bell_audio.stream_paused = true
 		sluice_audio.stream_paused = true
+		furnace_audio.stream_paused = true
 		hit_audio.suspend(true)
 		apply_ambient_pause()
 		confirm_quit=false
@@ -344,6 +355,7 @@ func quit_after_audio() -> void:
 	floor_ambience.sync(0)
 	bell_audio.stop()
 	sluice_audio.stop()
+	furnace_audio.stop()
 	hit_audio.reset()
 	# Let the mixer release the last playback before the engine closes.
 	await get_tree().create_timer(0.16).timeout
