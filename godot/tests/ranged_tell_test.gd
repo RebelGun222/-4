@@ -48,6 +48,57 @@ func run() -> void:
 			if not shot.hostile or scene.v(shot.v).normalized().dot(expected)<0.999:
 				return fail("Moving player changed the launched direction")
 			print("Seed 1A: genuine pre-fire marker and matching projectile after sidestep.")
+			scene.queue_free()
+			await process_frame
+			if not await verify_cover(args): return fail("Normal movement behind a crate never blocked a real caster shot")
+
 			quit(0)
 			return
 	fail("Caster did not release after warning")
+
+func verify_cover(args: PackedStringArray) -> bool:
+	var scene = load("res://main.tscn").instantiate()
+	scene.save_path = "user://crate-cover-test-%d.cfg" % OS.get_process_id()
+	scene.enable_hit_audio_in_headless = true
+	root.add_child(scene)
+	scene.floor_audio_enabled = false
+	scene.set_physics_process(false)
+	scene.core.command("start:1A")
+	scene.refresh()
+	var events: Array[String] = []
+	scene.hit_audio.cued.connect(func(cue: String): events.append(cue))
+	var intercepted := false
+	for tick in 1000:
+		var before: Dictionary = scene.state
+		if before.mode != "run" or before.crates.is_empty(): break
+		var ranged: Array = before.enemies.filter(func(enemy): return int(enemy.kind)==1)
+		if ranged.is_empty(): break
+		var caster: Vector2 = scene.v(ranged[0].p)
+		var player: Vector2 = scene.v(before.player)
+		var behind: Vector2 = scene.v(before.crates[0].p)
+		behind += caster.direction_to(behind)*40.0
+		var move := player.direction_to(behind) if player.distance_to(behind)>3.5 else Vector2.ZERO
+		scene.clock += 1.0/60.0
+		scene.core.step(1.0/60.0,move,Vector2(480,600),tick==0)
+		scene.refresh()
+		if scene.state.get("cover_hits",[]).is_empty(): continue
+		if not "Ящик принял" in scene.hud_note() or not scene.effects.any(func(fx): return fx.clip=="impact"):
+			push_error("A real blocked shot was missing the cue")
+			break
+		if not events.has("wood"):
+			push_error("A real blocked shot was missing the wood cue")
+			break
+		intercepted = true
+		var flag := args.find("--capture-cover")
+		if flag>=0:
+			await process_frame
+			await RenderingServer.frame_post_draw
+			intercepted=root.get_texture().get_image().save_png(args[flag+1])==OK
+		print("Live crate cover: seed 1A, real hostile impact, wood sound and short HUD hint")
+		break
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(scene.save_path))
+	scene.hit_audio.reset()
+	scene.queue_free()
+	await process_frame
+	await create_timer(0.17).timeout
+	return intercepted

@@ -53,6 +53,7 @@ var last_rank := -1
 var save_path := "user://watch.cfg"
 var clock: float = 0.0
 var mode_started: float = 0.0
+var cover_hint_until := -1.0
 var hero_action: String = ""
 var hero_started: float = 0.0
 var hero_duration: float = 0.0
@@ -633,6 +634,7 @@ func update_visuals(previous: Dictionary) -> void:
 		broken.clear()
 		damage_numbers.clear()
 		hit_sparks.clear()
+		cover_hint_until = -1.0
 		return
 	if state.mode != "run":
 		return
@@ -645,6 +647,7 @@ func update_visuals(previous: Dictionary) -> void:
 		broken.clear()
 		damage_numbers.clear()
 		hit_sparks.clear()
+		cover_hint_until = -1.0
 		return
 	var p := v(state.player)
 	if state.time>previous.time:
@@ -667,6 +670,9 @@ func update_visuals(previous: Dictionary) -> void:
 		add_fx("pickup",p,Vector2(100,57),0.55)
 
 	if float(state.time)>float(previous.time):
+		for contact in state.get("cover_hits",[]):
+			add_fx("impact",v(contact),Vector2(63,37),0.26)
+			if is_watchhouse(): cover_hint_until=clock+2.2
 		for hit in state.hits:
 			var hp := v(hit.p)
 			var cracked := bool(hit.get("shatter",false))
@@ -1735,6 +1741,7 @@ func watchhouse_note() -> String:
 		return ""
 	var shelter := hearth_shelter_note()
 	if not shelter.is_empty(): return shelter
+	if clock<cover_hint_until: return "Ящик принял выстрел. Под огнём доски ломаются."
 	if int(state.get("release_id",0))==0 and not opening_prompt().is_empty():
 		return "У очага лежит лист. Прочитай его или отбейся."
 	return "ЛКМ · удар по курсору. Space · рывок из-под удара."

@@ -222,7 +222,7 @@ pub struct Game {
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
     pub bank:i32,pub loot:i32,pub result_award:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
     pub ammo:u8,pub reload:f32,pub attack:f32,pub invuln:f32,pub enemies:Vec<Enemy>,pub shots:Vec<Shot>,
-    pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,
+    pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,pub cover_hits:Vec<V>,
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
     pub name_fate: &'static str, pub book_open: bool, pub darya_gave_brew: bool,
     pub seed_text:String,pub merchant_cost:i32,
@@ -240,7 +240,7 @@ impl Default for Game {
     fn default()->Self {
         Self{mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
             bank:0,loot:0,result_award:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
-            enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
+            enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],cover_hits:vec![],time:0.,
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
@@ -299,7 +299,7 @@ impl Game {
         match self.room {1=>Some("canopy"),2=>Some("yard"),_=>None}
     }
     fn enter(&mut self,id:usize,position:V) {
-        self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.cancel_attack();self.door_delay=0.25;
+        self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.cover_hits.clear();self.cancel_attack();self.door_delay=0.25;
         self.enemies.clear();self.crates.clear();self.traps.clear();self.pickups.clear();
         let kind=self.map[id].kind;self.map[id].visited=true;
         let detour = self.detour_room();
@@ -711,7 +711,7 @@ impl Game {
     pub fn step(&mut self,dt:f32,mx:f32,my:f32,ax:f32,ay:f32,fire:bool) {
         if self.mode!="run" {return}
         if self.book_open {return}
-        self.hits.clear();self.time+=dt;
+        self.hits.clear();self.cover_hits.clear();self.time+=dt;
         self.attack=(self.attack-dt).max(0.);self.invuln=(self.invuln-dt).max(0.);
         self.swing=(self.swing-dt).max(0.);self.boost=(self.boost-dt).max(0.);self.dash=(self.dash-dt).max(0.);
         self.door_delay=(self.door_delay-dt).max(0.);
@@ -875,7 +875,15 @@ impl Game {
             let travel=dt.min(s.life);
             let old=s.p;s.p=s.p.add(s.v,travel);
             if s.hostile {
-                if Self::segment_dist(old,s.p,self.player)<17. {hurt+=s.damage;s.life=0.;}
+                let hero=Self::segment_contact(old,s.p,self.player,17.);
+                let cover=self.crates.iter().enumerate().filter(|(_,c)|c.hp>0.)
+                    .filter_map(|(i,c)|Self::segment_contact(old,s.p,c.p,20.).map(|t|(i,t)))
+                    .min_by(|a,b|a.1.total_cmp(&b.1));
+                if let Some((i,t))=cover.filter(|&(_,t)|hero.is_none_or(|h|t<=h)) {
+                    self.crates[i].hp-=s.damage;
+                    self.cover_hits.push(old.add(s.p.sub(old),t));
+                    s.life=0.;
+                }else if hero.is_some() {hurt+=s.damage;s.life=0.;}
             }else if !matches!(s.flight,BoltFlight::Normal) {
                 Self::heavy_contacts(s,old,&mut self.enemies,&mut self.crates,&mut self.hits);
             }else{
@@ -1268,6 +1276,66 @@ mod tests {
         g.command("dash:1:1");
         let d=g.player.sub(V::new(480.,335.));
         assert!((d.len()-92.).abs()<0.001);assert!(d.x>0.&&d.y>0.);
+    }
+
+    fn cover_game() -> Game {
+        let mut g=Game::default();g.command("start:123");
+        g.enemies.clear();g.crates.clear();g.traps.clear();
+        g.map[g.room].cleared=true;g.player=V::new(500.,400.);
+        g
+    }
+
+    fn cover_test_shot() -> Shot {
+        Shot{clip:"enemy_fire",p:V::new(380.,400.),v:V::new(3600.,0.),life:0.05,
+            damage:6.,hostile:true,slow:false,knockback:0.,flight:BoltFlight::Normal}
+    }
+
+    fn fire_at_cover(g:&mut Game) {
+        g.shots.push(cover_test_shot());
+        g.step(0.05,0.,0.,0.,0.,false);
+    }
+
+    #[test] fn first_projectile_of_a_volley_can_break_cover_for_the_next() {
+        let mut g=cover_game();
+        g.crates=vec![CrateObj{p:V::new(467.,400.),hp:18.},CrateObj{p:V::new(438.,400.),hp:6.}];
+        g.shots=vec![cover_test_shot(),cover_test_shot()];
+        g.step(0.05,0.,0.,0.,0.,false);
+        assert_eq!(g.hp,100.);
+        assert_eq!(g.crates.len(),1);
+        assert_eq!(g.crates[0].hp,12.);
+        assert_eq!(g.cover_hits.len(),2);
+        assert!((g.cover_hits[0].x-418.).abs()<0.01);
+        assert!((g.cover_hits[1].x-447.).abs()<0.01);
+        g.step(0.05,0.,0.,0.,0.,false);
+        assert!(g.cover_hits.is_empty(),"impact contact lasts one step");
+    }
+
+    #[test] fn first_intact_crate_stops_hostile_shots_until_broken() {
+        let mut g=cover_game();
+        g.crates=vec![CrateObj{p:V::new(535.,400.),hp:18.},CrateObj{p:V::new(438.,400.),hp:18.}];
+        for hp in [12.,6.] {
+            fire_at_cover(&mut g);
+            assert_eq!(g.hp,100.,"crate before hero must absorb the shot");
+            assert_eq!(g.crates[1].hp,hp);
+            assert_eq!(g.crates[0].hp,18.);
+            assert!(g.shots.is_empty());
+        }
+        fire_at_cover(&mut g);
+        assert_eq!(g.hp,100.);
+        assert_eq!(g.crates.len(),1);
+        assert_eq!(g.pickups.iter().filter(|p|p.kind==0).count(),1);
+        fire_at_cover(&mut g);
+        assert_eq!(g.hp,94.);
+        assert_eq!(g.crates[0].hp,18.,"a crate behind the hit hero is not struck");
+        assert_eq!(g.pickups.iter().filter(|p|p.kind==0).count(),1);
+    }
+
+    #[test] fn a_crate_outside_the_shot_cannot_cover_the_hero() {
+        let mut g=cover_game();
+        g.crates.push(CrateObj{p:V::new(438.,423.),hp:18.});
+        fire_at_cover(&mut g);
+        assert_eq!(g.hp,94.);
+        assert_eq!(g.crates[0].hp,18.);
     }
 
     #[test] fn projectile_checks_last_segment_without_exceeding_range() {
