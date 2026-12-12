@@ -88,6 +88,9 @@ jobs:
             "$engine" --headless --path godot --script "res://tests/${scene}_test.gd" -- "$RUNNER_TEMP/arena-fixtures"
           done
           "$engine" --headless --path godot --script res://tests/full_run_test.gd
+          for weapon in staff crossbow; do
+            "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - "$weapon"
+          done
           smoke_marker='^PODPECHYE_SMOKE_OK v1 ticks=12 floor=1 room=0$'
           smoke_log="$RUNNER_TEMP/source-smoke.log"
           "$engine" --headless --path godot --log-file "$smoke_log" --quit-after 120 -- --smoke-test

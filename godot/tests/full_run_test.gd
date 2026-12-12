@@ -4,6 +4,7 @@ extends SceneTree
 const EDGE := [Vector2(480,108),Vector2(930,333),Vector2(480,565),Vector2(28,333)]
 const DT := 1.0/60.0
 const TICK_LIMIT := 36000
+var target_kind := -1
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -52,7 +53,7 @@ func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 	var aim: Vector2 = scene.v(target.p)
 	var distance := p.distance_to(aim)
 	var forward := p.direction_to(aim)
-	var preferred := float(s.weapon.range)*0.61 if s.weapon.kind == 0 else 175.0
+	var preferred := float(s.weapon.range)*0.61 if s.weapon.kind == 0 else (225.0 if target_kind >= 0 else 175.0)
 	var desired := forward if distance > preferred+8 else (-forward if distance < preferred-8 else Vector2.ZERO)
 	var mark = s.arena_strike
 	var best := desired
@@ -164,6 +165,15 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var visited_floor := -1
 	var expected_exit := -1
 	var upgrading := {}
+	var got_weapon := false
+	var reloads := 0
+	var empty_reloads := 0
+	var manual_reload := false
+	var empty := false
+	var weapons := {}
+	var was_reloading := false
+	var ranged_bosses := {}
+	var switched_back := false
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
 		if s.mode != "run": break
@@ -171,11 +181,25 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
 		var p: Vector2 = scene.v(s.player)
+		if int(s.weapon.kind) == 2:
+			var now: bool = s.reload > 0
+			if now and s.ammo == 0: empty = true
+			if was_reloading and not now and s.ammo == s.weapon.magazine:
+				reloads += 1
+				if empty: empty_reloads += 1
+				empty = false
+			if not manual_reload and floor_number>=2 and room.cleared and not now and int(s.ammo)>0 and s.ammo < s.weapon.magazine:
+				key(scene,KEY_R)
+				if scene.state.reload <= 0 or scene.state.ammo != s.ammo:
+					push_error("R must start a reload without instantly filling the magazine")
+					return false
+				manual_reload = true
+			was_reloading = now
 		if current != visited_room or floor_number != visited_floor:
 			if floor_number == visited_floor and expected_exit >= 0:
 				exits[expected_exit] = true
 				if floor_number == 1 and visited_room == 0 and not steps.has(floor_number):
-					if current != (3 if route == 2 else 1):
+					if target_kind < 0 and current != (3 if route == 2 else 1):
 						push_error("Wrong first door for "+label)
 						return false
 					steps[floor_number] = true
@@ -213,7 +237,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			aim = cmd[1]
 			fire = cmd[2]
 			# Read the new attack before committing to the usual close-range strategy.
-			if floor_number == 1 and room.kind == 3 and sluice_phases.is_empty() and s.enemies[0].get("charge") == null:
+			if not got_weapon and floor_number == 1 and room.kind == 3 and sluice_phases.is_empty() and s.enemies[0].get("charge") == null:
 				var boss_point: Vector2 = scene.v(s.enemies[0].p)
 				var distance := p.distance_to(boss_point)
 				var away := boss_point.direction_to(p)
@@ -226,7 +250,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					motion = -away if distance>126.0 else (away if distance<88.0 else Vector2.ZERO)
 				fire = false
 			var lower_tells := salt_tells if floor_number == 2 else ash_tells
-			if floor_number >= 2 and not lower_tells.has(0):
+			if not got_weapon and floor_number >= 2 and not lower_tells.has(0):
 				for enemy in s.enemies:
 					if int(enemy.kind) == 0 and enemy.melee == null:
 						var opponent: Vector2 = scene.v(enemy.p)
@@ -279,11 +303,32 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			var goal := Vector2.INF
 			if room.kind == 3 and room.cleared and not boss_kills.has(floor_number):
 				boss_kills[floor_number] = true
+				if int(s.weapon.kind)==target_kind: ranged_bosses[floor_number]=true
+				weapons[floor_number]=s.weapon.name
 				print("%s %s defeated boss F%d: HP=%d" % [seed,label,floor_number,s.hp])
 			for pickup in s.pickups:
-				if pickup.kind == 1: continue
+				if pickup.kind == 1 and (pickup.weapon.kind != target_kind or got_weapon): continue
 				var item: Vector2 = scene.v(pickup.p)
 				if p.distance_squared_to(item) < p.distance_squared_to(goal): goal = item
+			if target_kind >= 0 and not got_weapon and s.pickup_target != null:
+				var selected: Dictionary = s.pickups[int(s.pickup_target)]
+				if int(selected.weapon.kind) == target_kind:
+					var quoted = s.get("pickup_damage")
+					if quoted == null or float(quoted) <= float(selected.weapon.damage):
+						push_error("Pickup card must quote effective damage with the active name bonus")
+						return false
+					if capture_dir != "" and not await capture(capture_dir.path_join("weapon-card.png")):
+						return false
+					key(scene,KEY_E)
+					if not is_equal_approx(float(scene.state.current_damage),float(quoted)):
+						push_error("Pickup damage quote does not match the actual weapon after E")
+						return false
+					got_weapon = int(scene.state.weapon.kind) == target_kind
+					key(scene,KEY_E)
+					if int(scene.state.weapon.kind) != 0: return false
+					key(scene,KEY_E)
+					switched_back = int(scene.state.weapon.kind) == target_kind
+					print("PICKUP kind=%d F%d R%d swap=%s name=%s" % [target_kind,floor_number,current,switched_back,scene.state.weapon.name])
 			if not goal.is_finite():
 				if room.kind == 3:
 					goal = Vector2(480,215)
@@ -340,6 +385,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 								upgrading[floor_number] = true
 				else:
 					var target := room_of(s.map,3 if shop_visits.has(floor_number) else 2)
+					var treasure := room_of(s.map,1)
+					if target_kind >= 0 and not got_weapon and treasure>=0 and not s.map[treasure].visited and direction(s.map,current,treasure)>=0:
+						target = treasure
 					expected_exit = direction(s.map,current,target)
 					if expected_exit < 0:
 						push_error("No unlocked path to %d from %d" % [target,current])
@@ -353,6 +401,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
 	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and sluice_phases.size() == 3 and salt_tells.size() == 2 and ash_tells.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route != 2 or (took_brew and brews_used > 0))
+	if target_kind >= 0:
+		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
+		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
+		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
 	print("  bell audio cues=%s; sluice phases=%s; salt enemy tells=%s; undercroft enemy tells=%s" % [heard_bell,sluice_phases.keys(),salt_tells.keys(),ash_tells.keys()])
 	var ending: Dictionary = scene.ending_for(s)
 	print("  epilogue=%s expected=%s" % [ending.get("id",""),label])
@@ -373,7 +425,16 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
-	var capture_dir := args[1] if args.size() >= 2 else ""
+	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3:
+		target_kind = {"staff":1,"crossbow":2}.get(args[2],-1)
+		if target_kind < 0:
+			push_error("Unknown weapon variant")
+			quit(1)
+			return
+		var ranged_ok := await test_run(seeds[0],1,capture_dir)
+		quit(0 if ranged_ok else 1)
+		return
 	var ok := true
 	for seed in seeds:
 		for route in [1,2,0]:

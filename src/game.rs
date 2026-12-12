@@ -373,6 +373,9 @@ impl Game {
         weapon.damage*self.fire_multiplier()*(1.+0.045*f32::from(self.passive.min(12))+0.01*rank.min(10) as f32)*if self.boost>0. {1.20}else{1.}
     }
     pub fn current_damage(&self) -> f32 { self.damage_at(self.weapon,self.rank) }
+    pub fn pickup_damage(&self, target: usize) -> Option<f32> {
+        self.pickups.get(target)?.weapon.map(|w| self.damage_at(w, self.rank))
+    }
     pub fn near_name(&self) -> bool {
         self.mode == "run" && self.floor == 1 && self.room == 0 && self.name_fate == "found"
             && self.player.sub(V::new(480., 400.)).len() <= 75.

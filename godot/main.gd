@@ -674,7 +674,11 @@ func draw_weapon_card(item: Dictionary) -> void:
 	var old: Dictionary = state.weapon
 	txt("E · %s · T%d" % [w.name,int(w.tier)],Vector2(40,606),18,GOLD)
 	txt("Заменит: "+str(old.name),Vector2(40,637),15,PALE)
-	txt("Урон %.1f → %.1f    Интервал %.2f → %.2f с" % [old.damage,w.damage,old.cooldown,w.cooldown],Vector2(389,606),15,PALE)
+	var quoted = state.get("pickup_damage")
+	var comparison := "Интервал %.2f → %.2f с" % [old.cooldown,w.cooldown]
+	if quoted != null:
+		comparison = "Урон сейчас %.1f → %.1f    " % [float(state.current_damage),float(quoted)] + comparison
+	txt(comparison,Vector2(389,606),15,PALE)
 	var detail := "Дальность %d" % int(w.range)
 	if int(w.magazine)>0:
 		detail += "   Болты %d/%d" % [int(item.ammo),int(w.magazine)]
