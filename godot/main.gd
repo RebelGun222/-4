@@ -2,6 +2,7 @@ extends Node2D
 
 const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
+const DeepDressing = preload("res://deep_dressing.gd")
 const FinalArena = preload("res://final_arena.gd")
 const FurnaceStory = preload("res://furnace_story.gd")
 const BellRing = preload("res://bell_ring.gd")
@@ -773,9 +774,15 @@ func prop_at_feet(name: String, feet: Vector2, limit: Vector2, tint: Color = Col
 	var size: Vector2 = Art.prop_size(name,limit)
 	prop(name,feet+Vector2(0,-size.y*0.5),size,tint)
 
+func deep_room_dressing() -> Array:
+	var room := room_data()
+	if room.is_empty():
+		return []
+	return DeepDressing.pieces(int(state.floor),int(state.room),int(room.kind))
+
 func world_props() -> Array:
 	var forge: Variant = flooded_forge_anchor()
-	var result: Array = [] if forge != null else [
+	var result: Array = [] if forge != null or int(state.get("floor",1)) != 1 else [
 		{"y":210.0,"type":"prop","name":"pot","p":Vector2(112,210),"size":Vector2(47,55)},
 		{"y":502.0,"type":"prop","name":"candles","p":Vector2(115,502),"size":Vector2(49,58)}
 	]
@@ -1267,6 +1274,8 @@ func draw_run() -> void:
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
+	for dressing in deep_room_dressing():
+		DeepDressing.draw_piece(self,dressing)
 	var trace = furnace_trace_anchor()
 	if trace != null:
 		FurnaceStory.draw_trace(self,int(state.floor),trace,not furnace_trace_note().is_empty())

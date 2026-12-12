@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Lower = preload("res://lower_floors.gd")
+const Deep = preload("res://deep_dressing.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -20,15 +21,64 @@ func sample(depth: int, postfix: String = "") -> bool:
 	await RenderingServer.frame_post_draw
 	return root.get_texture().get_image().save_png(args[flag+1].path_join("floor-%d%s.png" % [depth,postfix])) == OK
 
+func verify_deep_dressing(scene, initial: Dictionary) -> bool:
+	if not check(scene.has_method("deep_room_dressing"), "Lower floors need room-specific dressing"):
+		return false
+	var atlas: Image = Deep.PROPS.get_image()
+	if not check(atlas.get_size() == Vector2i(512,320) and atlas.detect_alpha() != Image.ALPHA_NONE, "Deep atlas must stay compact with transparency"): return false
+	for corner in [Vector2i(0,0),Vector2i(256,0),Vector2i(0,160),Vector2i(256,160)]:
+		var cell: Image = atlas.get_region(Rect2i(corner,Vector2i(256,160)))
+		var alpha_area := cell.get_used_rect()
+		if not check(alpha_area.size.x > 80 and alpha_area.size.y > 60 and alpha_area.position.x > 3 and alpha_area.position.y > 3 and alpha_area.end.x < 253 and alpha_area.end.y < 157, "All four props need an isolated padded alpha cutout"): return false
+	var seen := {}
+	for depth in [1,2,3]:
+		for kind in [0,1,2,3]:
+			scene.state = initial.duplicate(true)
+			scene.state.floor = depth
+			scene.state.map[0].kind = kind
+			var layout: Array = scene.deep_room_dressing()
+			if depth == 1 or kind == 3:
+				if not check(layout.is_empty(), "Dressing must not alter the pier or a boss arena"): return false
+			else:
+				if not check(layout.size() == 2 and layout == scene.deep_room_dressing(), "Stable, compact dressing by room role required"): return false
+				var role := layout.map(func(piece): return piece.motif)
+				if not check(not seen.has(role), "Deep roles must not recycle the same pair"): return false
+				seen[role] = true
+				for piece in layout:
+					if not check(piece.bounds.position.x >= 42.0 and piece.bounds.end.x <= 918.0 and piece.bounds.position.y > 135.0 and piece.bounds.end.y < 529.0 and not piece.bounds.intersects(Rect2(335,140,290,390)), "Dressing must stay off the central fight and doors"): return false
+			if depth >= 2:
+				if not check(not scene.world_props().any(func(prop): return prop.get("name","") in ["pot","candles"]), "Do not clone the pier props underground"): return false
+				scene.queue_redraw()
+				if not check(await sample(depth,"-role-%d" % kind), "Failed to capture deep room role"): return false
+	for depth in [2,3]:
+		scene.state = initial.duplicate(true)
+		scene.state.floor = depth
+		var entry: Array = scene.deep_room_dressing()
+		scene.state.room = 1
+		scene.state.map[1].kind = 0
+		var odd: Array = scene.deep_room_dressing()
+		scene.state.room = 2
+		scene.state.map[2].kind = 0
+		var even: Array = scene.deep_room_dressing()
+		if not check(odd.size() == 2 and even.size() == 2 and odd[0].motif == even[0].motif and even[0].motif != entry[0].motif and is_equal_approx(odd[0].bounds.end.x + even[0].bounds.position.x,960.0), "Combat rooms vary placement without cloning the entrance"): return false
+		scene.queue_redraw()
+		if not check(await sample(depth,"-role-combat"), "Failed to capture combat dressing"): return false
+	scene.state = initial.duplicate(true)
+	print("Each deep role has distinct perimeter dressing; combat alternates sides")
+	return true
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
+	# This frame fixture does not drift the floor mixer under synthetic room changes.
+	scene.floor_audio_enabled = false
 	scene.set_physics_process(false)
 	scene.core.command("start:1A")
 	scene.refresh()
 	if not check(scene.has_method("floor_visual_id"), "Every run floor needs its own visual profile"):
 		return
 	var initial: Dictionary = scene.state.duplicate(true)
+	if not await verify_deep_dressing(scene,initial): return
 	var lower = Lower.new()
 	if not check(lower.has_method("sluice_bounds") and lower.has_method("sluice_glints"), "Salt needs isolated animated water beyond the north wall"):
 		return
