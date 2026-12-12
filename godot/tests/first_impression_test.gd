@@ -41,6 +41,18 @@ func sample(path: String) -> bool:
 
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
+	if not scene.has_method("read_display_choice") or not scene.has_method("save_display_choice"):
+		scene.free()
+		check(false,"Missing isolated display preference")
+		return
+	scene.display_preferences_path="user://test-display-choice-%d.cfg"%OS.get_process_id()
+	if not check(not scene.read_display_choice(),"Missing display file must mean windowed"): return
+	if not check(scene.save_display_choice(true) and scene.read_display_choice(),"Fullscreen choice must persist"): return
+	var invalid := ConfigFile.new()
+	invalid.set_value("video","fullscreen","true")
+	invalid.save(scene.display_preferences_path)
+	if not check(not scene.read_display_choice(),"Invalid display choice must fail safe"): return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(scene.display_preferences_path))
 	root.add_child(scene)
 	if not check(scene.state.mode == "hub" and scene.has_method("opening_prompt"), "Opening must expose a state-based prompt"):
 		return

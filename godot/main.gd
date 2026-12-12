@@ -99,13 +99,14 @@ const BOOK_DEFER := Rect2(340,430,280,44)
 var book_press := ""
 var book_click_rect := Rect2()
 
-const PAUSE_PANEL := Rect2(298,169,364,368)
+const PAUSE_PANEL := Rect2(298,169,364,433)
 const PAUSE_RESUME := Rect2(340,243,280,44)
 const PAUSE_AMBIENCE := Rect2(340,300,280,40)
 const PAUSE_EFFECTS := Rect2(340,350,280,40)
 const PAUSE_CONTROLS := Rect2(340,401,280,41)
 const EFFECTS_LEVELS := [100,70,40,0]
 const PAUSE_QUIT := Rect2(340,453,280,46)
+const PAUSE_DISPLAY := Rect2(340,544,280,42)
 const CONTROLS_BACK := Rect2(340,502,280,43)
 const CONTROLS_PANEL := Rect2(220,118,520,451)
 const CONTROLS_KEY_X := 256.0
@@ -141,6 +142,10 @@ var ambient_enabled := true
 var effects_level := 100
 var audio_preferences_path := "user://audio.cfg"
 var audio_preference_error := false
+var display_preferences_path := "user://display.cfg"
+var display_preference_error := false
+var window_return_size := Vector2i.ZERO
+var window_return_mode := Window.MODE_WINDOWED
 
 func _ready() -> void:
 	get_window().title = "Подпечье"
@@ -178,6 +183,7 @@ func _ready() -> void:
 		if cfg.load(save_path) == OK:
 			core.restore(int(cfg.get_value("meta", "bank", 0)), int(cfg.get_value("meta", "rank", 0)))
 		load_audio_preferences()
+		load_display_choice()
 	refresh()
 
 func refresh() -> void:
@@ -209,6 +215,55 @@ func refresh() -> void:
 		cfg.set_value("meta","bank",last_bank)
 		cfg.set_value("meta","rank",last_rank)
 		cfg.save(save_path)
+	queue_redraw()
+
+func read_display_choice() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(display_preferences_path)!=OK: return false
+	var stored = cfg.get_value("video","fullscreen",false)
+	return stored if stored is bool else false
+
+func save_display_choice(fullscreen: bool) -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(display_preferences_path)
+	cfg.set_value("video","fullscreen",fullscreen)
+	return cfg.save(display_preferences_path)==OK
+
+func is_fullscreen() -> bool:
+	return get_window().mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+func load_display_choice() -> void:
+	if DisplayServer.get_name()=="headless": return
+	# Engine video flags are not consistently exposed to the project in 4.4.
+	if "--force-windowed" in OS.get_cmdline_user_args():
+		get_window().mode=Window.MODE_WINDOWED
+		return
+	if read_display_choice() and not is_fullscreen():
+		window_return_size=get_window().size
+		get_window().mode=Window.MODE_FULLSCREEN
+
+func restore_window_size() -> void:
+	var window := get_window()
+	if window.mode==Window.MODE_WINDOWED and window_return_size.x>0 and window_return_size.y>0:
+		var usable := DisplayServer.screen_get_usable_rect(window.current_screen).size
+		var target := window_return_size
+		if usable.x>0 and usable.y>0: target=target.min(usable)
+		window.size=target
+
+func toggle_display_choice() -> void:
+	if DisplayServer.get_name()=="headless": return
+	var window := get_window()
+	if is_fullscreen():
+		window.mode=window_return_mode
+		restore_window_size.call_deferred()
+	else:
+		window_return_size=window.size
+		window_return_mode=Window.MODE_MAXIMIZED if window.mode==Window.MODE_MAXIMIZED else Window.MODE_WINDOWED
+		window.mode=Window.MODE_FULLSCREEN
+	display_preference_error=not save_display_choice(is_fullscreen())
+	fire_pending=false
+	confirm_quit=false
+	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	queue_redraw()
 
 func load_audio_preferences() -> void:
@@ -472,6 +527,10 @@ func apply_book_action(action: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if core == null: return
+	if event is InputEventKey and event.physical_keycode==KEY_F11:
+		if event.pressed and not event.echo: toggle_display_choice()
+		get_viewport().set_input_as_handled()
+		return
 	if map_code_panel.visible:
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			if not event.echo: close_map_code()
@@ -518,6 +577,8 @@ func _input(event: InputEvent) -> void:
 			toggle_ambient_preference()
 		elif PAUSE_EFFECTS.has_point(mouse):
 			cycle_effects_preference()
+		elif PAUSE_DISPLAY.has_point(mouse):
+			toggle_display_choice()
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
 		queue_redraw()
@@ -1976,6 +2037,7 @@ func draw_hub() -> void:
 	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,572),17,Color("#c5ae91"))
 	draw_line(Vector2(67,592),Vector2(394,592),Color("#75583e"),1)
 	txt("WASD · идти      ЛКМ · бить      Space · рывок",Vector2(67,627),16,PALE)
+	txt("F11 · В окно" if is_fullscreen() else "F11 · Во весь экран",Vector2(67,653),14,PALE)
 	if map_code_panel.visible:
 		draw_rect(Rect2(0,-32,960,704),Color(0.023,0.045,0.058,0.69))
 		draw_rect(MAP_PANEL,Color("#14252c"))
@@ -2155,6 +2217,8 @@ func draw_pause() -> void:
 	draw_menu_button(PAUSE_QUIT,"Подтвердить выход" if confirm_quit else "Выйти из игры")
 	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,520),14,PALE)
 	elif audio_preference_error: txt("Настройка действует до выхода.",Vector2(320,520),14,PALE)
+	draw_menu_button(PAUSE_DISPLAY,"В окно · F11" if is_fullscreen() else "Во весь экран · F11")
+	if display_preference_error: txt("Режим действует до выхода.",Vector2(320,597),13,PALE)
 
 func draw_controls_card() -> void:
 	draw_rect(CONTROLS_PANEL,Color("#211b2a"))

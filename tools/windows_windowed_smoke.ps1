@@ -79,7 +79,7 @@ function Confirm-Window {
     if ([GameWindow]::GetForegroundWindow() -ne $hwnd) { throw 'The active window is not the game; input withheld' }
 }
 
-function Get-Geometry {
+function Get-Geometry([bool]$AnySize=$false) {
     $rect=[GameWindow+RECT]::new()
     $pos=[GameWindow+POINT]::new()
     if (-not [GameWindow]::GetClientRect($hwnd,[ref]$rect) -or -not [GameWindow]::ClientToScreen($hwnd,[ref]$pos)) {
@@ -87,8 +87,29 @@ function Get-Geometry {
     }
     $w=$rect.Right-$rect.Left
     $h=$rect.Bottom-$rect.Top
-    if ($w -ne 960 -or $h -ne 704) { throw "Unexpected client size: ${w}x${h}" }
+    if (-not $AnySize -and ($w -ne 960 -or $h -ne 704)) { throw "Unexpected client size: ${w}x${h}" }
     [int[]]@($pos.X,$pos.Y,$w,$h)
+}
+
+function Await-Display([bool]$Fullscreen) {
+    $limit=[DateTime]::UtcNow.AddSeconds(12)
+    while ([DateTime]::UtcNow -lt $limit) {
+        $rect=Get-Geometry $true
+        $videos=@(Get-ChildItem -LiteralPath $profile -Filter 'display.cfg' -Recurse -File)
+        $saved=$false
+        if ($videos.Count -eq 1) {
+            $value=if ($Fullscreen) {'true'} else {'false'}
+            $saved=(Get-Content -Raw -LiteralPath $videos[0].FullName) -match "(?m)^fullscreen=$value\s*$"
+        }
+        $regular=($rect[2] -eq 960 -and $rect[3] -eq 704)
+        if ($saved -and ($regular -ne $Fullscreen) -and ([GameWindow]::GetForegroundWindow() -eq $hwnd)) {
+            Start-Sleep -Milliseconds 300
+            Confirm-Window
+            return
+        }
+        Start-Sleep -Milliseconds 160
+    }
+    throw "Display did not reach the requested fullscreen=$Fullscreen state with its saved preference"
 }
 
 function Send-Key([uint32]$Value) {
@@ -104,9 +125,9 @@ function Send-Click([int]$X,[int]$Y) {
     [GameWindow]::LeftClick()
     Start-Sleep -Milliseconds 215
 }
-function Save-Frame([string]$Name) {
+function Save-Frame([string]$Name,[bool]$AnySize=$false) {
     Confirm-Window
-    $rect=Get-Geometry
+    $rect=Get-Geometry $AnySize
     $bitmap=[Drawing.Bitmap]::new($rect[2],$rect[3])
     $dc=[Drawing.Graphics]::FromImage($bitmap)
     try {
@@ -181,6 +202,15 @@ try {
     Save-Frame '01-title'
     Assert-Color '01-title' 384 481 @(212,163,102) 25
     Write-Output "WIN_WINDOW_STAGE: title hwnd=$hwnd pid=$($proc.Id) client=960x704"
+
+    Send-Key 0x7A # F11
+    Await-Display $true
+    Save-Frame '01a-fullscreen-title' $true
+    Send-Key 0x7A
+    Await-Display $false
+    Save-Frame '01b-window-restored'
+    Assert-Color '01b-window-restored' 384 481 @(212,163,102)
+    Write-Output 'WIN_WINDOW_STAGE: F11 entered fullscreen and restored the original window size'
 
     Send-Click 180 550
     Save-Frame '02-code'
@@ -258,6 +288,15 @@ try {
     Save-Frame '12b-effects'
     $changed=Count-Changed '12-controls-back' '12b-effects' @(390,414,568,436)
     if ($changed -lt 20) { throw "Effect volume label did not change ($changed pixels)" }
+    Send-Click 480 617
+    Await-Display $true
+    Save-Frame '12bb-fullscreen-pause' $true
+    Send-Key 0x7A
+    Await-Display $false
+    Save-Frame '12bc-windowed-pause'
+    Assert-Color '12bc-windowed-pause' 310 230 @(33,27,42)
+    Write-Output 'WIN_WINDOW_STAGE: display button in pause did not resume or leave the run'
+
     Send-Key 0x1b # Resume the first fight, then let enemies finish the run.
     Save-Frame '12c-defeat'
     Assert-Color '12c-defeat' 90 393 @(45,37,48) 55
