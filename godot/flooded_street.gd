@@ -12,6 +12,9 @@ const SALT_DECK: Texture2D = preload("res://assets/detour_salt_deck.webp")
 const WET_DECK: Texture2D = preload("res://assets/detour_wet_deck.webp")
 const FORGE: Texture2D = preload("res://assets/flooded_forge.webp")
 const TITLE: Texture2D = preload("res://assets/flooded_title.webp")
+const FERRY_PUNT: Texture2D = preload("res://assets/ferryman_punt.webp")
+const PUNT_HULL := Rect2(700,581,228,56)
+const PUNT_TIE := Vector2(764,559)
 const DECK_RECT := Rect2(38,108,884,450)
 const BENCH_SIZE := Vector2(280,93)
 const COAL_OFFSET := Vector2(83,46)
@@ -39,6 +42,30 @@ static func behind_deck(canvas: CanvasItem, clock: float, vista: Texture2D = WAT
 	for j in range(8):
 		var alpha := 0.045+float(j)*0.019
 		canvas.draw_rect(Rect2(0,572+j*10,960,10),Color(0.026,0.073,0.092,alpha))
+
+static func mooring() -> Dictionary:
+	return {"hull": PUNT_HULL, "tie": PUNT_TIE, "art": FERRY_PUNT}
+
+static func draw_mooring(canvas: CanvasItem, boat: Dictionary, clock: float) -> void:
+	if boat.is_empty(): return
+	var rock := Vector2(sin(clock*1.12)*1.6,sin(clock*1.46+0.4)*1.2)
+	var hull: Rect2 = boat.hull
+	hull.position += rock
+	var end := hull.position+Vector2(43,9)
+	var tie: Vector2 = boat.tie
+	var slack := (tie+end)*0.5+Vector2(-3,4)
+	var art: Texture2D = boat.art
+	# A narrow mirrored silhouette and ripples stay below the walkable rail.
+	canvas.draw_texture_rect(art,Rect2(hull.position+Vector2(2,46),Vector2(hull.size.x,-19)),
+			false,Color(0.28,0.47,0.52,0.26))
+	for i in 6:
+		var x := hull.position.x+15.0+float(i)*31.0+sin(clock*1.7+i)*3.0
+		var y := hull.end.y+float((i*5)%11)-3.0
+		var alpha := 0.17+0.08*sin(clock*2.0+i)
+		canvas.draw_line(Vector2(x,y),Vector2(x+17.0+float(i%3)*5.0,y),Color(0.46,0.70,0.71,alpha),1.0,true)
+	canvas.draw_polyline(PackedVector2Array([tie,slack,end]),Color("#142128"),3.5,true)
+	canvas.draw_polyline(PackedVector2Array([tie,slack,end]),Color("#777667"),1.2,true)
+	canvas.draw_texture_rect(art,hull,false,Color(0.88,0.95,0.98,0.98))
 
 static func draw_sluice_vista(canvas: CanvasItem, clock: float) -> void:
 	canvas.draw_texture_rect(SLUICE,SLUICE_BOUNDS,false)

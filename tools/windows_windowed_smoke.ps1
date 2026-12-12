@@ -232,6 +232,18 @@ try {
     Start-Sleep -Seconds 3
     Save-Frame '06-wait'
     Assert-Color '06-wait' 236 47 @(208,121,96)
+    $mooringImage=[Drawing.Bitmap]::new((Join-Path $out '06-wait.png'))
+    $deckWood=0
+    try {
+        for ($y=640;$y -lt 680;$y++) {
+            for ($x=725;$x -lt 897;$x++) {
+                $p=$mooringImage.GetPixel($x,$y)
+                if ([Math]::Min($p.R,[Math]::Min($p.G,$p.B)) -ge 60) { $deckWood++ }
+            }
+        }
+    } finally { $mooringImage.Dispose() }
+    if ($deckWood -lt 175) { throw "Ferryman boat not visible in the water outside the fight ($deckWood pixels)" }
+    Write-Output 'WIN_WINDOW_STAGE: ferry boat visible below the opening rail'
     $ring=Count-Cue '06-wait' $true
     if ($ring -lt 60) { throw "Hearth protection cue is not visible ($ring pixels)" }
     Send-Key 0x42 # B

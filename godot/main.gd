@@ -1542,9 +1542,13 @@ func furnace_hall_heat() -> float:
 	if furnace_cooling_started<0.0: return 0.0
 	return clampf(1.0-(clock-furnace_cooling_started)/FurnaceHall.COOLING_SECONDS,0.0,1.0)
 
+func mooring_for_room() -> Dictionary:
+	return FloodedStreet.mooring() if is_watchhouse() else {}
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
+		FloodedStreet.draw_mooring(self,mooring_for_room(),clock)
 		FloodedStreet.draw_detour_vista(self,detour_vista(),clock)
 		if not sluice_vista().is_empty(): FloodedStreet.draw_sluice_vista(self,clock)
 	else:

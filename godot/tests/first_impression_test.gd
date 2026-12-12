@@ -58,11 +58,27 @@ func run() -> void:
 		return
 	if not check(scene.opening_prompt() == "" and not scene.is_watchhouse() and scene.has_method("uses_flooded_art") and scene.uses_flooded_art(), "Hub must use flooded art without an interact marker"):
 		return
+	if not check(scene.has_method("mooring_for_room"), "The ferryman's mooring layer is missing"): return
+	if not check(scene.mooring_for_room().is_empty(), "The front mooring belongs to the run, not the title"): return
 	if not check(await sample("new-hub.png"), "Failed to capture hub"):
 		return
 	key(scene, KEY_ENTER)
 	if not check(scene.state.mode == "run" and scene.is_watchhouse() and scene.uses_flooded_art() and scene.opening_prompt().begins_with("B") and "У очага" in scene.hud_note(), "The first room shows the watchhouse and B before combat"):
 		return
+	var boat: Dictionary = scene.mooring_for_room()
+	var hull: Rect2 = boat.get("hull",Rect2())
+	var tie: Vector2 = boat.get("tie",Vector2.ZERO)
+	if not check(Rect2(685,571,261,83).encloses(hull) and hull.size.x>=190.0 and hull.size.y>=40.0
+			and tie.x>=685.0 and tie.x<=935.0 and tie.y>=554.0 and tie.y<=570.0, "Boat and tether must stay outside the arena and the left HUD"): return
+	var art: Texture2D = boat.get("art")
+	if not check(art!=null and art.get_width()>=2*hull.size.x and art.get_image().detect_alpha()!=Image.ALPHA_NONE,
+			"Boat must have a fine transparent sprite, not a new floor"): return
+	scene.state.room=1
+	if not check(scene.mooring_for_room().is_empty(), "Boat leaked from hearth to salt detour"): return
+	scene.state.room=0
+	scene.state.floor=2
+	if not check(scene.mooring_for_room().is_empty(), "Boat leaked to salt cellars"): return
+	scene.state.floor=1
 	if not check(scene.has_method("hearth_shelter_note") and "свет" in scene.hearth_shelter_note(), "The player needs a visible first-hearth grace hint"): return
 	scene.set_physics_process(false)
 	var enemy: Vector2 = scene.v(scene.state.enemies[0].p)
