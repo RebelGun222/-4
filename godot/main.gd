@@ -82,6 +82,13 @@ var map_code_panel: Control
 var map_code_field: LineEdit
 var map_code_error: Label
 const NAME_HEARTH := Vector2(480,400)
+const BOOK_PANEL := Rect2(126,113,708,390)
+const BOOK_BURN := Rect2(150,241,660,62)
+const BOOK_RETURN := Rect2(150,314,660,83)
+const BOOK_DEFER := Rect2(340,430,280,44)
+var book_press := ""
+var book_click_rect := Rect2()
+
 const PAUSE_PANEL := Rect2(298,169,364,368)
 const PAUSE_RESUME := Rect2(340,243,280,44)
 const PAUSE_AMBIENCE := Rect2(340,300,280,40)
@@ -162,6 +169,8 @@ func refresh() -> void:
 		return
 	var previous: Dictionary = state
 	state = parsed
+	if not state.get("book_open"): book_press=""
+	if state.get("mode")!="run": book_click_rect=Rect2()
 	if state.get("mode")!="run":
 		paused=false
 		controls_open=false
@@ -414,6 +423,19 @@ func start_map_code(value: String) -> void:
 	core.command("start:" + code)
 	refresh()
 
+func book_action_at(point: Vector2) -> String:
+	if BOOK_BURN.has_point(point): return "burn"
+	if BOOK_RETURN.has_point(point): return "return"
+	if BOOK_DEFER.has_point(point): return "close_book"
+	return ""
+
+func apply_book_action(action: String) -> void:
+	core.command(action)
+	book_press=""
+	fire_pending=false
+	suppress_fire=suppress_fire or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	refresh()
+
 func _input(event: InputEvent) -> void:
 	if core == null: return
 	if map_code_panel.visible:
@@ -422,12 +444,29 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT: return
+	var mouse := get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
+	if state.get("book_open"):
+		suppress_fire=event.pressed
+		var action := book_action_at(mouse)
+		if event.pressed:
+			book_press=action
+		elif not action.is_empty() and action==book_press:
+			match action:
+				"burn": book_click_rect=BOOK_BURN
+				"return": book_click_rect=BOOK_RETURN
+				"close_book": book_click_rect=BOOK_DEFER
+			apply_book_action(action)
+		else: book_press=""
+		get_viewport().set_input_as_handled()
+		return
 	if not event.pressed:
 		suppress_fire=false
 		return
-	var mouse := get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
-	if state.get("book_open"):
+	var trailing_click: bool = event.double_click and book_click_rect.has_point(mouse)
+	book_click_rect=Rect2()
+	if trailing_click:
 		suppress_fire=true
+		get_viewport().set_input_as_handled()
 		return
 	if paused:
 		if floor_chart_open:
@@ -494,16 +533,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if state.get("book_open"):
 		match event.physical_keycode:
-			KEY_ESCAPE: core.command("close_book")
-			KEY_1: core.command("burn")
-			KEY_2: core.command("return")
-			_: return
-		fire_pending=false
-		suppress_fire=suppress_fire or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		refresh()
+			KEY_ESCAPE: apply_book_action("close_book")
+			KEY_1: apply_book_action("burn")
+			KEY_2: apply_book_action("return")
+		get_viewport().set_input_as_handled()
 		return
 	if not paused and event.physical_keycode==KEY_B and state.get("near_name"):
 		fire_pending=false
+		book_click_rect=Rect2()
 		core.command("book")
 		refresh()
 		return
@@ -1893,16 +1930,30 @@ func draw_menu_button(rect: Rect2, caption: String) -> void:
 	var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
 	txt(caption,rect.get_center()+Vector2(-width*0.5,6),18,GOLD)
 
+func draw_book_option(panel: Rect2, key: String, label: String, lines: Array[String], accent: Color, action: String) -> void:
+	var hover := panel.has_point(get_local_mouse_position())
+	var down := hover and book_press==action
+	draw_rect(panel,Color("#384047") if down else (Color("#2b373c") if hover else Color("#1c292d")))
+	draw_rect(panel,accent if hover else Color("#596160"),false,1.0)
+	var badge := Rect2(panel.position+Vector2(13,12),Vector2(28,28))
+	draw_rect(badge,Color("#152024"))
+	draw_rect(badge,accent,false,1.0)
+	txt(key,badge.position+Vector2(10,20),16,accent)
+	var p := panel.position+Vector2(54,24)
+	txt(label,p,19,accent)
+	for i in lines.size():
+		txt(lines[i],p+Vector2(0,24+i*21),16,PALE)
+
 func draw_name_book() -> void:
-	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.85))
-	draw_rect(Rect2(122,162,716,250),Color("#211b2a"))
-	draw_rect(Rect2(122,162,716,250),GOLD,false,2)
-	txt("Книга имён · Дарья",Vector2(148,205),28,GOLD)
-	txt("На листе почерк Дарьи: «Постучи дважды. Я услышу».",Vector2(148,246),18)
-	txt("1 · Сжечь имя. Огонь даст +20% урона до конца забега.",Vector2(148,291),19)
-	txt("2 · Вернуть имя. Дарья покажет короткий настил.",Vector2(148,329),19)
-	txt("У кузнеца она даст отвар, а цена снизится на 4 осколка.",Vector2(173,354),17)
-	txt("Имя одно.  Esc · отложить лист",Vector2(148,382),17,GOLD)
+	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.025,0.042,0.048,0.87))
+	draw_rect(BOOK_PANEL,Color("#152126"))
+	draw_rect(BOOK_PANEL,Color("#85755b"),false,1.5)
+	txt("Книга имён",Vector2(150,158),32,PALE)
+	txt("На листе имя Дарьи, а ниже её рукой:",Vector2(150,193),17,Color("#b3c2b6"))
+	txt("«Постучи дважды. Я услышу».",Vector2(150,220),20,GOLD)
+	draw_book_option(BOOK_BURN,"1","Сжечь имя",["+20% урона до конца забега."],Color("#efb585"),"burn")
+	draw_book_option(BOOK_RETURN,"2","Вернуть имя",["Откроется короткий настил. У кузнеца Дарья даст отвар,","а улучшение будет стоить на 4 осколка меньше."],Color("#b0d1bf"),"return")
+	draw_menu_button(BOOK_DEFER,"Отложить лист · Esc")
 
 func draw_pause() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.78))
@@ -1937,7 +1988,7 @@ func draw_controls_card() -> void:
 	draw_menu_button(CONTROLS_BACK,"В меню паузы · Esc")
 
 func _process(_delta: float) -> void:
-	if paused or state.get("mode")!="run": queue_redraw()
+	if paused or state.get("book_open") or state.get("mode")!="run": queue_redraw()
 
 func _draw() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,724),INK)

@@ -206,10 +206,24 @@ try {
     if ($ring -lt 60) { throw "Hearth protection cue is not visible ($ring pixels)" }
     Send-Key 0x42 # B
     Save-Frame '07-name-book'
-    Assert-Color '07-name-book' 804 228 @(33,27,42)
+    Assert-Color '07-name-book' 806 228 @(21,33,38)
     Send-Key 0x1b
     Save-Frame '08-book-closed'
     Assert-Color '08-book-closed' 35 30 @(21,28,34)
+    Send-Key 0x42 # B, reopen after Escape
+    Send-Click 480 508
+    Save-Frame '08d-name-defer'
+    Assert-Color '08d-name-defer' 35 30 @(21,28,34)
+    Send-Key 0x42 # B, still undecided
+    Save-Frame '08e-name-reopened'
+    Assert-Color '08e-name-reopened' 806 228 @(21,33,38)
+    Send-Click 460 392
+    Send-Key 0x42 # A decided name cannot reopen the book
+    Save-Frame '08f-name-returned'
+    Assert-Color '08f-name-returned' 35 30 @(21,28,34)
+    $afterChoice=Count-Cue '08f-name-returned' $true
+    if ($afterChoice -lt $ring/2) { throw 'Name Book choice fired weapon while returning to hearth' }
+    Write-Output 'WIN_WINDOW_STAGE: Name Book mouse defer and return; choice cannot reopen and does not fire'
     Send-Key 0x09 # Tab
     Save-Frame '08a-floor-chart-key'
     Assert-Color '08a-floor-chart-key' 150 153 @(21,33,38)
