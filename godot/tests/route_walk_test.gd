@@ -21,6 +21,19 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 				reached = true
 				break
 			var p: Vector2 = scene.v(s.player)
+			if i==0 and int(s.room)==0 and bool(s.map[0].cleared):
+				var expected_hint := "Справа открылся короткий настил." if s.name_fate=="return" else "Сверху открыт соляной обход."
+				if not scene.hud_note().begins_with(expected_hint):
+					push_error("Clearing the watchhouse must name the open route for each name fate")
+					return false
+				var capture := OS.get_cmdline_user_args().find("--capture-routes")
+				if capture >=0 and not scene.has_meta("route_hint_sampled"):
+					scene.set_meta("route_hint_sampled",true)
+					scene.queue_redraw()
+					await process_frame
+					await RenderingServer.frame_post_draw
+					var path := OS.get_cmdline_user_args()[capture+1].path_join(str(s.name_fate)+"-exit.png")
+					if root.get_texture().get_image().save_png(path) != OK: return false
 			var target: Vector2 = EDGE[directions[i]]
 			var motion := p.direction_to(target)
 			var attack := false
@@ -32,20 +45,26 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 				var distance := p.distance_to(target)
 				motion = p.direction_to(target) if distance > 64 else (target.direction_to(p) if distance < 46 else Vector2.ZERO)
 				attack = distance < 92
+			scene.clock += 1.0/60.0
 			scene.core.step(1.0/60.0,motion,target,attack)
 			scene.refresh()
 		if not reached: return false
 	return true
 
 func run() -> void:
-	for route in [KEY_1,KEY_2]:
+	for route in [KEY_1,KEY_2,KEY_NONE]:
 		var scene = load("res://main.tscn").instantiate()
 		root.add_child(scene)
 		scene.set_physics_process(false)
 		scene.core.command("start:1A")
 		scene.refresh()
-		key(scene,KEY_B)
-		key(scene,route)
+		if route!=KEY_NONE:
+			key(scene,KEY_B)
+			key(scene,route)
+		if "открылся" in scene.hud_note() or "открыт" in scene.hud_note():
+			push_error("Do not claim a door is open while enemies remain")
+			quit(1)
+			return
 		var shortcut: bool = route == KEY_2
 		if scene.route_label(0) != "Соляной обход" or scene.route_label(1) != ("Короткий настил" if shortcut else "Настил поднят"):
 			push_error("Route marker does not match passage state")
@@ -56,15 +75,19 @@ func run() -> void:
 		if capture >= 0:
 			await process_frame
 			await RenderingServer.frame_post_draw
-			var path := args[capture+1].path_join("return.png" if shortcut else "burn.png")
+			var path := args[capture+1].path_join(str(scene.state.name_fate)+".png")
 			if root.get_texture().get_image().save_png(path) != OK:
 				push_error("Could not save route window")
 				quit(1)
 				return
 		var steps: Array = [1,3] if shortcut else [0,1,2,0,3,2]
 		var rooms: Array = [3,0] if shortcut else [1,2,3,2,1,0]
-		if not walk(scene,steps,rooms):
+		if not await walk(scene,steps,rooms):
 			push_error("Route %s failed: %s room %s HP %s" % [route,scene.state.mode,scene.state.room,scene.state.hp])
+			quit(1)
+			return
+		if route==KEY_NONE and scene.state.name_fate!="found":
+			push_error("The watchhouse must remain playable without choosing a name fate")
 			quit(1)
 			return
 		print("Seed 1A, ",scene.state.name_fate,": fought, walked rooms ",rooms," with ordinary movement; HP ",scene.state.hp)

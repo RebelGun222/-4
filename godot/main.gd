@@ -1192,9 +1192,26 @@ func draw_final_boss_hud() -> void:
 		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
 		return
 
-func hud_note() -> String:
-	if not opening_prompt().is_empty() and not state.get("book_open",false):
+func watchhouse_note() -> String:
+	if not is_watchhouse() or state.get("book_open",false):
+		return ""
+	var room := room_data()
+	if room.is_empty(): return ""
+	if bool(room.cleared):
+		var right := int(room.doors[1])
+		if state.name_fate=="return" and right>=0 and not bool(state.map[right].locked):
+			return "Справа открылся короткий настил."
+		var north := int(room.doors[0])
+		if north>=0 and not bool(state.map[north].locked):
+			return "Сверху открыт соляной обход."
+		return ""
+	if int(state.get("release_id",0))==0 and not opening_prompt().is_empty():
 		return "У очага лежит лист. Прочитай его или отбейся."
+	return "ЛКМ · удар по курсору. Space · рывок из-под удара."
+
+func hud_note() -> String:
+	var opening := watchhouse_note()
+	if not opening.is_empty(): return opening
 	var rupture = state.get("arena_strike")
 	if rupture != null:
 		if rupture.active: return "Печь расколола пол. Готовься к следующему удару."
