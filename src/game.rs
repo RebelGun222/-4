@@ -202,10 +202,16 @@ impl Game {
     fn save_room(&mut self) {
         self.memories[self.room]=Some(Memory{enemies:self.enemies.clone(),crates:self.crates.clone(),traps:self.traps.clone(),pickups:self.pickups.clone()});
     }
+    pub fn detour_room(&self) -> Option<&'static str> {
+        if self.mode != "run" || self.floor != 1 ||
+            !self.map.get(self.room).is_some_and(|room| room.kind == dungeon::COMBAT) {return None}
+        match self.room {1=>Some("canopy"),2=>Some("yard"),_=>None}
+    }
     fn enter(&mut self,id:usize,position:V) {
         self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.cancel_attack();self.door_delay=0.25;
         self.enemies.clear();self.crates.clear();self.traps.clear();self.pickups.clear();
         let kind=self.map[id].kind;self.map[id].visited=true;
+        let detour = self.detour_room();
         let final_arena=kind==BOSS&&self.floor==3;
         self.arena_lanes=if final_arena {ARENA_LANES.to_vec()}else{vec![]};
         self.arena_strike=None;self.arena_turn=0;
@@ -218,6 +224,8 @@ impl Game {
             BOSS if final_arena=>"Темногоб. Светлые соляные дорожки не трескаются.",
             BOSS=>"Страж этажа.",
             _ if self.map[id].cleared=>"Зачищено. Пройди через открытую дверь.",
+            _ if detour==Some("canopy") => "Соляной навес. Стрелки держат правый край.",
+            _ if detour==Some("yard") => "Размытый двор. Враги заходят с двух сторон.",
             _=>"Зачисти комнату. Двери откроются.",
         }.into();
         if let Some(m)=self.memories[id].take() {
@@ -246,8 +254,15 @@ impl Game {
             self.spawn(if self.floor==3 {3}else{2},V::new(480.,225.));
         }else {
             for i in 0..(2+self.floor+(id%2) as u8) {
-                let x=190.+self.rng.float()*580.;let y=175.+self.rng.float()*105.;
-                self.spawn(i%2,V::new(x,y));
+                let rx=self.rng.float();let ry=self.rng.float();
+                // Keep the old RNG cadence: crates and subsequent drops remain seeded as before.
+                let anchor=match detour {
+                    Some("canopy")=>[(301.,255.),(654.,190.),(481.,327.),(729.,252.)].get(usize::from(i)).copied(),
+                    Some("yard")=>[(229.,239.),(480.,302.),(721.,239.)].get(usize::from(i)).copied(),
+                    _=>None,
+                };
+                let p=anchor.map_or_else(||V::new(190.+rx*580.,175.+ry*105.),|(x,y)|V::new(x+(rx-0.5)*32.,y+(ry-0.5)*16.));
+                self.spawn(i%2,p);
             }
         }
         for i in 0..2 {
@@ -1549,4 +1564,30 @@ mod sluice_charge_tests {
         assert!(game.enemies.is_empty());
     }
 
+}
+
+#[cfg(test)]
+mod salt_bend_tests {
+    use super::*;
+    #[test]
+    fn detour_has_two_distinct_formations_without_door_spawn_collisions() {
+        let mut g = Game::default();
+        let arrivals = [V::new(480.,485.), V::new(115.,333.), V::new(480.,185.), V::new(845.,333.)];
+        for seed in 0..128 {
+            g.start(seed);
+            g.enter(1, arrivals[0]);
+            assert_eq!(g.enemies.iter().map(|e| e.kind).collect::<Vec<_>>(),[0,1,0,1]);
+            assert!(g.enemies.iter().filter(|e| e.kind==1).all(|e| e.p.x >= 628.),
+                    "salt canopy ranged foes must start on the right (seed {seed})");
+            assert!(g.enemies.iter().filter(|e| e.kind==0).all(|e| e.p.x < 550.));
+            assert!(g.traps.is_empty());
+            assert!(g.enemies.iter().all(|e| arrivals.iter().all(|a| e.p.sub(*a).len() >= 95.)));
+            g.enter(2, arrivals[1]);
+            assert_eq!(g.enemies.iter().map(|e| e.kind).collect::<Vec<_>>(),[0,1,0]);
+            assert!(g.enemies[0].p.x < 300. && g.enemies[2].p.x > 660.);
+            assert!((g.enemies[1].p.x-480.).abs() < 26. && g.enemies[1].p.y > 274.);
+            assert_eq!(g.traps.len(),2);
+            assert!(g.enemies.iter().all(|e| arrivals.iter().all(|a| e.p.sub(*a).len() >= 95.)));
+        }
+    }
 }

@@ -18,6 +18,21 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 			var s: Dictionary = scene.state
 			if s.mode != "run": break
 			if int(s.room) == expected[i]:
+				var id := int(s.room)
+				if id in [1,2] and not bool(s.map[id].cleared):
+					var role := "canopy" if id == 1 else "yard"
+					var title := "Соляной навес" if id == 1 else "Размытый двор"
+					if s.get("detour_room") != role or not scene.hud_note().begins_with(title):
+						push_error("Detour entries need a distinct, current room name and role")
+						return false
+					var flag := OS.get_cmdline_user_args().find("--capture-detour")
+					if flag >= 0 and not scene.has_meta(role):
+						scene.set_meta(role,true)
+						scene.queue_redraw()
+						await process_frame
+						await RenderingServer.frame_post_draw
+						var path := OS.get_cmdline_user_args()[flag+1].path_join(str(s.name_fate)+"-"+role+".png")
+						if root.get_texture().get_image().save_png(path) != OK: return false
 				reached = true
 				break
 			var p: Vector2 = scene.v(s.player)
@@ -91,6 +106,8 @@ func run() -> void:
 			quit(1)
 			return
 		print("Seed 1A, ",scene.state.name_fate,": fought, walked rooms ",rooms," with ordinary movement; HP ",scene.state.hp)
-		root.remove_child(scene)
+		scene.floor_ambience.sync(0)
 		scene.queue_free()
+		await process_frame
+	await create_timer(0.18).timeout
 	quit(0)

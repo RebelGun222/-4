@@ -596,6 +596,7 @@ func draw_wall(direction: int) -> void:
 	if direction==0:
 		if depth == 1:
 			FloodedStreet.rear(self)
+			FloodedStreet.detour_rear(self,state.get("detour_room") if state.get("detour_room") != null else "")
 		else:
 			LowerFloors.rear(self,depth)
 		if exists:
