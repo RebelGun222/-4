@@ -11,6 +11,7 @@ var check_traps := false
 var check_story := false
 var check_trial := false
 var check_fork := false
+var check_counter := false
 const STORY_ANCHORS := {2:Vector2(619,393),3:Vector2(574,400)}
 const STORY_NEAR := {2:"железных лап",3:"соль"}
 
@@ -171,6 +172,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ash_tells := {}
 	var salt_tells := {}
 	var sluice_phases := {}
+	var counters := 0
 	var saw_bell_warning := false
 	var saw_bell_impact := false
 	var visited_room := -1
@@ -203,6 +205,13 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		for hit in s.hits:
+			if not hit.get("counter",false): continue
+			if floor_number!=1 or int(room.kind)!=3 or not scene.damage_numbers.any(func(number): return number.get("counter",false)):
+				push_error("Sluice counter-hit leaked to the wrong room or lost feedback")
+				return false
+			counters += 1
+			if counters==1 and capture_dir!="" and not await capture(capture_dir.path_join("sluice-counter-hit.png")): return false
 		if check_traps:
 			var trap = s.get("floor_trap")
 			if (trap == null) != s.traps.is_empty():
@@ -563,6 +572,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
+	print("  Sluice counters: %d" % counters)
+	if check_counter:
+		ok = ok and counters > 0
+		if counters > 0: print("Live Sluice counter: ordinary attacks landed in recovery, run completed")
 	if check_traps:
 		var saw_all := trap_phases.size() == 3 and trap_phases.values().all(func(phases): return phases.size() == 3)
 		ok = ok and saw_all
@@ -607,6 +620,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3 and args[2] == "counter":
+		check_counter = true
+		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
+		return
 	if args.size() >= 3 and args[2] == "traps":
 		check_traps = true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)

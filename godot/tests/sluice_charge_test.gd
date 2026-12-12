@@ -26,9 +26,17 @@ func run() -> void:
 	mark.phase = "rush"
 	if scene.guard_pose("gatekeeper",guard,{}).frame != 2:
 		return fail(scene,"Missing rush pose")
+	if fx.recovery_open(mark): return fail(scene,"Active rush must not show counter opportunity")
 	mark.phase = "recovery"
+	if not fx.recovery_open(mark): return fail(scene,"Recovery needs a distinct counter cue")
+	mark.remaining=0.0
+	if fx.recovery_open(mark): return fail(scene,"Expired recovery must clear its cue")
+	mark.remaining=0.5
 	if scene.guard_pose("gatekeeper",guard,{}).clip != "hurt":
 		return fail(scene,"Missing exposed recovery pose")
+	var title_width: float = scene.font.get_string_size("Контрудар +25%",HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+	if title_width+157.0+10.0>scene.FINAL_BOSS_PANEL.size.x:
+		return fail(scene,"Counter hint overflows boss HUD")
 	scene.free()
 	print("Sluice Guard: corridor matches the hit area; warning, rush and recovery poses verified")
 	quit(0)

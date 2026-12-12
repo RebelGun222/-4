@@ -39,3 +39,17 @@ static func draw(canvas: CanvasItem, mark: Dictionary) -> void:
 		strip(canvas,start.lerp(finish,maxf(progress-0.035,0.0)),front,width,Color(0.80,0.99,1.0,0.79))
 	else:
 		strip(canvas,start,finish,width,Color(0.32,0.73,0.75,0.17*(1.0-progress)))
+
+# Distinct from the attack strip; this never marks a damage area.
+static func recovery_open(mark: Variant) -> bool:
+	return mark is Dictionary and mark.get("phase")=="recovery" and float(mark.get("remaining",0.0))>0.0
+
+static func draw_recovery(canvas: CanvasItem, feet: Vector2, mark: Dictionary) -> void:
+	var fraction := clampf(float(mark.remaining)/float(mark.duration),0.0,1.0)
+	# Offset toward the floor so the pale brackets remain clear of the weapon.
+	for direction in [-1.0,1.0]:
+		var points := PackedVector2Array([feet+Vector2(35.0*direction,4),feet+Vector2(42.0*direction,12),feet+Vector2(33.0*direction,20)])
+		canvas.draw_polyline(points,Color("#203b3b"),5.0,true)
+		canvas.draw_polyline(points,Color("#c5f1dc"),2.0,true)
+		var y := feet.y+24
+		canvas.draw_line(Vector2(feet.x+22.0*direction,y),Vector2(feet.x+(22.0+16.0*fraction)*direction,y),Color("#a0ddc2"),2.0,true)

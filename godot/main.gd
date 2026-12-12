@@ -669,8 +669,9 @@ func update_visuals(previous: Dictionary) -> void:
 			var hp := v(hit.p)
 			var cracked := bool(hit.get("shatter",false))
 			var through := bool(hit.get("through",false))
-			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed),"shatter":cracked,"through":through})
-			hit_sparks.append({"p":hp,"started":clock,"shatter":cracked,"through":through})
+			var counter := bool(hit.get("counter",false))
+			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed),"shatter":cracked,"through":through,"counter":counter})
+			hit_sparks.append({"p":hp,"started":clock,"shatter":cracked,"through":through,"counter":counter})
 	var old_enemies: Dictionary = {}
 	for e in previous.enemies:
 		old_enemies[int(e.id)] = e
@@ -1434,7 +1435,9 @@ func draw_run() -> void:
 		draw_ranged_tell(e)
 		draw_foe_melee(e)
 		var sluice = e.get("charge")
-		if sluice != null: SluiceCharge.draw(self,sluice)
+		if sluice != null:
+			SluiceCharge.draw(self,sluice)
+			if SluiceCharge.recovery_open(sluice): SluiceCharge.draw_recovery(self,v(e.p),sluice)
 	if float(state.boost)>0.0:
 		draw_circle(v(state.player)+Vector2(0,9),23,Color(0.2,0.9,0.65,0.16))
 	if hero_action=="dash" and clock-hero_started<hero_duration:
@@ -1491,6 +1494,7 @@ func draw_run() -> void:
 		var t: float = clampf((clock-float(spark.started))/0.22,0.0,1.0)
 		var center: Vector2 = spark.p + Vector2(0,-14)
 		var color := Color(1.0,0.66,0.38,1.0-t) if spark.get("through",false) else Color(1.0,0.80,0.35,1.0-t)
+		if spark.get("counter",false): color = Color(0.64,0.95,0.82,1.0-t)
 		for k in range(7):
 			var dir := Vector2.from_angle(float(k)*TAU/7.0)
 			draw_line(center+dir*(5.0+12.0*t),center+dir*(18.0+22.0*t),color,2.5,true)
@@ -1503,6 +1507,11 @@ func draw_run() -> void:
 		var through := bool(number.get("through",false))
 		if through: color = Color(1.0,0.72,0.47,1.0-t)
 		var label: String = ("Раскол %.1f" if shattered else ("Навылет %.1f" if through else "%.1f")) % float(number.damage)
+		if number.get("counter",false):
+			color=Color(0.72,0.97,0.85,1.0-t)
+			label="Контрудар %.1f" % float(number.damage)
+			var label_width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x
+			p.x=clampf(p.x-label_width*0.38,28.0,932.0-label_width)
 		draw_string_outline(font,p,label,HORIZONTAL_ALIGNMENT_LEFT,-1,20,5,Color(0.05,0.02,0.04,1.0-t))
 		txt(label,p,20,color)
 
@@ -1666,6 +1675,8 @@ func draw_final_boss_hud() -> void:
 		txt(name_in_hud,p+Vector2(14,20),16,GOLD)
 		if int(enemy.kind) == 3 and float(enemy.hp) <= float(enemy.max)*0.45:
 			txt("Двойные трещины",p+Vector2(157,19),13,Color("#e7a079"))
+		elif SluiceCharge.recovery_open(enemy.get("charge")):
+			txt("Контрудар +25%",p+Vector2(157,19),14,Color("#a0ddc2"))
 		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
 		return
 

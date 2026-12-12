@@ -185,7 +185,7 @@ pub struct Pickup {
     pub ammo:u8, pub reload:f32,
 }
 #[derive(Clone,Serialize)]
-pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool,pub shatter:bool,pub through:bool}
+pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool,pub shatter:bool,pub through:bool,pub counter:bool}
 #[derive(Clone,Default)]
 struct Memory {enemies:Vec<Enemy>,crates:Vec<CrateObj>,traps:Vec<V>,pickups:Vec<Pickup>}
 #[derive(Serialize)]
@@ -618,6 +618,8 @@ impl Game {
     }
     fn apply_hit(e:&mut Enemy,damage:f32,dir:V,knockback:f32,slow:bool,hits:&mut Vec<Hit>) {
         if e.hp<=0. {return}
+        let counter=e.kind==2&&e.charge.as_ref().is_some_and(|charge|charge.phase==ChargePhase::Recovery&&charge.remaining>0.);
+        let damage=if counter {damage*1.25}else{damage};
         e.hp-=damage;e.hit=0.15;
         let boss_braced=e.hp>0.&&((e.kind==3&&e.windup.is_some())||(e.kind==2&&(e.melee.is_some()||e.ring.is_some()||e.charge.as_ref().is_some_and(|charge|charge.phase!=ChargePhase::Recovery))));
         if e.kind!=2||e.hp<=0. {
@@ -632,7 +634,7 @@ impl Game {
             e.p=e.p.add(dir,kb).bound();
         }
         if slow {e.slow=1.35;}
-        hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.,shatter:false,through:false});
+        hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.,shatter:false,through:false,counter});
     }
     fn in_attack_sector(d:V,aim:V,radius:f32,half:f32)->bool {
         let distance=d.len();distance<=radius&&(distance<0.001||d.unit().dot(aim)>=half.cos())
@@ -1828,6 +1830,66 @@ mod sluice_charge_tests {
         assert!(nearby.enemies[0].melee.is_some());
         assert!(charge(&nearby).is_null());
     }
+    #[test]
+    fn sluice_recovery_rewards_a_real_sidestep_then_axe_hit() {
+        let mut game=boss_at(116.);
+        ticks(&mut game,1,0.,0.);
+        ticks(&mut game,32,1.,1.);
+        for _ in 0..100 {
+            if charge(&game)["phase"]=="recovery" {break}
+            ticks(&mut game,1,0.,0.);
+        }
+        assert_eq!(game.hp,100.,"sidestep must avoid the rush");
+        assert_eq!(charge(&game)["phase"],"recovery");
+        let target=game.enemies[0].p;
+        let before=game.enemies[0].hp;
+        let base=game.current_damage();
+        for _ in 0..22 {
+            game.step(1./60.,0.,0.,target.x,target.y,true);
+            if let Some(hit)=game.hits.first() {
+                assert!(hit.counter);
+                assert_eq!(hit.damage,base*1.25);
+                assert_eq!(game.enemies[0].hp,before-base*1.25);
+                return
+            }
+        }
+        panic!("ordinary axe swing should reach the recovering guard from the sidestep");
+    }
+
+    #[test]
+    fn only_hits_during_sluice_recovery_get_the_bonus_even_for_bolts() {
+        for (phase,remaining,bonus) in [
+            (ChargePhase::Warning,0.30,false),
+            (ChargePhase::Rush,0.10,false),
+            (ChargePhase::Recovery,0.30,true),
+            (ChargePhase::Recovery,0.,false),
+        ] {
+            let mut game=boss_at(116.);
+            let target=game.enemies[0].p;
+            let mut charge=SluiceCharge::new(target,V::new(1.,0.)).unwrap();
+            charge.phase=phase;charge.remaining=remaining;
+            game.enemies[0].charge=Some(charge);
+            // A heavy bolt that already hit an ordinary enemy still stops
+            // on this guard. Its existing second-target scale is applied once.
+            let origin=target.add(V::new(-50.,0.),1.);
+            let mut bolt=Shot{clip:"bolt",p:target,v:V::new(570.,0.),life:1.,
+                damage:16.,hostile:false,slow:false,knockback:0.,flight:BoltFlight::Passed(u32::MAX)};
+            Game::heavy_contacts(&mut bolt,origin,&mut game.enemies,&mut [],&mut game.hits);
+            let hit=&game.hits[0];
+            assert!(hit.through);
+            assert_eq!(hit.counter,bonus);
+            let base=16.*HEAVY_FOLLOW_THROUGH;
+            assert_eq!(hit.damage,if bonus {base*1.25}else{base});
+            assert_eq!(game.enemies[0].charge.as_ref().unwrap().remaining,remaining);
+            assert_eq!(bolt.life,0.);
+        }
+        let mut other=boss_at(116.);
+        other.enemies[0].kind=3;
+        Game::apply_hit(&mut other.enemies[0],10.,V::new(1.,0.),0.,false,&mut other.hits);
+        assert!(!other.hits[0].counter);
+        assert_eq!(other.hits[0].damage,10.);
+    }
+
     #[test]
     fn sluice_charge_is_bounded_and_cleared_when_the_encounter_ends() {
         let wall=SluiceCharge::new(V::new(820.,260.),V::new(1.,0.)).unwrap();
