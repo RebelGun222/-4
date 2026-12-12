@@ -29,6 +29,31 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 				if (id == 3) != (view == scene.FloodedStreet.JUNCTION) or (id == 3 and view.get_width() < 960):
 					push_error("The junction backdrop must be scoped to the real room and contain fine detail")
 					return false
+				if not scene.has_method("detour_deck_role") or not scene.has_method("detour_floor_dressing"):
+					push_error("Route needs its own readable deck material and perimeter dressing")
+					return false
+				var deck_role: String = scene.detour_deck_role()
+				var expected_deck := "canopy" if id==1 else ("yard" if id==2 else "")
+				if deck_role!=expected_deck:
+					push_error("Only real detour rooms may use the new floors, even when revisited")
+					return false
+				var tex: Texture2D = scene.FloodedStreet.deck_texture(deck_role)
+				var props: Array = scene.detour_floor_dressing()
+				if (tex==scene.FloodedStreet.DECK)!=(expected_deck=="") or props.size()!=(0 if expected_deck=="" else 1):
+					push_error("Wrong deck texture or missing landmark dressing")
+					return false
+				if not expected_deck.is_empty():
+					var wanted := "detour_salt_deck.webp" if id==1 else "detour_wet_deck.webp"
+					if tex.resource_path.get_file()!=wanted or tex.get_width()<960:
+						push_error("Each route needs an independent fine-grained authored texture")
+						return false
+					if scene.world_props().any(func(item): return item.get("name","") in ["pot","candles"]):
+						push_error("The detour should not repeat the identical pot and candle")
+						return false
+					var bounds: Rect2 = props[0].bounds
+					if not Rect2(56,137,847,399).encloses(bounds) or bounds.intersects(Rect2(380,180,200,377)) or bounds.intersects(Rect2(38,293,884,83)):
+						push_error("Perimeter dressing must stay away from lane and door markings")
+						return false
 				if id not in [1,2] and scene.has_method("detour_vista") and not scene.detour_vista().is_empty():
 					push_error("Detour vista leaked outside its rooms")
 					return false

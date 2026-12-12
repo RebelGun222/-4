@@ -8,6 +8,8 @@ const JUNCTION: Texture2D = preload("res://assets/flooded_junction.webp")
 const SLUICE: Texture2D = preload("res://assets/sluice_gate.webp")
 const SLUICE_BOUNDS := Rect2(0,-30,960,138)
 const DECK: Texture2D = preload("res://assets/flooded_deck.webp")
+const SALT_DECK: Texture2D = preload("res://assets/detour_salt_deck.webp")
+const WET_DECK: Texture2D = preload("res://assets/detour_wet_deck.webp")
 const FORGE: Texture2D = preload("res://assets/flooded_forge.webp")
 const TITLE: Texture2D = preload("res://assets/flooded_title.webp")
 const DECK_RECT := Rect2(38,108,884,450)
@@ -83,9 +85,15 @@ static func detour_spill(canvas: CanvasItem, cell: int) -> void:
 		canvas.draw_circle(Vector2.ZERO,94.0-i*9.5,Color(tint,0.019+i*0.003))
 	canvas.draw_set_transform(Vector2.ZERO)
 
-static func deck(canvas: CanvasItem, finish: Color, window_reflection: bool = true) -> void:
+static func deck_texture(role: String) -> Texture2D:
+	match role:
+		"canopy": return SALT_DECK
+		"yard": return WET_DECK
+	return DECK
+
+static func deck(canvas: CanvasItem, finish: Color, window_reflection: bool = true, role: String = "") -> void:
 	canvas.draw_rect(Rect2(30,111,900,453),Color("#101c21"))
-	canvas.draw_texture_rect(DECK,DECK_RECT,false,finish)
+	canvas.draw_texture_rect(deck_texture(role),DECK_RECT,false,finish)
 	for j in range(5):
 		var inset := float(j)*4.0
 		var edge := DECK_RECT.grow(-inset)

@@ -731,6 +731,7 @@ func flooded_forge_anchor() -> Variant:
 func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
 	var forge: Variant = flooded_forge_anchor()
+	var deck_role := detour_deck_role()
 	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
 	if uses_flooded_art():
 		var kind: int = int(room_data().get("kind",0))
@@ -739,7 +740,9 @@ func draw_floor() -> void:
 		elif kind==2: tone = Color("#d6c6b5")
 		var vista := detour_vista()
 		var sluice := not sluice_vista().is_empty()
-		FloodedStreet.deck(self,tone,forge == null and vista.is_empty() and not sluice)
+		if deck_role=="canopy": tone=Color("#9aa7b0")
+		elif deck_role=="yard": tone=Color("#b6c0bf")
+		FloodedStreet.deck(self,tone,forge == null and vista.is_empty() and not sluice,deck_role)
 		if sluice: FloodedStreet.sluice_spill(self)
 		if not vista.is_empty(): FloodedStreet.detour_spill(self,int(vista.cell))
 	else:
@@ -749,7 +752,7 @@ func draw_floor() -> void:
 	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
 	if forge != null:
 		FloodedStreet.forge_reflection(self,forge,float(state.get("time",0.0)))
-	elif floor_number==1:
+	elif floor_number==1 and deck_role.is_empty():
 		prop("skull",Vector2(870,497),Vector2(36,36))
 		prop("foliage",Vector2(99,179),Vector2(36,36))
 	elif floor_number==3:
@@ -861,7 +864,7 @@ func deep_room_dressing() -> Array:
 
 func world_props() -> Array:
 	var forge: Variant = flooded_forge_anchor()
-	var result: Array = [] if forge != null or int(state.get("floor",1)) != 1 else [
+	var result: Array = [] if forge != null or int(state.get("floor",1)) != 1 or not detour_deck_role().is_empty() else [
 		{"y":210.0,"type":"prop","name":"pot","p":Vector2(112,210),"size":Vector2(47,55)},
 		{"y":502.0,"type":"prop","name":"candles","p":Vector2(115,502),"size":Vector2(49,58)}
 	]
@@ -1365,9 +1368,21 @@ func pier_backdrop_for_room() -> Texture2D:
 		return FloodedStreet.JUNCTION
 	return FloodedStreet.WATER
 
+func detour_deck_role() -> String:
+	if state.get("mode") != "run" or int(state.get("floor",0)) != 1:
+		return ""
+	var role := str(state.get("detour_room",""))
+	return role if role in ["canopy","yard"] else ""
+
+func detour_floor_dressing() -> Array:
+	match detour_deck_role():
+		"canopy": return [{"motif":"sacks","bounds":Rect2(732,440,148,81)}]
+		"yard": return [{"motif":"brine","bounds":Rect2(68,457,137,62)}]
+	return []
+
 func detour_vista() -> Dictionary:
 	if not uses_flooded_art() or state.get("mode") != "run": return {}
-	return FloodedStreet.detour_vista(str(state.get("detour_room","")))
+	return FloodedStreet.detour_vista(detour_deck_role())
 
 func sluice_vista() -> Dictionary:
 	if state.get("mode") != "run" or int(state.get("floor",0)) != 1 or int(room_data().get("kind",0)) != 3:
@@ -1397,7 +1412,7 @@ func draw_run() -> void:
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
-	for dressing in deep_room_dressing():
+	for dressing in deep_room_dressing()+detour_floor_dressing():
 		DeepDressing.draw_piece(self,dressing)
 	var relic := detour_clue()
 	if not relic.is_empty():
