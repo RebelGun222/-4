@@ -498,6 +498,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-done.png")): return false
 			if room.kind == 3 and room.cleared and not boss_kills.has(floor_number):
 				boss_kills[floor_number] = true
+				if floor_number==3:
+					if not is_equal_approx(scene.furnace_hall_heat(),1.0) or scene.furnace_cooling_started<0.0:
+						push_error("Winning the live Furnace fight must start its cooling")
+						return false
+					if check_fork: print("Live Furnace hall: glow starts fading at defeat")
+
 				if int(s.weapon.kind)==target_kind: ranged_bosses[floor_number]=true
 				weapons[floor_number]=s.weapon.name
 				print("%s %s defeated boss F%d: HP=%d" % [seed,label,floor_number,s.hp])

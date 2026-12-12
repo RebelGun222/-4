@@ -11,6 +11,8 @@ func fail(message: String) -> void:
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
+	scene.floor_audio_enabled=false
+	scene.hit_audio_enabled=false
 	scene.set_physics_process(false)
 	if scene.enemy_sheet({"kind":3},3)!="furnace" or not Art.SHEETS.has("furnace"):
 		return fail("Final boss must use its new furnace atlas")
@@ -40,12 +42,17 @@ func run() -> void:
 	scene.core.command("start:1A")
 	scene.refresh()
 	var defaults: Dictionary = scene.state.duplicate(true)
+	if not scene.has_method("furnace_hall_heat") or scene.furnace_hall_heat()!=-1.0:
+		return fail("Final chamber panorama must be exclusive to the Furnace")
+
 	for stage in ["warning","impact"]:
 		var data = JSON.parse_string(FileAccess.get_file_as_string(args[0].path_join(stage+".json")))
 		if not data is Dictionary: return fail("Missing Rust state "+stage)
 		var snapshot: Dictionary = defaults.duplicate(true)
 		snapshot.merge(data,true)
 		scene.state=snapshot
+		if scene.furnace_hall_heat()!=1.0 or scene.FurnaceHall.BOUNDS.end.y>108.0 or scene.FurnaceHall.PANORAMA.get_width()<960:
+			return fail("Furnace panorama must stay behind the rear wall, not the salt or attacks")
 		var pose: Dictionary = scene.furnace_pose(snapshot.enemies[0],{},snapshot.arena_strike)
 		if pose.clip!="slam" or (int(pose.frame)>=2)!=(stage=="impact"):
 			return fail("Animation does not line up with floor impact")
@@ -55,6 +62,22 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			if root.get_texture().get_image().save_png(args[1].path_join("furnace-"+stage+".png"))!=OK:
 				return fail("Could not capture "+stage)
+	var live: Dictionary = scene.state.duplicate(true)
+	var target: int = int(live.room)
+	scene.state.map[target].cleared=true
+	scene.state.enemies=[]
+	scene.update_visuals(live)
+	if not is_equal_approx(scene.furnace_hall_heat(),1.0):
+		return fail("Cooling must start on the actual defeat edge")
+	scene.clock+=0.425
+	if not is_equal_approx(scene.furnace_hall_heat(),0.5):
+		return fail("Chamber light must fade after defeating the Furnace")
+	scene.clock+=0.5
+	if scene.furnace_hall_heat()!=0.0:
+		return fail("Empty Furnace arena must cool all the way")
+	scene.state.room=0
+	if scene.furnace_hall_heat()!=-1.0: return fail("Panorama must not leak to other rooms on floor three")
+	scene.state=live.duplicate(true)
 	if args.size()==2:
 		var boss: Dictionary = scene.state.enemies[0]
 		var feet: Vector2 = scene.v(boss.p)
@@ -64,7 +87,7 @@ func run() -> void:
 		scene.state.enemies=[]
 		scene.state.arena_strike=null
 		scene.state.map[int(scene.state.room)].cleared=true
-		scene.clock=1.0
+		scene.clock=1.1
 		scene.corpses=[{"sheet":"furnace","p":feet,"started":0.0,"duration":1.1,"flip":false}]
 		scene.queue_redraw()
 		await process_frame

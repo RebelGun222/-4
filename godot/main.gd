@@ -6,6 +6,7 @@ const DeepDressing = preload("res://deep_dressing.gd")
 const EmberBrazier = preload("res://ember_brazier.gd")
 const FloorTrap = preload("res://floor_trap.gd")
 const FinalArena = preload("res://final_arena.gd")
+const FurnaceHall = preload("res://furnace_hall.gd")
 const DetourStory = preload("res://detour_story.gd")
 const FurnaceStory = preload("res://furnace_story.gd")
 const KilnLedger = preload("res://kiln_ledger.gd")
@@ -60,6 +61,7 @@ var first_combat_tip := ""
 var first_combat_tip_until := -1.0
 var first_combat_seen := {}
 var kiln_ledger_open := false
+var furnace_cooling_started := -1.0
 var hero_action: String = ""
 var hero_started: float = 0.0
 var hero_duration: float = 0.0
@@ -660,6 +662,7 @@ func update_visuals(previous: Dictionary) -> void:
 		cover_hint_until = -1.0
 		first_combat_tip = ""
 		first_combat_seen.clear()
+		furnace_cooling_started = -1.0
 		return
 	if state.mode != "run":
 		return
@@ -674,7 +677,12 @@ func update_visuals(previous: Dictionary) -> void:
 		hit_sparks.clear()
 		cover_hint_until = -1.0
 		first_combat_tip = ""
+		furnace_cooling_started = -1.0
 		return
+	if in_furnace_hall() and bool(room_data().cleared) and furnace_cooling_started<0.0:
+		var old_rooms: Array = previous.get("map",[])
+		if int(state.room)<old_rooms.size() and not bool(old_rooms[int(state.room)].cleared):
+			furnace_cooling_started=clock
 	var p := v(state.player)
 	if state.time>previous.time:
 		hero_moving = p.distance_to(v(previous.player)) > 0.2
@@ -863,7 +871,7 @@ func draw_wall(direction: int) -> void:
 		if depth == 1:
 			FloodedStreet.rear(self,not detour_vista().is_empty() or not sluice_vista().is_empty())
 		else:
-			LowerFloors.rear(self,depth)
+			LowerFloors.rear(self,depth,in_furnace_hall())
 		if exists:
 			Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),tint)
 		return
@@ -1452,13 +1460,22 @@ func draw_kiln_ledger_panel() -> void:
 		txt(line,Vector2(61,473+index*25),18,GOLD if index==2 else PALE)
 		index+=1
 
+func in_furnace_hall() -> bool:
+	return state.get("mode")=="run" and int(state.get("floor",0))==3 and int(room_data().get("kind",0))==3
+
+func furnace_hall_heat() -> float:
+	if not in_furnace_hall(): return -1.0
+	if not bool(room_data().cleared): return 1.0
+	if furnace_cooling_started<0.0: return 0.0
+	return clampf(1.0-(clock-furnace_cooling_started)/FurnaceHall.COOLING_SECONDS,0.0,1.0)
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
 		FloodedStreet.draw_detour_vista(self,detour_vista(),clock)
 		if not sluice_vista().is_empty(): FloodedStreet.draw_sluice_vista(self,clock)
 	else:
-		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)))
+		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)),furnace_hall_heat())
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
