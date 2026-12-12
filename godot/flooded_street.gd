@@ -1,6 +1,9 @@
 extends RefCounted
 
 const WATER: Texture2D = preload("res://assets/flooded_water.webp")
+const DETOUR: Texture2D = preload("res://assets/detour_landmarks.webp")
+const DETOUR_FRAME := Rect2(0,-52,960,160)
+const DETOUR_CELL := Vector2(1152,192)
 const JUNCTION: Texture2D = preload("res://assets/flooded_junction.webp")
 const DECK: Texture2D = preload("res://assets/flooded_deck.webp")
 const FORGE: Texture2D = preload("res://assets/flooded_forge.webp")
@@ -33,6 +36,35 @@ static func behind_deck(canvas: CanvasItem, clock: float, vista: Texture2D = WAT
 		var alpha := 0.045+float(j)*0.019
 		canvas.draw_rect(Rect2(0,572+j*10,960,10),Color(0.026,0.073,0.092,alpha))
 
+static func detour_vista(role: String) -> Dictionary:
+	match role:
+		"canopy": return {"cell":0,"bounds":DETOUR_FRAME}
+		"yard": return {"cell":1,"bounds":DETOUR_FRAME}
+	return {}
+
+static func draw_detour_vista(canvas: CanvasItem, vista: Dictionary, clock: float) -> void:
+	if vista.is_empty(): return
+	var cell := int(vista.cell)
+	var bounds: Rect2 = vista.bounds
+	canvas.draw_texture_rect_region(DETOUR,bounds,Rect2(Vector2(0,DETOUR_CELL.y*cell),DETOUR_CELL))
+	# Water and its glints remain entirely behind the physical rail.
+	var anchor := Vector2(287,89) if cell == 0 else Vector2(672,89)
+	var tint := Color("#7da8ae") if cell == 0 else Color("#de9740")
+	for i in 5:
+		var x := anchor.x + float(posmod(i*11,28)-14) + sin(clock*1.7+i)*3.0
+		var y := anchor.y + float(i)*3.0
+		var length := 7.0+float(i%4)*3.0
+		canvas.draw_line(Vector2(x,y),Vector2(x+length,y),Color(tint,0.15+0.06*sin(clock*2.5+i)),1.0,true)
+
+static func detour_spill(canvas: CanvasItem, cell: int) -> void:
+	# Subtle reflection on walkable timber, not a mark, opening or collision.
+	var origin := Vector2(306,156) if cell==0 else Vector2(667,161)
+	var tint := Color("#80a2ae") if cell==0 else Color("#c88140")
+	canvas.draw_set_transform(origin,0.0,Vector2(1.0,0.64))
+	for i in 8:
+		canvas.draw_circle(Vector2.ZERO,94.0-i*9.5,Color(tint,0.019+i*0.003))
+	canvas.draw_set_transform(Vector2.ZERO)
+
 static func deck(canvas: CanvasItem, finish: Color, window_reflection: bool = true) -> void:
 	canvas.draw_rect(Rect2(30,111,900,453),Color("#101c21"))
 	canvas.draw_texture_rect(DECK,DECK_RECT,false,finish)
@@ -56,7 +88,16 @@ static func rail(canvas: CanvasItem, center: Vector2, width: float, thickness: f
 	canvas.draw_circle(Vector2(0,bed.position.y+6),1.5,Color("#85908a"))
 	canvas.draw_set_transform(Vector2.ZERO)
 
-static func rear(canvas: CanvasItem) -> void:
+static func rear(canvas: CanvasItem, scenic: bool = false) -> void:
+	if scenic:
+		canvas.draw_texture_rect(DECK,Rect2(24,108,912,19),false,Color("#839ca1"))
+		canvas.draw_line(Vector2(24,108),Vector2(936,108),Color("#748386"),3)
+		canvas.draw_line(Vector2(24,125),Vector2(936,125),Color("#17282e"),4)
+		for x in [45,221,411,549,739,915]:
+			canvas.draw_rect(Rect2(x-7,104,14,25),Color("#223237"))
+			canvas.draw_line(Vector2(x-5,106),Vector2(x-5,124),Color("#516469"),2)
+			canvas.draw_circle(Vector2(x+2,111),2,Color("#9da296"))
+		return
 	canvas.draw_texture_rect(DECK,Rect2(24,79,912,48),false,Color("#839ca1"))
 	canvas.draw_line(Vector2(24,80),Vector2(936,80),Color("#657f80"),3)
 	canvas.draw_line(Vector2(24,125),Vector2(936,125),Color("#17282e"),4)
@@ -64,39 +105,6 @@ static func rear(canvas: CanvasItem) -> void:
 		canvas.draw_rect(Rect2(x-8,76,16,53),Color("#223237"))
 		canvas.draw_line(Vector2(x-5,79),Vector2(x-5,125),Color("#526267"),2)
 		canvas.draw_circle(Vector2(x+2,86),2,Color("#9da296"))
-
-static func wall_wood(canvas: CanvasItem, points: PackedVector2Array, sample: float, tint: Color) -> void:
-	var uv := PackedVector2Array([Vector2(sample,0.22),Vector2(sample+0.13,0.22),Vector2(sample+0.13,0.31),Vector2(sample,0.31)])
-	canvas.draw_polygon(points,PackedColorArray([tint]),uv,DECK)
-
-static func detour_rear(canvas: CanvasItem, role: String) -> void:
-	# Wall panels reuse the deck grain. No new entrances, blockers or floor marks.
-	match role:
-		"canopy":
-			for x in [90,574]:
-				canvas.draw_rect(Rect2(x,83,286,25),Color("#213033"))
-				for i in 7:
-					var left := float(x)+float(i)*41.0
-					var tip := 104.0+float((i*7)%4)
-					var color := Color("#c5d3c8").darkened(float(i%3)*0.055)
-					wall_wood(canvas,PackedVector2Array([
-						Vector2(left,80),Vector2(left+42,80),Vector2(left+39,tip-3),Vector2(left+2,tip)
-					]),0.09*float(i),color)
-					canvas.draw_line(Vector2(left+2,tip),Vector2(left+39,tip-3),Color("#75827c"),1.0)
-				canvas.draw_line(Vector2(x-3,81),Vector2(x+290,81),Color("#839291"),2)
-		"yard":
-			for x in [100,690]:
-				var frame := Rect2(x,82,168,38)
-				canvas.draw_rect(frame,Color("#1b292f"))
-				canvas.draw_texture_rect_region(DECK,frame.grow(-3.0),Rect2(160,204,330,110),Color("#5d7074"))
-				for i in 4:
-					var left := float(x)+float(i)*42.0
-					var tilt := 25.0+float(i%2)*3.0
-					wall_wood(canvas,PackedVector2Array([
-						Vector2(left+5,83),Vector2(left+18,83),Vector2(left+18+tilt,119),Vector2(left+7+tilt,119)
-					]),0.11*float(i),Color("#acaca1"))
-				canvas.draw_rect(frame,Color("#435458"),false,2)
-				canvas.draw_line(Vector2(x,119),Vector2(x+168,119),Color("#586663"),2)
 
 static func bench_corner(feet: Vector2) -> Vector2:
 	return feet-Vector2(BENCH_SIZE.x*0.5,BENCH_SIZE.y)

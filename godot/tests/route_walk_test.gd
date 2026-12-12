@@ -26,6 +26,9 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 				if (id == 3) != (view == scene.FloodedStreet.JUNCTION) or (id == 3 and view.get_width() < 960):
 					push_error("The junction backdrop must be scoped to the real room and contain fine detail")
 					return false
+				if id not in [1,2] and scene.has_method("detour_vista") and not scene.detour_vista().is_empty():
+					push_error("Detour vista leaked outside its rooms")
+					return false
 				if id == 3 and not bool(s.map[id].cleared):
 					var arrival: Vector2 = scene.v(s.player)
 					if s.enemies.any(func(enemy): return arrival.distance_to(scene.v(enemy.p)) < 105.0):
@@ -44,6 +47,15 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 					var title := "Соляной навес" if id == 1 else "Размытый двор"
 					if s.get("detour_room") != role or not scene.hud_note().begins_with(title):
 						push_error("Detour entries need a distinct, current room name and role")
+						return false
+					if not scene.has_method("detour_vista"):
+						push_error("Detour rooms need distinct painted landmarks outside combat")
+						return false
+					var expected_cell := 0 if id == 1 else 1
+					var vista: Dictionary = scene.detour_vista()
+					var bounds: Rect2 = vista.get("bounds",Rect2())
+					if int(vista.get("cell",-1)) != expected_cell or bounds.size.x < 800.0 or bounds.end.y > 108.0 or bounds.intersects(Rect2(38,108,884,450)):
+						push_error("Landmark cell/placement must match live room and end above the rail")
 						return false
 					var flag := OS.get_cmdline_user_args().find("--capture-detour")
 					if flag >= 0 and not scene.has_meta(role):
@@ -132,4 +144,5 @@ func run() -> void:
 		scene.queue_free()
 		await process_frame
 	await create_timer(0.18).timeout
+	print("Detour vistas: two landmarks, three routes, normal combat and movement")
 	quit(0)
