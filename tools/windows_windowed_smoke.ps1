@@ -258,6 +258,16 @@ try {
     Save-Frame '12b-effects'
     $changed=Count-Changed '12-controls-back' '12b-effects' @(390,414,568,436)
     if ($changed -lt 20) { throw "Effect volume label did not change ($changed pixels)" }
+    Send-Key 0x1b # Resume the first fight, then let enemies finish the run.
+    Save-Frame '12c-defeat'
+    Assert-Color '12c-defeat' 90 393 @(45,37,48) 55
+    Send-Click 220 403 # Retry the same seed from the defeat report.
+    Save-Frame '12d-defeat-retry'
+    Assert-Color '12d-defeat-retry' 35 30 @(21,28,34)
+    if ((Count-Cue '12d-defeat-retry' $true) -lt $ring/2) { throw 'Retry did not reset the hearth or fired through the menu' }
+    Write-Output 'WIN_WINDOW_STAGE: live defeat report and click retry, returned to the unengaged hearth'
+    Send-Key 0x1b
+
     Send-Click 480 523
     if ($proc.HasExited) { throw 'First exit click skipped confirmation' }
     Save-Frame '13-confirm-exit'
@@ -266,7 +276,7 @@ try {
     if (-not (Test-Path -LiteralPath $log) -or (Select-String -LiteralPath $log -Pattern 'SCRIPT ERROR|Parse Error|GDExtension missing|^ERROR:')) {
         throw 'Windows game log missing or contains an error'
     }
-    Write-Output 'WIN_WINDOW_OK: real exported window; mouse, map validation, book, safe wait, combat, controls, effects and confirmed quit'
+    Write-Output 'WIN_WINDOW_OK: real exported window; mouse, map validation, book, safe wait, combat, controls, effects, live defeat, click retry and confirmed quit'
 } finally {
     if (-not $proc.HasExited) { $proc.Kill() }
     $proc.Dispose()

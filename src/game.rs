@@ -220,7 +220,7 @@ pub struct HearthShelter {pub center:V,pub radius:f32}
 #[derive(Serialize)]
 pub struct Game {
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
-    pub bank:i32,pub loot:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
+    pub bank:i32,pub loot:i32,pub result_award:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
     pub ammo:u8,pub reload:f32,pub attack:f32,pub invuln:f32,pub enemies:Vec<Enemy>,pub shots:Vec<Shot>,
     pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
@@ -239,7 +239,7 @@ pub struct Game {
 impl Default for Game {
     fn default()->Self {
         Self{mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
-            bank:0,loot:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
+            bank:0,loot:0,result_award:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
@@ -366,7 +366,9 @@ impl Game {
     }
     fn finish(&mut self,win:bool) {
         self.arena_strike=None;
+        let before=self.bank;
         self.bank=self.bank.saturating_add(self.loot).min(999999);self.loot=0;
+        self.result_award=self.bank-before;
         self.mode=if win {"win"}else{"dead"}.into();
         self.message=if win {"Печь больше не ходит."}else{"Перевозчик пал. Собранные осколки сохранены."}.into();
     }
@@ -2131,6 +2133,21 @@ mod junction_entry_tests {
 #[cfg(test)]
 mod retry_tests {
     use super::*;
+    #[test]
+    fn result_award_is_exact_even_at_the_reserve_cap() {
+        for (win, before, loot, expected) in [(false,31,11,11),(true,999_997,6,2),(true,70,0,0)] {
+            let mut g=Game::default();
+            g.start(0x1A);
+            g.bank=before;
+            g.loot=loot;
+            g.finish(win);
+            let report=serde_json::to_value(&g).unwrap();
+            assert_eq!(report["result_award"],expected,"show what was actually transferred");
+            assert_eq!((g.bank,g.loot),(before+expected,0));
+            g.start(0x1A);
+            assert_eq!(serde_json::to_value(&g).unwrap()["result_award"],0);
+        }
+    }
     #[test]
     fn only_defeat_can_retry_original_map_and_clears_run_state_once() {
         let mut g = Game::default();

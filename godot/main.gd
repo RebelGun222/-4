@@ -72,7 +72,7 @@ var controls_open := false
 var floor_chart_open := false
 var fire_pending := false
 var suppress_fire := false
-const MENU_ACTION := Rect2(414,379,250,45)
+const MENU_ACTION := Rect2(414,430,250,45)
 const DEFEAT_RETRY := Rect2(82,350,290,48)
 const DEFEAT_RETURN := Rect2(388,350,248,48)
 const HUB_ACTION := Rect2(67,434,328,58)
@@ -1903,6 +1903,16 @@ func draw_hostile_markers() -> void:
 func ending_for(snapshot: Dictionary) -> Dictionary:
 	return NameEpilogues.for_result(snapshot)
 
+func run_result_lines(result: Dictionary) -> Array[String]:
+	var seconds := maxi(0,floori(float(result.get("time",0.0))))
+	var hours := floori(seconds/3600.0)
+	var span := "%02d:%02d" % [floori(seconds/60.0)%60,seconds%60]
+	if hours>0: span="%02d:" % hours+span
+	return [
+		"Осколки: отложено +%d   ·   в запасе: %d" % [int(result.get("result_award",0)),int(result.get("bank",0))],
+		"Этаж %d   ·   Время %s   ·   Ранг %d" % [int(result.get("floor",1)),span,int(result.get("rank",0))]
+	]
+
 func draw_epilogue(ending: Dictionary) -> void:
 	FloodedStreet.title_backdrop(self)
 	var accent: Color = ending.accent
@@ -1911,7 +1921,7 @@ func draw_epilogue(ending: Dictionary) -> void:
 	elif ending.id == "found":
 		draw_rect(Rect2(0,-32,960,704),Color(0.02,0.08,0.11,0.14))
 	# Keep the window in the panoramic background unobstructed at the right edge.
-	var panel := Rect2(58,108,630,363)
+	var panel := Rect2(58,108,630,384)
 	draw_rect(panel,Color(0.043,0.074,0.085,0.95))
 	draw_rect(panel,Color(0.38,0.47,0.46,0.80),false,1.0)
 	draw_line(Vector2(80,147),Vector2(129,147),accent,2.0)
@@ -1920,7 +1930,9 @@ func draw_epilogue(ending: Dictionary) -> void:
 	for i in ending.lines.size():
 		txt(str(ending.lines[i]),Vector2(82,263+i*31),21,PALE)
 	draw_line(Vector2(82,356),Vector2(663,356),Color("#52605b"),1.0)
-	txt("Осколки: %d   Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(82,405),18,accent)
+	var report := run_result_lines(state)
+	txt(report[0],Vector2(82,386),18,accent)
+	txt(report[1],Vector2(82,411),18,PALE)
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
 
 func defeat_seed_line() -> String:
@@ -1935,9 +1947,11 @@ func draw_defeat() -> void:
 	draw_line(Vector2(82,155),Vector2(133,155),Color("#c67f69"),2)
 	txt("ЗАБЕГ ОКОНЧЕН",Vector2(147,160),15,Color("#d19a88"))
 	txt("Ты пал",Vector2(82,224),47,PALE)
-	txt("Осколки: %d   Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(82,267),18,GOLD)
-	draw_line(Vector2(82,292),Vector2(636,292),Color("#4c6060"),1)
-	txt(defeat_seed_line(),Vector2(82,324),18,PALE)
+	var report := run_result_lines(state)
+	txt(report[0],Vector2(82,257),18,GOLD)
+	txt(report[1],Vector2(82,284),18,PALE)
+	draw_line(Vector2(82,302),Vector2(636,302),Color("#4c6060"),1)
+	txt(defeat_seed_line(),Vector2(82,330),18,PALE)
 	draw_menu_button(DEFEAT_RETRY,"Повторить карту · T")
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
 	txt("Повтор начнётся у очага. Собранные осколки останутся.",Vector2(82,434),17,Color("#b6c0b8"))

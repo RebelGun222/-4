@@ -64,6 +64,7 @@ func run() -> void:
 	root.add_child(scene)
 	scene.floor_audio_enabled=false
 	scene.set_physics_process(false)
+	scene.core.restore(27,0)
 	scene.core.command("start:1A")
 	scene.refresh()
 	for clip in ["idle","walk","strike","hurt"]:
@@ -115,8 +116,24 @@ func run() -> void:
 		return fail("Missing defeat retry and visible map code")
 	var seed := str(scene.state.seed_text)
 	var wallet := int(scene.state.bank)
+	if not scene.has_method("run_result_lines"):
+		return fail("Defeat panel needs a separate earned and total shards report")
+	var report: Array = scene.run_result_lines(scene.state)
+	if wallet!=27 or report.size()!=2 or not "+0" in report[0] or not ("запасе: %d" % wallet) in report[0] or not "Этаж 1" in report[1]:
+		return fail("Ordinary defeat must show zero new shards, reserve and floor")
+	var stress: Array = scene.run_result_lines({"mode":"dead","floor":3,"time":3661.9,"rank":20,"bank":999999,"result_award":12})
+	if "01:01:01" not in stress[1] or "+12" not in stress[0] or "999999" not in stress[0]:
+		return fail("Run report must support large balances and hours")
+	for line in stress:
+		if scene.font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x > 526.0:
+			return fail("Result report must fit even its largest normal values")
+
 	if seed not in scene.defeat_seed_line():
 		return fail("Defeat map code should show the exact original seed")
+	scene.core.step(0.05,Vector2.ZERO,Vector2.RIGHT,false)
+	scene.refresh()
+	if scene.run_result_lines(scene.state)!=report:
+		return fail("Result time and reserve must not drift after defeat")
 	key(KEY_T)
 	if scene.state.mode!="run" or scene.state.seed_text!=seed or int(scene.state.bank)!=wallet:
 		return fail("T must start a new run on the same map without duplicate bank rewards")
@@ -135,6 +152,15 @@ func run() -> void:
 	if scene.state.mode!="hub": return fail("Enter still returns from defeat")
 	key(KEY_T)
 	if scene.state.mode!="hub": return fail("Retry must not run from the title")
+	key(KEY_ESCAPE)
+	scene.core.command("start:"+seed)
+	scene.refresh()
+	if not wait_for_defeat(scene): return fail("Could not reach defeat for mouse return")
+	var before_return := int(scene.state.bank)
+	click(scene,scene.menu_action_rect().get_center())
+	if scene.state.mode!="hub" or int(scene.state.bank)!=before_return or scene.fire_pending:
+		return fail("Defeat Back: mode=%s bank=%d expected=%d fire=%s" % [scene.state.mode,scene.state.bank,before_return,scene.fire_pending])
+
 	print("Ferryman atlas and real defeat verified; retry by T or click, same map, Enter return")
 	scene.queue_free()
 	await process_frame

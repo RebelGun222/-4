@@ -648,6 +648,14 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	if ending.get("id") != label:
 		push_error("Actual victory must preserve the selected name fate")
 		ok = false
+	if s.mode=="win":
+		if not scene.has_method("run_result_lines"):
+			push_error("Victory lacks a distinct result report")
+			return false
+		var results: Array = scene.run_result_lines(s)
+		if int(s.get("result_award",0))<=0 or int(s.result_award)>int(s.bank) or not "+%d" % int(s.result_award) in results[0] or not "Этаж 3" in results[1]:
+			push_error("Real victory must show credited shards, reserve and reached floor")
+			return false
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:
