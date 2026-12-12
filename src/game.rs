@@ -54,16 +54,29 @@ const ARENA_LANES:[ArenaRect;4]=[
 
 #[derive(Clone,Serialize)]
 pub struct ArenaStrike {
-    pub vertical:bool,pub duration:f32,pub remaining:f32,pub active:bool,pub segments:Vec<ArenaRect>,
+    pub vertical:bool,pub forked:bool,pub duration:f32,pub remaining:f32,pub active:bool,pub segments:Vec<ArenaRect>,
 }
 impl ArenaStrike {
-    fn new(vertical:bool,player:V)->Self {
-        let band=if vertical {ArenaRect::new(player.x.clamp(84.,876.)-43.,108.,86.,450.)}
-            else {ArenaRect::new(38.,player.y.clamp(151.,515.)-43.,884.,86.)};
-        let segments=ARENA_LANES.into_iter().fold(vec![band],|pieces,gap| {
+    fn new(vertical:bool, player:V, forked:bool)->Self {
+        let center=if vertical {player.x.clamp(84.,876.)} else {player.y.clamp(151.,515.)};
+        let radius=if forked {34.} else {43.};
+        let band=|at:f32| if vertical {ArenaRect::new(at-radius,108.,radius*2.,450.)}
+            else {ArenaRect::new(38.,at-radius,884.,radius*2.)};
+        let mut bands=vec![band(center)];
+        if forked {
+            // Choose a second lane in genuinely dry space, and leave room to
+            // cross between the bands. Both lanes lock at warning time.
+            let options:&[f32]=if vertical {&[150.,220.,400.,560.,743.,828.]} else {&[176.,355.,519.]};
+            if let Some(&second)=options.iter().filter(|c|(*c-center).abs()>=112.)
+                .min_by(|a,b|(*a-center).abs().total_cmp(&(*b-center).abs())) {
+                bands.push(band(second));
+            }
+        }
+        let segments=ARENA_LANES.into_iter().fold(bands,|pieces,gap| {
             pieces.into_iter().flat_map(|r|r.subtract(gap)).collect()
         });
-        Self{vertical,duration:0.9,remaining:0.9,active:false,segments}
+        let duration=if forked {1.15} else {0.9};
+        Self{vertical,forked,duration,remaining:duration,active:false,segments}
     }
 }
 
@@ -707,7 +720,7 @@ impl Game {
                     let turn=self.arena_turn;
                     self.arena_turn=self.arena_turn.wrapping_add(1);
                     if turn%3==0 {
-                        self.arena_strike=Some(ArenaStrike::new((turn/3)%2==1,self.player));
+                        self.arena_strike=Some(ArenaStrike::new((turn/3)%2==1,self.player,e.hp<=e.max*0.45));
                         e.cd=1.25;
                         continue;
                     }
@@ -1466,6 +1479,67 @@ mod arena_tests {
             tick(&mut safe,mark.remaining,0.,0.);
             assert_eq!(safe.hp,100.);
         }
+    }
+
+    #[test]
+    fn late_furnace_forks_without_retargeting_or_removing_salt() {
+        let target=V::new(475.,370.);
+        for vertical in [false,true] {
+            let mut g=fixture(target);
+            g.arena_turn=if vertical {3}else{0};
+            g.enemies[0].hp=g.enemies[0].max*0.45;
+            tick(&mut g,0.01,0.,0.);
+            let mark=g.arena_strike.clone().unwrap();
+            assert_eq!(mark.vertical,vertical);
+            assert!(mark.duration>1.1,"Late furnace needs a longer double-band tell");
+            assert!(mark.segments.iter().any(|r|r.contains(target)));
+            let other=if vertical {V::new(220.,370.)}else{V::new(475.,519.)};
+            assert!(mark.segments.iter().any(|r|r.contains(other)),"The second band must be distinct");
+            for segment in &mark.segments {
+                assert!(segment.x>=38. && segment.x+segment.w<=922. && segment.y>=108. && segment.y+segment.h<=558.);
+                for lane in ARENA_LANES {
+                    assert!((segment.x+segment.w)<=lane.x || (lane.x+lane.w)<=segment.x ||
+                        (segment.y+segment.h)<=lane.y || (lane.y+lane.h)<=segment.y,"Salt cannot be hit");
+                }
+            }
+            if !vertical {
+                if let Some(dir)=std::env::var_os("PODPECHYE_ARENA_FIXTURE_DIR") {
+                    let dir=std::path::PathBuf::from(dir);
+                    std::fs::write(dir.join("fork-warning.json"),serde_json::to_vec(&g).unwrap()).unwrap();
+                }
+            }
+            tick(&mut g,mark.remaining+0.01,0.,0.);
+            assert_eq!(g.hp,88.);
+            assert!(g.arena_strike.as_ref().unwrap().active);
+            if !vertical {
+                if let Some(dir)=std::env::var_os("PODPECHYE_ARENA_FIXTURE_DIR") {
+                    let dir=std::path::PathBuf::from(dir);
+                    std::fs::write(dir.join("fork-impact.json"),serde_json::to_vec(&g).unwrap()).unwrap();
+                }
+            }
+            tick(&mut g,0.18,0.,0.);
+            assert_eq!(g.hp,88.);
+        }
+        let mut g=fixture(target);
+        g.enemies[0].hp=g.enemies[0].max*0.451;
+        tick(&mut g,0.01,0.,0.);
+        assert_eq!(g.arena_strike.as_ref().unwrap().duration,0.9);
+        g.enemies[0].hp=10.;
+        tick(&mut g,0.32,0.,1.);
+        let mark=g.arena_strike.clone().unwrap();
+        assert_eq!(mark.duration,0.9,"Crossing the threshold cannot change a shown attack");
+        assert!(ARENA_LANES.iter().any(|lane|lane.contains(g.player)));
+        tick(&mut g,mark.remaining+0.01,0.,0.);
+        assert_eq!(g.hp,100.);
+        let mut late=fixture(target);
+        late.enemies[0].hp=50.;
+        tick(&mut late,0.01,0.,0.);
+        tick(&mut late,0.32,0.,1.);
+        assert!(ARENA_LANES.iter().any(|lane|lane.contains(late.player)));
+        assert!(late.arena_strike.as_ref().unwrap().segments.iter().all(|r|!r.contains(late.player)));
+        let dt=late.arena_strike.as_ref().unwrap().remaining+0.01;
+        tick(&mut late,dt,0.,0.);
+        assert_eq!(late.hp,100.);
     }
 
     #[test]

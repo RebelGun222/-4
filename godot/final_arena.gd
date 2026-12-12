@@ -12,7 +12,8 @@ static func salt_underfoot(lanes: Array, player: Vector2) -> bool:
 static func shelter_strength(strike: Variant) -> float:
 	if strike == null: return 0.0
 	var life := clampf(float(strike.remaining)/maxf(float(strike.duration),0.001),0.0,1.0)
-	return 0.58*life if strike.active else lerpf(0.37,0.77,1.0-life)
+	var base := 0.58*life if strike.active else lerpf(0.37,0.77,1.0-life)
+	return minf(1.0,base+0.15) if strike.get("forked",false) else base
 
 static func draw_lanes(canvas: CanvasItem, lanes: Array, strike: Variant = null) -> void:
 	if lanes.is_empty(): return
@@ -44,6 +45,7 @@ static func draw_strike(canvas: CanvasItem, strike: Dictionary) -> void:
 	var active := bool(strike.active)
 	var life := clampf(float(strike.remaining)/float(strike.duration),0.0,1.0)
 	var vertical := bool(strike.vertical)
+	var forked := bool(strike.get("forked",false))
 	for span in strike.segments:
 		var r := world_rect(span)
 		var band := Rect2(r.position,r.size)
@@ -53,6 +55,11 @@ static func draw_strike(canvas: CanvasItem, strike: Dictionary) -> void:
 		var axis := Vector2.DOWN if vertical else Vector2.RIGHT
 		var cross := Vector2.RIGHT if vertical else Vector2.DOWN
 		var origin := r.get_center()-axis*(depth*0.5-2.0)
+		if forked and not active:
+			for k in range(1,int(depth/30.0)):
+				var detail := origin+axis*(float(k)*30.0)
+				canvas.draw_line(detail+cross*13.0,detail+axis*6.0+cross*8.0,Color(0.98,0.57,0.31,0.42),1.5,true)
+				canvas.draw_line(detail-cross*13.0,detail+axis*6.0-cross*8.0,Color(0.98,0.57,0.31,0.42),1.5,true)
 		var points := PackedVector2Array([origin])
 		for i in range(1,12):
 			var p := origin+axis*((depth-4.0)*float(i)/12.0)

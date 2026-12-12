@@ -7,6 +7,7 @@ const TICK_LIMIT := 36000
 var target_kind := -1
 var check_story := false
 var check_trial := false
+var check_fork := false
 const STORY_ANCHORS := {2:Vector2(619,393),3:Vector2(574,400)}
 const STORY_NEAR := {2:"железных лап",3:"соль"}
 
@@ -183,6 +184,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var traces_left := {}
 	var trial_started := false
 	var trial_won := false
+	var fork_warning := false
+	var fork_impact := false
 
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
@@ -317,6 +320,17 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				guard_windups[floor_number] = true
 				if capture_dir != "" and not await capture(capture_dir.path_join("%s-%s-guard-%d.png" % [seed,label,floor_number])):
 					return false
+			if check_fork and floor_number == 3 and room.kind == 3:
+				if float(s.enemies[0].hp) <= float(s.enemies[0].max)*0.45 and not fork_impact:
+					fire = false # Preserve the live late-phase boss long enough to test the new attack.
+				var fork = s.arena_strike
+				if fork != null and fork.get("forked",false):
+					if not fork.active and not fork_warning:
+						fork_warning = true
+						if capture_dir != "" and not await capture(capture_dir.path_join("fork-live-warning.png")): return false
+					if fork.active and not fork_impact:
+						fork_impact = true
+						if capture_dir != "" and not await capture(capture_dir.path_join("fork-live-impact.png")): return false
 			if floor_number == 3 and s.arena_strike != null and s.arena_strike.active: saw_impact = true
 			if floor_number == 3 and s.arena_strike != null and not s.arena_strike.active and not saw_fracture:
 				saw_fracture = true
@@ -503,6 +517,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
+	if check_fork:
+		ok = ok and fork_warning and fork_impact
+		if fork_warning and fork_impact:
+			print("Live Furnace: transitioned, warned both bands, resolved impact and won")
 	if check_trial:
 		ok = ok and trial_started and trial_won
 		if trial_won:
@@ -532,6 +550,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3 and args[2] == "fork":
+		check_fork = true
+		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
+		return
 	if args.size() >= 3 and args[2] == "trial":
 		check_trial = true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)

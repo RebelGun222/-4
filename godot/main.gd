@@ -1467,6 +1467,8 @@ func draw_final_boss_hud() -> void:
 		draw_rect(FINAL_BOSS_PANEL,Color(0.12,0.09,0.09,0.94))
 		draw_rect(FINAL_BOSS_PANEL,Color("#66534a"),false)
 		txt(name_in_hud,p+Vector2(14,20),16,GOLD)
+		if int(enemy.kind) == 3 and float(enemy.hp) <= float(enemy.max)*0.45:
+			txt("Двойные трещины",p+Vector2(157,19),13,Color("#e7a079"))
 		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
 		return
 
@@ -1500,13 +1502,14 @@ func hud_note() -> String:
 		return "F · %s: %s. Взять можно одно." % ["Отвар" if cache == "brew" else "Оберег",cache_reward_caption(str(cache))]
 	var rupture = state.get("arena_strike")
 	if rupture != null:
-		if rupture.active: return "Печь расколола пол. Готовься к следующему удару."
+		var forked: bool = bool(rupture.get("forked",false))
+		if rupture.active: return "Обе полосы треснули. Соль цела." if forked else "Печь расколола пол. Готовься к следующему удару."
 		var player := v(state.player)
 		if FinalArena.salt_underfoot(state.get("arena_lanes",[]),player):
 			return "Соль держит. Трещина сюда не дойдёт."
 		if rupture.segments.any(func(span): return FinalArena.world_rect(span).has_point(player)):
-			return "Пол трещит. Выйди из полосы или встань на светлую соль."
-		return "За полосой трещина не достанет."
+			return "Две трещины. Уйди из полос на светлую соль." if forked else "Пол трещит. Выйди из полосы или встань на светлую соль."
+		return "Здесь трещины не достанут." if forked else "За полосой трещина не достанет."
 	for enemy in state.enemies:
 		var sluice = enemy.get("charge")
 		if sluice != null:
