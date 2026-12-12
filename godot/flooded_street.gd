@@ -1,6 +1,7 @@
 extends RefCounted
 
 const WATER: Texture2D = preload("res://assets/flooded_water.webp")
+const JUNCTION: Texture2D = preload("res://assets/flooded_junction.webp")
 const DECK: Texture2D = preload("res://assets/flooded_deck.webp")
 const FORGE: Texture2D = preload("res://assets/flooded_forge.webp")
 const TITLE: Texture2D = preload("res://assets/flooded_title.webp")
@@ -8,9 +9,17 @@ const DECK_RECT := Rect2(38,108,884,450)
 const BENCH_SIZE := Vector2(280,93)
 const COAL_OFFSET := Vector2(83,46)
 
-static func behind_deck(canvas: CanvasItem, clock: float) -> void:
+static func behind_deck(canvas: CanvasItem, clock: float, vista: Texture2D = WATER) -> void:
 	# Shoreline and village are beyond the collision borders. No FX inside danger lanes.
 	canvas.draw_texture_rect(WATER,Rect2(0,-52,960,704),false)
+	if vista == JUNCTION:
+		# The entire projection is above the solid north rail. Nothing moves on the deck.
+		canvas.draw_texture_rect_region(vista,Rect2(0,-52,960,132),Rect2(0,390,1536,263))
+		for j in range(9):
+			var y := -10.0+float(j)*7.5
+			var x := 573.0+sin(clock*1.2+float(j))*3.5+float((j*17)%32)
+			var alpha := (0.40+0.36*sin(clock*2.2+float(j)))*0.26
+			canvas.draw_line(Vector2(x,y),Vector2(x+3.0+float(j%4)*2.0,y+3.0),Color(0.47,0.74,0.79,alpha),1.0,true)
 	for j in range(12):
 		var x := 59.0+float((j*193)%820)
 		var y := 591.0+float((j*31)%60)

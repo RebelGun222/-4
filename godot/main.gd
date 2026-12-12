@@ -1060,9 +1060,14 @@ func draw_smith(feet: Vector2) -> void:
 	var text_width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 	txt(caption,feet+Vector2(-text_width*0.5,-SMITH_HEIGHT-9),16,GOLD)
 
+func pier_backdrop_for_room() -> Texture2D:
+	if state.get("mode") == "run" and int(state.get("floor",0)) == 1 and int(state.get("room",-1)) == 3:
+		return FloodedStreet.JUNCTION
+	return FloodedStreet.WATER
+
 func draw_run() -> void:
 	if uses_flooded_art():
-		FloodedStreet.behind_deck(self,clock)
+		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
 	else:
 		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)))
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,

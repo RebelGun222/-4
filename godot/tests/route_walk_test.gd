@@ -19,6 +19,21 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 			if s.mode != "run": break
 			if int(s.room) == expected[i]:
 				var id := int(s.room)
+				if not scene.has_method("pier_backdrop_for_room"):
+					push_error("The junction needs a unique backdrop reached from both routes")
+					return false
+				var view: Texture2D = scene.pier_backdrop_for_room()
+				if (id == 3) != (view == scene.FloodedStreet.JUNCTION) or (id == 3 and view.get_width() < 960):
+					push_error("The junction backdrop must be scoped to the real room and contain fine detail")
+					return false
+				var junction_flag := OS.get_cmdline_user_args().find("--capture-junction")
+				if id == 3 and junction_flag >= 0 and not scene.has_meta("junction"):
+					scene.set_meta("junction",true)
+					scene.queue_redraw()
+					await process_frame
+					await RenderingServer.frame_post_draw
+					var path := OS.get_cmdline_user_args()[junction_flag+1].path_join(str(s.name_fate)+"-junction.png")
+					if root.get_texture().get_image().save_png(path) != OK: return false
 				if id in [1,2] and not bool(s.map[id].cleared):
 					var role := "canopy" if id == 1 else "yard"
 					var title := "Соляной навес" if id == 1 else "Размытый двор"
@@ -70,6 +85,8 @@ func run() -> void:
 	for route in [KEY_1,KEY_2,KEY_NONE]:
 		var scene = load("res://main.tscn").instantiate()
 		root.add_child(scene)
+		# This route fixture tests play and drawing; the separate ambience test checks the mixer.
+		scene.floor_audio_enabled = false
 		scene.set_physics_process(false)
 		scene.core.command("start:1A")
 		scene.refresh()
