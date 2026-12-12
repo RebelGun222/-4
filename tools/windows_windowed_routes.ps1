@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Drawing
 
 # The test script bundled in the export generates ordinary movement, attack,
 # interaction and menu inputs. It may not set HP, loot, cleared rooms, or exits.
-foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'})) {
+foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate='found'; Route='0'})) {
     $fate=$case.Fate
     $cap=Join-Path $out $fate
     $profile=Join-Path $cap 'profile'
@@ -45,5 +45,17 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'})) {
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}
         } finally { $image.Dispose() }
     }
+    $ending=[Drawing.Bitmap]::new((Join-Path $cap "1A-$fate-victory.png"))
+    try {
+        $light=0
+        for ($y=293;$y -lt 345;$y++) {
+            for ($x=631;$x -lt 689;$x++) {
+                $p=$ending.GetPixel($x,$y)
+                if ($p.R -gt 154 -and $p.R-$p.G -gt 25 -and $p.G-$p.B -gt 21) { $light++ }
+            }
+        }
+        if ($light -lt 140) { throw "Missing the cabin window in the new surface ending: $fate ($light pixels)" }
+    } finally { $ending.Dispose() }
+    Write-Output "WIN_SURFACE_OK: $fate showed the lit cabin beyond the result panel"
     Write-Output "WIN_ROUTE_OK: $fate reached the expected finale via all three labeled exits in a native window"
 }

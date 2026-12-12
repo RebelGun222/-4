@@ -19,6 +19,7 @@ const SluiceAudio = preload("res://sluice_audio.gd")
 const FurnaceAudio = preload("res://furnace_audio.gd")
 const SluiceCharge = preload("res://sluice_charge.gd")
 const NameEpilogues = preload("res://name_epilogues.gd")
+const SURFACE_ART: Texture2D = preload("res://assets/surface_epilogue.webp")
 const DEEP_FOES := ["salt_breaker","salt_weigher","kiln_hound","ash_mourner"]
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
@@ -83,7 +84,8 @@ var controls_open := false
 var floor_chart_open := false
 var fire_pending := false
 var suppress_fire := false
-const MENU_ACTION := Rect2(414,430,250,45)
+const EPILOGUE_PANEL := Rect2(57,105,505,383)
+const MENU_ACTION := Rect2(82,430,250,45)
 const DEFEAT_RETRY := Rect2(82,350,290,48)
 const DEFEAT_RETURN := Rect2(388,350,248,48)
 const HUB_ACTION := Rect2(67,434,328,58)
@@ -2143,23 +2145,47 @@ func run_result_lines(result: Dictionary) -> Array[String]:
 		"Этаж %d   ·   Время %s   ·   Ранг %d" % [int(result.get("floor",1)),span,int(result.get("rank",0))]
 	]
 
+func surface_vignette(fate: String) -> String:
+	match fate:
+		"return": return "darya"
+		"found": return "ferryman"
+	return ""
+
+func draw_surface(ending: Dictionary) -> void:
+	var size := SURFACE_ART.get_size()
+	var scale_to_cover := maxf(960.0/size.x,704.0/size.y)
+	var scaled := size*scale_to_cover
+	draw_texture_rect(SURFACE_ART,Rect2(Vector2((960.0-scaled.x)*0.5,-32.0+(704.0-scaled.y)*0.5),scaled),false)
+	match surface_vignette(str(ending.id)):
+		"darya":
+			# Her feet and the shadow rest on the lit doorstep, not on the water.
+			var feet := Vector2(752,390)
+			draw_set_transform(feet,0.0,Vector2(1.0,0.31))
+			draw_circle(Vector2.ZERO,19.0,Color(0.035,0.051,0.056,0.70),true,-1.0,true)
+			draw_set_transform(Vector2.ZERO)
+			var height := 53.0
+			var width := height*DARYA_SPRITE.get_width()/DARYA_SPRITE.get_height()
+			draw_texture_rect(DARYA_SPRITE,Rect2(feet-Vector2(width*0.5,height),Vector2(width,height)),false,Color(0.87,0.77,0.64))
+		"ferryman":
+			var at := Vector2(807,519)
+			draw_set_transform(at+Vector2(0,25),0.0,Vector2(1.0,0.31))
+			draw_circle(Vector2.ZERO,17.0,Color(0.035,0.051,0.056,0.68),true,-1.0,true)
+			draw_set_transform(Vector2.ZERO)
+			Art.anim(self,"ferryman","idle",0,at,Vector2(64,64),false,Color(0.69,0.78,0.81))
+			var paper := at+Vector2(14,1)
+			draw_colored_polygon(PackedVector2Array([paper,paper+Vector2(8,-1),paper+Vector2(10,8),paper+Vector2(2,10)]),Color("#d7c299"))
+
 func draw_epilogue(ending: Dictionary) -> void:
-	FloodedStreet.title_backdrop(self)
+	draw_surface(ending)
 	var accent: Color = ending.accent
-	if ending.id == "burn":
-		draw_rect(Rect2(0,-32,960,704),Color(0.19,0.07,0.03,0.17))
-	elif ending.id == "found":
-		draw_rect(Rect2(0,-32,960,704),Color(0.02,0.08,0.11,0.14))
-	# Keep the window in the panoramic background unobstructed at the right edge.
-	var panel := Rect2(58,108,630,384)
-	draw_rect(panel,Color(0.043,0.074,0.085,0.95))
-	draw_rect(panel,Color(0.38,0.47,0.46,0.80),false,1.0)
+	draw_rect(EPILOGUE_PANEL,Color(0.043,0.074,0.085,0.94))
+	draw_rect(EPILOGUE_PANEL,Color(0.38,0.47,0.46,0.80),false,1.0)
 	draw_line(Vector2(80,147),Vector2(129,147),accent,2.0)
 	txt("ЭПИЛОГ · "+str(ending.decision),Vector2(145,153),15,accent)
 	txt(str(ending.title),Vector2(80,213),42,PALE)
 	for i in ending.lines.size():
-		txt(str(ending.lines[i]),Vector2(82,263+i*31),21,PALE)
-	draw_line(Vector2(82,356),Vector2(663,356),Color("#52605b"),1.0)
+		txt(str(ending.lines[i]),Vector2(82,263+i*31),19,PALE)
+	draw_line(Vector2(82,356),Vector2(537,356),Color("#52605b"),1.0)
 	var report := run_result_lines(state)
 	txt(report[0],Vector2(82,386),18,accent)
 	txt(report[1],Vector2(82,411),18,PALE)
