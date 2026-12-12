@@ -6,7 +6,7 @@ use crate::weapon::Weapon;
 #[derive(Clone,Copy,Debug,Serialize,Default)]
 pub struct V {pub x:f32,pub y:f32}
 impl V {
-    fn new(x:f32,y:f32)->Self {Self{x,y}}
+    const fn new(x:f32,y:f32)->Self {Self{x,y}}
     fn sub(self,b:Self)->Self {Self::new(self.x-b.x,self.y-b.y)}
     fn len(self)->f32 {self.x.hypot(self.y)}
     fn unit(self)->Self {let l=self.len().max(0.0001);Self::new(self.x/l,self.y/l)}
@@ -14,6 +14,12 @@ impl V {
     fn dot(self,b:Self)->f32 {self.x*b.x+self.y*b.y}
     fn bound(self)->Self {Self::new(self.x.clamp(54.,906.),self.y.clamp(124.,546.))}
 }
+// Directions index the move, so the corresponding entry is at the opposite wall.
+const ROOM_ARRIVALS:[V;4]=[V::new(480.,485.),V::new(115.,333.),V::new(480.,185.),V::new(845.,333.)];
+const JUNCTION_ARRIVAL_CLEARANCE:f32=105.;
+const JUNCTION_SPAWN_SEPARATION:f32=47.;
+const JUNCTION_SPAWN_ALTERNATIVES:[V;4]=[V::new(245.,240.),V::new(345.,240.),V::new(615.,240.),V::new(715.,240.)];
+
 #[derive(Clone,Copy,Serialize)]
 pub struct ArenaRect {pub x:f32,pub y:f32,pub w:f32,pub h:f32}
 
@@ -202,6 +208,19 @@ impl Game {
     fn save_room(&mut self) {
         self.memories[self.room]=Some(Memory{enemies:self.enemies.clone(),crates:self.crates.clone(),traps:self.traps.clone(),pickups:self.pickups.clone()});
     }
+    fn clear_junction_arrivals(&mut self) {
+        for i in 0..self.enemies.len() {
+            let raw=self.enemies[i].p;
+            if ROOM_ARRIVALS.iter().all(|&a|raw.sub(a).len()>=JUNCTION_ARRIVAL_CLEARANCE) {continue}
+            // The four points are already outside the approaches. With a 100-unit
+            // spacing, each of the other three foes can block at most one point.
+            if let Some(p)=JUNCTION_SPAWN_ALTERNATIVES.iter().copied()
+                .filter(|&p|self.enemies.iter().enumerate().all(|(j,e)|i==j||p.sub(e.p).len()>=JUNCTION_SPAWN_SEPARATION))
+                .min_by(|&a,&b|raw.sub(a).len().total_cmp(&raw.sub(b).len())) {
+                self.enemies[i].p=p;
+            }
+        }
+    }
     pub fn detour_room(&self) -> Option<&'static str> {
         if self.mode != "run" || self.floor != 1 ||
             !self.map.get(self.room).is_some_and(|room| room.kind == dungeon::COMBAT) {return None}
@@ -264,6 +283,7 @@ impl Game {
                 let p=anchor.map_or_else(||V::new(190.+rx*580.,175.+ry*105.),|(x,y)|V::new(x+(rx-0.5)*32.,y+(ry-0.5)*16.));
                 self.spawn(i%2,p);
             }
+            if self.floor==1&&id==dungeon::PIER_JUNCTION {self.clear_junction_arrivals()}
         }
         for i in 0..2 {
             let y=200.+self.rng.float()*160.;
@@ -286,7 +306,7 @@ impl Game {
             if self.keys==0 {self.message="Нужен ключ.".into();return false}
             self.keys-=1;self.map[target].locked=false;
         }
-        let arrival=match dir {0=>V::new(480.,485.),1=>V::new(115.,333.),2=>V::new(480.,185.),_=>V::new(845.,333.)};
+        let arrival=ROOM_ARRIVALS[dir];
         self.save_room();self.enter(target,arrival);true
     }
     fn door_check(&mut self,m:V)->bool {
@@ -1588,6 +1608,43 @@ mod salt_bend_tests {
             assert!((g.enemies[1].p.x-480.).abs() < 26. && g.enemies[1].p.y > 274.);
             assert_eq!(g.traps.len(),2);
             assert!(g.enemies.iter().all(|e| arrivals.iter().all(|a| e.p.sub(*a).len() >= 95.)));
+        }
+    }
+}
+
+
+#[cfg(test)]
+mod junction_entry_tests {
+    use super::*;
+
+    #[test]
+    fn fresh_junction_is_clear_of_all_arrival_points_on_either_route() {
+        let arrivals = [V::new(480.,485.), V::new(115.,333.), V::new(480.,185.), V::new(845.,333.)];
+        for seed in std::iter::once(0x1a).chain(0..512) {
+            let mut g = Game::default();
+            g.start(seed);
+            g.enter(dungeon::PIER_JUNCTION,arrivals[2]);
+            let north: Vec<_> = g.enemies.iter().map(|e| (e.kind,e.p.x,e.p.y)).collect();
+            assert_eq!(north.iter().map(|e|e.0).collect::<Vec<_>>(),[0,1,0,1]);
+            let mut rng=Rng(seed^0xA0761D6478BD642F^3u64.wrapping_mul(0xE7037ED1A0B428DB));
+            let raw: Vec<_> = (0..4).map(|_| V::new(190.+rng.float()*580.,175.+rng.float()*105.)).collect();
+            for (i,e) in g.enemies.iter().enumerate() {
+                assert!(arrivals.iter().all(|a|e.p.sub(*a).len()>=105.),
+                        "junction seed {seed:X} has foe at {:?} next to a door approach",e.p);
+                if arrivals.iter().all(|a|raw[i].sub(*a).len()>=105.) {
+                    assert_eq!((e.p.x,e.p.y),(raw[i].x,raw[i].y),"unaffected foe was moved");
+                } else {
+                    assert!(g.enemies.iter().enumerate().all(|(j,other)|j==i||e.p.sub(other.p).len()>=47.),
+                        "relocated foe overlaps an enemy");
+                }
+            }
+            let expected_crates=[200.+rng.float()*160.,200.+rng.float()*160.];
+            assert_eq!(g.crates.iter().map(|c|c.p.y).collect::<Vec<_>>(),expected_crates);
+            g.start(seed);
+            g.command("book");
+            g.command("return");
+            g.enter(dungeon::PIER_JUNCTION,arrivals[1]);
+            assert_eq!(north,g.enemies.iter().map(|e| (e.kind,e.p.x,e.p.y)).collect::<Vec<_>>());
         }
     }
 }

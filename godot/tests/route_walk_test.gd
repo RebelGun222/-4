@@ -26,6 +26,11 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 				if (id == 3) != (view == scene.FloodedStreet.JUNCTION) or (id == 3 and view.get_width() < 960):
 					push_error("The junction backdrop must be scoped to the real room and contain fine detail")
 					return false
+				if id == 3 and not bool(s.map[id].cleared):
+					var arrival: Vector2 = scene.v(s.player)
+					if s.enemies.any(func(enemy): return arrival.distance_to(scene.v(enemy.p)) < 105.0):
+						push_error("A fresh junction entrance must not place a foe within 105 world units")
+						return false
 				var junction_flag := OS.get_cmdline_user_args().find("--capture-junction")
 				if id == 3 and junction_flag >= 0 and not scene.has_meta("junction"):
 					scene.set_meta("junction",true)
