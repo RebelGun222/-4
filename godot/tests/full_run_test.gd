@@ -282,6 +282,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					push_error("R must start a reload without instantly filling the magazine")
 					return false
 				manual_reload = true
+				var rebuild: Dictionary = scene.combat_hud_items(scene.state)
+				if not rebuild.bolts.begins_with("Зарядка"): return false
+				if capture_dir != "" and not await capture(capture_dir.path_join("hud-reload.png")): return false
+				print("COMBAT_HUD_OK: R starts the visible reload countdown")
 			was_reloading = now
 		if current != visited_room or floor_number != visited_floor:
 			if floor_number == visited_floor and expected_exit >= 0:
@@ -322,6 +326,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				if scene.state.active != s.active-1 or not is_equal_approx(scene.state.hp,minf(s.hp+20.0,s.max_hp)) or scene.state.boost <= 0:
 					push_error("Brew consumption/recovery mismatch")
 					return false
+				var drink_hud: Dictionary = scene.combat_hud_items(scene.state)
+				if drink_hud.boost.is_empty() or drink_hud.brew.is_empty() != (scene.state.active == 0):
+					push_error("Q must show the boost and remove only the emptied slot")
+					return false
+				if brews_used == 0 and capture_dir != "" and not await capture(capture_dir.path_join("hud-boost.png")): return false
+				if brews_used == 0: print("COMBAT_HUD_OK: Q keeps its boost timer after consumption")
 				brews_used += 1
 			if floor_number == 3 and room.kind == 0 and not ash_first_frame and s.enemies.size() > 2:
 				ash_first_frame = true
@@ -585,7 +595,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 							key(scene,KEY_F)
 							key(scene,KEY_F)
 							took_brew = scene.state.darya_gave_brew and scene.state.active == s.active+1
-							if not took_brew: return false
+							if not took_brew or not scene.combat_hud_items(scene.state).brew.begins_with("Q · Отвар"): return false
+							if capture_dir != "" and not await capture(capture_dir.path_join("hud-brew.png")): return false
+							print("COMBAT_HUD_OK: Darya's reward revealed the Q brew slot")
 					else:
 						goal = smith
 						if p.distance_to(smith) < 42:

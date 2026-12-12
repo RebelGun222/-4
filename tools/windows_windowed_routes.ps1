@@ -39,6 +39,9 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
     $trace=Get-Content -Raw -LiteralPath $log
     if ($trace -notmatch "(?m)^1A ${fate}: mode=win floor=3" -or $trace -notmatch "epilogue=${fate} expected=${fate}" -or
         $trace -match 'SCRIPT ERROR|(?m)^ERROR:') { throw "Unexpected windowed route outcome: $fate" }
+    if ($fate -eq 'return' -and ($trace -notmatch 'COMBAT_HUD_OK: Darya' -or $trace -notmatch 'COMBAT_HUD_OK: Q keeps')) {
+        throw "Darya's reward and the consumed-brew timer were not verified in the exported game"
+    }
     foreach ($tag in 'exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
         try {

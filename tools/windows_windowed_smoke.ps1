@@ -348,6 +348,14 @@ try {
     Assert-Color '12d-defeat-retry' 35 30 @(21,28,34)
     if ((Count-Cue '12d-defeat-retry' $true) -lt $ring/2) { throw 'Retry did not reset the hearth or fired through the menu' }
     Write-Output 'WIN_WINDOW_STAGE: live defeat report and click retry, returned to the unengaged hearth'
+    Assert-Color '12d-defeat-retry' 750 79 @(214,179,117)
+    Send-Key 0x20 # Space uses dash once, outside the book and pause
+    Save-Frame '12e-dash-cooling'
+    Assert-Color '12e-dash-cooling' 750 79 @(76,65,56) 0
+    Start-Sleep -Milliseconds 1700
+    Save-Frame '12f-dash-ready'
+    Assert-Color '12f-dash-ready' 750 79 @(214,179,117)
+    Write-Output 'WIN_WINDOW_STAGE: real Space dash spends and refills the HUD gauge'
     Send-Key 0x1b
 
     Send-Click 480 523

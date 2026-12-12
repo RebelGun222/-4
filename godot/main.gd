@@ -1992,6 +1992,23 @@ func hud_note() -> String:
 		return "Следи за замахом. Шагни из отмеченного сектора."
 	return note
 
+func combat_hud_items(snapshot: Dictionary) -> Dictionary:
+	var charges := int(snapshot.get("active",0))
+	var boost := float(snapshot.get("boost",0.0))
+	var dash := float(snapshot.get("dash",0.0))
+	var magazine := int(snapshot.get("weapon",{}).get("magazine",0))
+	var reload := float(snapshot.get("reload",0.0))
+	var bolts := ""
+	if magazine>0:
+		bolts = "Зарядка · %.1f с" % (ceilf(reload*10.0)*0.1) if reload>0.0 else "R · %d/%d болтов" % [int(snapshot.get("ammo",0)),magazine]
+	return {
+		"brew":"Q · Отвар ×%d" % charges if charges>0 else "",
+		"boost":"+Урон · %.1f с" % (ceilf(boost*10.0)*0.1) if boost>0.0 else "",
+		"dash":"Space · рывок" if dash<=0.0 else "Рывок · %.1f с" % (ceilf(dash*10.0)*0.1),
+		"dash_fill":clampf(1.0-dash/1.5,0.0,1.0),
+		"bolts":bolts,
+	}
+
 func draw_hud() -> void:
 	var top := Vector2(0,-ROOM_OFFSET_Y)
 	if uses_flooded_art():
@@ -2009,29 +2026,32 @@ func draw_hud() -> void:
 	var weapon: Dictionary = state.weapon
 	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(309,49),47.0)
 	txt(str(weapon.name),top+Vector2(339,35),17,PALE)
-	var info := "Урон  %s" % str(snappedf(float(state.current_damage),0.1))
-	if int(weapon.magazine)>0:
-		info += "  ·  %d/%d болтов" % [int(state.ammo),int(weapon.magazine)]
-	if float(state.reload)>0.0:
-		info = "Перезарядка · %.1f с" % float(state.reload)
-	txt(info,top+Vector2(339,61),15,Color("#c5ae91"))
+	var items := combat_hud_items(state)
+	txt("Урон  %s" % str(snappedf(float(state.current_damage),0.1)),top+Vector2(339,56),15,Color("#c5ae91"))
+	if not items.bolts.is_empty():
+		txt(items.bolts,top+Vector2(339,75),14,Color("#f3ce8d") if float(state.reload)>0.0 else PALE)
 	if debug_hitboxes:
-		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(294,88),13,PALE)
+		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(294,93),13,PALE)
 	elif int(weapon.kind) == 1 and int(weapon.variant) == 1:
-		txt("Иней → раскол +25%",top+Vector2(339,82),13,Color("#9ed8e7"))
+		txt("Иней → раскол +25%",top+Vector2(339,78),13,Color("#9ed8e7"))
 	elif int(weapon.kind) == 2 and int(weapon.variant) == 1:
-		txt("Навылет · 55% второй цели",top+Vector2(339,82),13,Color("#efb581"))
+		txt("Навылет · 55% второй цели",top+Vector2(339,93),13,Color("#efb581"))
 	icon("shard",top+Vector2(575,29),26)
 	txt(str(int(state.loot)),top+Vector2(594,35),16,GOLD)
 	if int(state.keys)>0:
 		icon("key",top+Vector2(639,29),25)
 		txt(str(int(state.keys)),top+Vector2(657,35),16,GOLD)
-	icon("brew",top+Vector2(575,66),26)
-	txt("Отвар  %d" % int(state.active),top+Vector2(593,72),14,PALE)
-	icon("dash",top+Vector2(667,66),26,Color.WHITE if float(state.dash)<=0.0 else Color("#64656b"))
-	txt("Рывок" if float(state.dash)<=0.0 else "%.1f с" % float(state.dash),top+Vector2(686,72),14,PALE)
-	if float(state.boost)>0.0:
-		txt("Отвар  ·  %.1f с" % float(state.boost),top+Vector2(554,91),13,GREEN)
+	if not items.brew.is_empty() or not items.boost.is_empty():
+		draw_rect(Rect2(top+Vector2(547,48),Vector2(115,52)),Color("#172322"))
+		if not items.brew.is_empty(): txt(items.brew,top+Vector2(553,68),14,PALE)
+		if not items.boost.is_empty():
+			txt(items.boost,top+Vector2(553,88 if not items.brew.is_empty() else 72),13,GREEN)
+	var dash_ready: bool = items.dash_fill>=1.0
+	draw_rect(Rect2(top+Vector2(669,48),Vector2(96,41)),Color("#182126"))
+	txt(items.dash,top+Vector2(674,68),13,PALE if dash_ready else Color("#c0cbd0"))
+	draw_rect(Rect2(top+Vector2(675,78),Vector2(83,4)),Color("#4c4138"))
+	if items.dash_fill>0.0:
+		draw_rect(Rect2(top+Vector2(675,78),Vector2(83.0*float(items.dash_fill),4)),Color("#d6b375") if dash_ready else Color("#90a4aa"))
 	draw_minimap()
 	draw_final_boss_hud()
 	if state.pickup_target!=null:
