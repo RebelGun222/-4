@@ -201,6 +201,8 @@ pub struct SmithOffer {
     pub missing: i32,
     pub before: f32,
     pub after: f32,
+    pub interval: f32,
+    pub interval_tuned: f32,
     pub heal: f32,
 }
 
@@ -517,22 +519,30 @@ impl Game {
             status, cost:self.merchant_cost, missing,
             before,
             after:if available {self.damage_at(self.weapon.upgrade(), (self.rank+1).min(20))} else {before},
+            interval:self.weapon.cooldown,
+            interval_tuned:if available {self.weapon.tune().cooldown} else {self.weapon.cooldown},
             heal:if available {(self.max_hp-self.hp).clamp(0.,12.)} else {0.},
         })
     }
-    fn interact(&mut self) {
-        if let Some(offer)=self.smith_offer() {
-            match offer.status {
-                "done" => {self.message="Кузнец уже помог на этом этаже.".into();return}
-                "max" => {self.message="Оружие уже высшего тира. Принеси другое.".into();return}
-                "short" => {self.message=format!("Нужно {} осколков.",offer.cost);return}
-                _ => {}
+    fn buy_upgrade(&mut self,tempo:bool)->bool {
+        let Some(offer)=self.smith_offer() else {return false};
+        match offer.status {
+            "done" => self.message="Кузнец уже помог на этом этаже.".into(),
+            "max" => self.message="Оружие уже высшего тира. Принеси другое.".into(),
+            "short" => self.message=format!("Нужно {} осколков.",offer.cost),
+            _ => {
+                let spend=self.loot.min(offer.cost);self.loot-=spend;self.bank-=offer.cost-spend;
+                self.map[self.room].upgraded=true;self.rank=(self.rank+1).min(20);
+                self.equip(if tempo {self.weapon.tune()} else {self.weapon.upgrade()},self.ammo,self.reload);
+                self.hp=(self.hp+12.).min(self.max_hp);
+                self.message=if tempo {"Кузнец уменьшил интервал атак и восстановил здоровье."}
+                    else {"Кузнец улучшил оружие и восстановил здоровье."}.into();
             }
-            let spend=self.loot.min(offer.cost);self.loot-=spend;self.bank-=offer.cost-spend;
-            self.map[self.room].upgraded=true;self.rank=(self.rank+1).min(20);
-            self.equip(self.weapon.upgrade(),self.ammo,self.reload);self.hp=(self.hp+12.).min(self.max_hp);
-            self.message="Кузнец улучшил оружие и восстановил здоровье.".into();return
         }
+        true
+    }
+    fn interact(&mut self) {
+        if self.buy_upgrade(false) {return}
         if let Some(i)=self.pickup_target() {
             let item=&mut self.pickups[i];
             let incoming=item.weapon.replace(self.weapon).unwrap();
@@ -619,6 +629,7 @@ impl Game {
             },
             "talk_darya"=>self.talk_to_darya(),
             "interact"=>self.interact(),
+            "tune"=>{self.buy_upgrade(true);},
             _=>{}
         }
     }
@@ -1039,6 +1050,94 @@ mod tests {
             if floor < 3 { g.floor+=1;g.new_floor(); }
         }
     }
+    #[test]
+    fn tuning_costs_the_same_and_preserves_damage_ammo_and_reload() {
+        for fate in ["burn","return","found"] { for kind in 0..3 { for variant in 0..3 {
+            let mut g=Game::default();g.command("start:1A");
+            if fate!="found" {g.command("book");g.command(fate);}
+            let shop=g.map.iter().position(|r|r.kind==MERCHANT).unwrap();
+            let cost=g.merchant_cost;
+            g.enter(shop,V::new(480.,260.));
+            g.weapon=Weapon::new(kind,variant,1);
+            g.ammo=g.weapon.magazine.saturating_sub(1);
+            g.reload=if g.weapon.magazine>0 {0.45}else{0.};
+            g.hp=72.;
+            let saved=(g.weapon,g.ammo,g.reload);
+            g.loot=cost-1;
+            g.command("tune");
+            assert_eq!(g.weapon,saved.0);
+            assert_eq!(g.loot,cost-1);
+            g.bank=1;
+            g.command("tune");
+            assert_eq!((g.loot,g.bank,g.rank),(0,0,1));
+            assert_eq!(g.hp,84.);
+            assert_eq!(g.weapon.tier,2);
+            assert_eq!(g.weapon.tempo,1);
+            assert_eq!(g.weapon.damage,saved.0.damage);
+            assert!((g.weapon.cooldown-saved.0.cooldown*0.83).abs()<0.0001);
+            assert_eq!((g.ammo,g.reload,g.weapon.reload_time),(saved.1,saved.2,saved.0.reload_time));
+            g.loot=40;
+            g.command("interact");g.command("tune");
+            assert_eq!(g.loot,40);
+        }}}
+    }
+
+    #[test]
+    fn tuning_changes_actual_swing_timing_without_double_releases() {
+        let shots=|weapon: Weapon|{
+            let mut g=Game::default();
+            g.start(26);
+            g.enemies.clear();g.traps.clear();g.crates.clear();
+            g.weapon=weapon;
+            let mut strikes=vec![];
+            let mut last=0;
+            for tick in 0..180 {
+                g.step(1./120.,0.,0.,600.,400.,true);
+                if g.release_id!=last {
+                    assert_eq!(g.release_id,last+1);
+                    last=g.release_id;
+                    strikes.push(tick as f32/120.);
+                }
+            }
+            strikes
+        };
+        let base=Weapon::new(0,0,1);
+        let tuned=base.tune();
+        let a=shots(base);
+        let b=shots(tuned);
+        assert!(a.len()>=2&&b.len()>a.len());
+        assert!((a[1]-a[0]-base.cooldown).abs()<0.015);
+        assert!((b[1]-b[0]-tuned.cooldown).abs()<0.015);
+    }
+
+    #[test]
+    fn tempo_follows_the_item_and_can_mix_with_power() {
+        let mut g=Game::default();g.command("start:1A");
+        g.enter(g.map.iter().position(|r|r.kind==MERCHANT).unwrap(),V::new(480.,260.));
+        g.loot=100;
+        g.command("tune");
+        let tuned=g.weapon;
+        assert!(tuned.cooldown<Weapon::new(0,0,1).cooldown);
+        g.floor=2;g.new_floor();
+        g.enter(g.map.iter().position(|r|r.kind==MERCHANT).unwrap(),V::new(480.,260.));
+        g.command("interact");
+        assert_eq!(g.weapon.tier,3);
+        assert_eq!(g.weapon.cooldown,tuned.cooldown);
+        assert_eq!(g.weapon.damage,tuned.damage*1.25);
+        let hybrid=g.weapon;
+        g.loot=100;
+        g.command("tune");
+        assert_eq!(g.loot,100);
+        g.player=V::new(310.,400.);
+        g.drop_item(1,g.player,1,Some(Weapon::new(1,1,1)));
+        g.command("tune");
+        assert_eq!(g.weapon,hybrid,"G outside buy range must not pick up");
+        g.command("interact");
+        assert_eq!(g.weapon.kind,1);
+        g.command("interact");
+        assert_eq!(g.weapon,hybrid);
+    }
+
     #[test] fn merchant_is_once_per_floor() {
         let mut g=Game::default();g.command("start:123");
         let shop=g.map.iter().position(|r|r.kind==MERCHANT).unwrap();

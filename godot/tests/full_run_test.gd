@@ -13,6 +13,7 @@ var check_trial := false
 var check_fork := false
 var check_counter := false
 var check_bell_echo := false
+var check_tempo := false
 const STORY_ANCHORS := {2:Vector2(619,393),3:Vector2(574,400)}
 const STORY_NEAR := {2:"железных лап",3:"соль"}
 
@@ -183,6 +184,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var visited_floor := -1
 	var expected_exit := -1
 	var upgrading := {}
+	var tempo_bought := false
 	var got_weapon := false
 	var reloads := 0
 	var empty_reloads := 0
@@ -558,17 +560,28 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 								print("FORGE_REPLY %s: %s" % [label,line])
 							if capture_dir != "" and floor_number == 1 and not await capture(capture_dir.path_join(seed+"-"+label+"-forge-offer.png")):
 								return false
-							key(scene,KEY_E)
+							var tempo_choice := check_tempo and floor_number==1
+							if tempo_choice and (captions.size()!=3 or not captions[1].begins_with("G") or float(quote.interval_tuned)>=float(quote.interval)):
+								push_error("Forge must offer the exact faster interval")
+								return false
+							key(scene,KEY_G if tempo_choice else KEY_E)
 							if s.weapon.tier < 3 and s.loot+s.bank >= s.merchant_cost:
 								var remaining: float = scene.state.loot+scene.state.bank
-								if not is_equal_approx(float(scene.state.current_damage),float(quote.after)) or scene.state.smith_offer.status!="done":
-									push_error("Live purchase does not match the displayed damage")
+								var agrees: bool = is_equal_approx(float(scene.state.weapon.cooldown),float(quote.interval_tuned)) and scene.state.weapon.damage==s.weapon.damage if tempo_choice else is_equal_approx(float(scene.state.current_damage),float(quote.after))
+								if not agrees or scene.state.smith_offer.status!="done":
+									push_error("Live purchase does not match the forge preview")
 									return false
 								key(scene,KEY_E)
 								if scene.state.weapon.tier != s.weapon.tier+1 or remaining != s.loot+s.bank-s.merchant_cost or remaining != scene.state.loot+scene.state.bank:
 									push_error("Smith price/tier/deduplication mismatch")
 									return false
 								upgrading[floor_number] = true
+								if tempo_choice:
+									tempo_bought=true
+									print("FORGE_TEMPO %.2f -> %.2f sec, paid %d" % [s.weapon.cooldown,scene.state.weapon.cooldown,int(quote.cost)])
+								elif tempo_bought and (not is_equal_approx(float(scene.state.weapon.cooldown),float(s.weapon.cooldown)) or int(scene.state.weapon.tempo)!=1):
+									push_error("A later damage upgrade erased existing tempo")
+									return false
 				else:
 					var target := room_of(s.map,3 if shop_visits.has(floor_number) else 2)
 					var treasure := room_of(s.map,1)
@@ -597,6 +610,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
 	print("  Sluice counters: %d" % counters)
+	if check_tempo:
+		ok=ok and tempo_bought and int(s.weapon.tempo)==1
+		if ok: print("Live forge tempo: paid once, stayed on weapon, mixed with power and won")
 	if check_bell_echo:
 		ok=ok and saw_bell_armed and saw_echo_warning and saw_echo_impact
 		if saw_echo_impact: print("Live Bell echo: two warnings, two strikes, and victory")
@@ -647,6 +663,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3 and args[2] == "tempo":
+		check_tempo=true
+		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
+		return
 	if args.size() >= 3 and args[2] == "bell":
 		check_bell_echo=true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)

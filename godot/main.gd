@@ -104,7 +104,8 @@ const CONTROLS_ROWS := [
 	["WASD / стрелки","Идти"],
 	["ЛКМ","Атака в сторону курсора"],
 	["Space","Рывок"],
-	["E","Подобрать или улучшить оружие"],
+	["E","Подобрать оружие / усилить удар"],
+	["G","Сократить интервал атак у кузнеца"],
 	["R","Перезарядить арбалет"],
 	["Q","Выпить отвар"],
 	["B / F","Прочитать лист / поговорить"],
@@ -575,6 +576,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			action = "dash:%f:%f" % [direction.x,direction.y]
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
+		KEY_G: action = "tune"
 		KEY_F: action = "talk_forge"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
 		KEY_ESCAPE: get_tree().quit()
@@ -918,24 +920,29 @@ func forge_offer_lines(offer: Dictionary) -> Array[String]:
 	match offer.status:
 		"done": return ["На этом этаже оружие уже улучшено."]
 		"max": return ["Это оружие уже высшего тира."]
-	var price := str(int(offer.cost))
-	var action := "E · Улучшить за %s оск." % price if offer.status == "ready" else "Цена %s оск. · не хватает %d" % [price,int(offer.missing)]
-	var effect := "Урон: %.1f → %.1f" % [float(offer.before),float(offer.after)]
-	var heal := float(offer.heal)
-	if heal >= 0.1:
-		var amount := str(roundi(heal)) if is_equal_approx(heal,roundf(heal)) else "%.1f" % heal
-		effect += "    +%s здоровья" % amount
-	return [action, effect]
+	var first := "Сила: урон %.1f → %.1f" % [float(offer.before),float(offer.after)]
+	var second := "Темп: интервал %.2f → %.2f с" % [float(offer.interval),float(offer.interval_tuned)]
+	var price := "Один выбор · %d оск." % int(offer.cost)
+	if offer.status == "ready":
+		first="E · "+first
+		second="G · "+second
+		var heal := float(offer.heal)
+		if heal>=0.1: price += "   ·   лечит до %d HP" % ceili(heal)
+	else:
+		price += "   ·   не хватает %d" % int(offer.missing)
+	return [first,second,price]
 
 func draw_forge_offer() -> void:
 	var offer = state.get("smith_offer")
 	if offer == null or paused or state.get("book_open"): return
 	var lines := forge_offer_lines(offer)
-	var panel := Rect2(65,458,318,68 if lines.size() > 1 else 42)
+	var panel := Rect2(65,443,384,89 if lines.size() > 1 else 42)
 	draw_rect(panel,Color("#181f25"))
 	draw_rect(panel,Color("#8d7651"),false,1.5)
 	for index in lines.size():
-		txt(lines[index],panel.position+Vector2(13,26+index*24),16,GOLD if index == 0 and offer.status=="ready" else PALE)
+		var color := PALE
+		if offer.status=="ready" and index<2: color=GOLD if index==0 else Color("#b1d4c9")
+		txt(lines[index],panel.position+Vector2(13,25+index*24),16,color)
 
 func cache_reward_caption(choice: String) -> String:
 	if choice == "brew":
@@ -2003,7 +2010,7 @@ func draw_controls_card() -> void:
 	txt("Забег на паузе",Vector2(CONTROLS_KEY_X,196),16,Color("#b5a89c"))
 	draw_line(Vector2(CONTROLS_KEY_X,213),Vector2(704,213),Color("#66514a"),1)
 	for i in CONTROLS_ROWS.size():
-		var y := 243.0+float(i)*30.0
+		var y := 241.0+float(i)*26.0
 		txt(CONTROLS_ROWS[i][0],Vector2(CONTROLS_KEY_X,y),16,GOLD)
 		txt(CONTROLS_ROWS[i][1],Vector2(CONTROLS_DESC_X,y),16,PALE)
 	draw_line(Vector2(CONTROLS_KEY_X,467),Vector2(704,467),Color("#66514a"),1)

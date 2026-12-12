@@ -2,7 +2,7 @@ use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Weapon {
-    pub kind:u8,pub variant:u8,pub tier:u8,pub name:&'static str,pub damage:f32,
+    pub kind:u8,pub variant:u8,pub tier:u8,pub tempo:u8,pub name:&'static str,pub damage:f32,
     pub cooldown:f32,pub range:f32,pub speed:f32,pub magazine:u8,pub reload_time:f32,pub knockback:f32,pub arc_half:f32,pub release_phase:f32,
 }
 impl Weapon {
@@ -22,9 +22,21 @@ impl Weapon {
         let damage=damage*(1.+0.25*f32::from(tier-1));
         let arc_half=if kind==0 {match variant {1=>1.15,2=>0.82,_=>0.98}}else{0.};
         let release_phase=match kind {0=>0.5,1=>0.42,_=>0.25};
-        Self{kind,variant,tier,name,damage,cooldown,range,speed,magazine:mag,reload_time:reload,knockback,arc_half,release_phase}
+        Self{kind,variant,tier,tempo:0,name,damage,cooldown,range,speed,magazine:mag,reload_time:reload,knockback,arc_half,release_phase}
     }
-    pub fn upgrade(self)->Self {Self::new(self.kind,self.variant,(self.tier+1).min(3))}
+    pub fn upgrade(self)->Self {self.smith_upgrade(false)}
+    pub fn tune(self)->Self {self.smith_upgrade(true)}
+    fn smith_upgrade(self, tempo:bool)->Self {
+        if self.tier>=3 {return self}
+        let mut next=Self::new(self.kind,self.variant,self.tier+1);
+        next.tempo=self.tempo+u8::from(tempo);
+        if next.tempo>0 {
+            let base=Self::new(self.kind,self.variant,1);
+            next.damage=base.damage*(1.+0.25*f32::from(next.tier-1-next.tempo));
+            next.cooldown=base.cooldown*0.83_f32.powi(i32::from(next.tempo));
+        }
+        next
+    }
 }
 #[cfg(test)]
 mod tests {

@@ -95,6 +95,7 @@ jobs:
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - traps
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - counter
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - bell
+          "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - tempo
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1 - frost
           for weapon in staff crossbow; do
             "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - "$weapon"
