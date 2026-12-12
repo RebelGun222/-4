@@ -14,6 +14,29 @@ func capture(args: PackedStringArray, frame: String) -> bool:
 	await RenderingServer.frame_post_draw
 	return root.get_texture().get_image().save_png(args[1].path_join("ferryman-"+frame+".png"))==OK
 
+func key(code: Key) -> void:
+	for pressed in [true,false]:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = code
+		ev.pressed = pressed
+		root.push_input(ev,true)
+
+func click(scene, at: Vector2) -> void:
+	for pressed in [true,false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = scene.get_global_transform_with_canvas()*at
+		ev.global_position = ev.position
+		root.push_input(ev,true)
+
+func wait_for_defeat(scene) -> bool:
+	for tick in range(3600):
+		scene.core.step(1.0/60.0,Vector2.ZERO,Vector2.RIGHT,false)
+		scene.refresh()
+		if scene.state.mode=="dead": return true
+	return false
+
 func run() -> void:
 	if not Art.SHEETS.has("ferryman"):
 		return fail("Expected the new ferryman atlas")
@@ -33,7 +56,10 @@ func run() -> void:
 				return fail("Frame footprint or padding is invalid: %d,%d: %s" % [col,row,bounds])
 
 	var scene = load("res://main.tscn").instantiate()
+	scene.save_path=""
+	scene.audio_preferences_path=""
 	root.add_child(scene)
+	scene.floor_audio_enabled=false
 	scene.set_physics_process(false)
 	scene.core.command("start:1A")
 	scene.refresh()
@@ -82,5 +108,31 @@ func run() -> void:
 	scene.clock+=1.2
 	scene.queue_redraw()
 	if not await capture(args,"end"): return fail("Could not capture the defeat screen")
-	print("Ferryman atlas; real idle, walk, release, dash, hurt and defeat passed.")
+	if not "DEFEAT_RETRY" in scene or not scene.has_method("defeat_seed_line"):
+		return fail("Missing defeat retry and visible map code")
+	var seed := str(scene.state.seed_text)
+	var wallet := int(scene.state.bank)
+	if seed not in scene.defeat_seed_line():
+		return fail("Defeat map code should show the exact original seed")
+	key(KEY_T)
+	if scene.state.mode!="run" or scene.state.seed_text!=seed or int(scene.state.bank)!=wallet:
+		return fail("T must start a new run on the same map without duplicate bank rewards")
+	scene.core.step(0.05,Vector2.ZERO,Vector2.RIGHT,false)
+	scene.refresh()
+	var elapsed: float = scene.state.time
+	key(KEY_T)
+	if scene.state.time!=elapsed:
+		return fail("T must not reset a running fight")
+	if not wait_for_defeat(scene): return fail("Could not reach second real defeat")
+	click(scene,scene.DEFEAT_RETRY.get_center())
+	if scene.state.mode!="run" or scene.state.seed_text!=seed or scene.fire_pending:
+		return fail("Click must retry the same map without firing")
+	if not wait_for_defeat(scene): return fail("Could not reach third real defeat")
+	key(KEY_ENTER)
+	if scene.state.mode!="hub": return fail("Enter still returns from defeat")
+	key(KEY_T)
+	if scene.state.mode!="hub": return fail("Retry must not run from the title")
+	print("Ferryman atlas and real defeat verified; retry by T or click, same map, Enter return")
+	scene.queue_free()
+	await process_frame
 	quit(0)

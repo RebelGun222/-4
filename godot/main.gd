@@ -64,6 +64,8 @@ var controls_open := false
 var fire_pending := false
 var suppress_fire := false
 const MENU_ACTION := Rect2(414,379,250,45)
+const DEFEAT_RETRY := Rect2(82,350,290,48)
+const DEFEAT_RETURN := Rect2(388,350,248,48)
 const HUB_ACTION := Rect2(67,434,328,58)
 const NAME_HEARTH := Vector2(480,400)
 const PAUSE_PANEL := Rect2(298,169,364,368)
@@ -315,7 +317,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		queue_redraw()
 	elif state.get("mode")!="run":
-		if menu_action_rect().has_point(mouse):
+		if state.get("mode") == "dead" and DEFEAT_RETRY.has_point(mouse):
+			core.command("retry")
+			refresh()
+		elif menu_action_rect().has_point(mouse):
 			core.command("start" if state.get("mode")=="hub" else "hub")
 			refresh()
 		suppress_fire=true
@@ -378,6 +383,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var action := ""
 	match event.physical_keycode:
 		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
+		KEY_T:
+			if state.get("mode") == "dead": action = "retry"
 		KEY_R: action = "reload"
 		KEY_SPACE:
 			var direction := read_movement()
@@ -1363,7 +1370,10 @@ func draw_hud() -> void:
 		txt("WASD · идти      ЛКМ · бить      Space · рывок      Esc · пауза",Vector2(32,635),14,Color("#b2a292"))
 
 func menu_action_rect() -> Rect2:
-	return HUB_ACTION if state.get("mode") == "hub" else MENU_ACTION
+	match state.get("mode"):
+		"hub": return HUB_ACTION
+		"dead": return DEFEAT_RETURN
+		_: return MENU_ACTION
 
 func draw_hub() -> void:
 	FloodedStreet.title_backdrop(self)
@@ -1446,33 +1456,34 @@ func draw_epilogue(ending: Dictionary) -> void:
 	txt("Осколки: %d   Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(82,405),18,accent)
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
 
-func draw_menu() -> void:
-	if state.mode == "hub":
-		draw_hub()
-		return
-	var ending := ending_for(state)
-	if not ending.is_empty():
-		draw_epilogue(ending)
-		return
-	draw_floor()
-	for direction in [0,1,2,3]:
-		draw_wall(direction)
-	draw_rect(Rect2(0,0,960,640),Color(0.05,0.03,0.08,0.65))
-	draw_rect(Rect2(110,85,740,470),Color("#211b2a"))
-	draw_rect(Rect2(110,85,740,470),GOLD,false,2)
-	prop("candles",Vector2(152,520),Vector2(72,72))
-	prop("candles",Vector2(808,520),Vector2(72,72))
-	txt("ПОДПЕЧЬЕ",Vector2(173,160),44,GOLD)
-	txt("Под деревней всё ещё горит окно.",Vector2(192,207),21)
-	var dead: bool = state.mode=="dead"
-	var clip: String = "death" if dead else "idle"
-	var frame: int = Art.progress_frame("ferryman",clip,(clock-mode_started)/1.1) if dead else Art.loop_frame("ferryman",clip,clock,5.0)
-	Art.anim(self,"ferryman",clip,frame,Vector2(275,355),Vector2(220,220))
-	prop("portal",Vector2(723,365),Vector2(150,150))
-	txt("Осколки: %d    Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(425,295),19,GREEN)
-	txt("ПОБЕДА" if state.mode=="win" else "ТЫ ПАЛ",Vector2(425,350),31,GOLD if state.mode=="win" else RED)
+func defeat_seed_line() -> String:
+	return "Код карты   %s" % str(state.get("seed_text",""))
+
+func draw_defeat() -> void:
+	FloodedStreet.title_backdrop(self)
+	draw_rect(Rect2(0,-32,960,704),Color(0.06,0.09,0.11,0.24))
+	var panel := Rect2(58,111,604,354)
+	draw_rect(panel,Color(0.043,0.074,0.085,0.96))
+	draw_rect(panel,Color("#667574"),false,1.0)
+	draw_line(Vector2(82,155),Vector2(133,155),Color("#c67f69"),2)
+	txt("ЗАБЕГ ОКОНЧЕН",Vector2(147,160),15,Color("#d19a88"))
+	txt("Ты пал",Vector2(82,224),47,PALE)
+	txt("Осколки: %d   Ранг: %d" % [int(state.bank),int(state.rank)],Vector2(82,267),18,GOLD)
+	draw_line(Vector2(82,292),Vector2(636,292),Color("#4c6060"),1)
+	txt(defeat_seed_line(),Vector2(82,324),18,PALE)
+	draw_menu_button(DEFEAT_RETRY,"Повторить карту · T")
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
-	txt("WASD • ЛКМ • E • Space • R • Q",Vector2(192,513),18)
+	txt("Повтор начнётся у очага. Собранные осколки останутся.",Vector2(82,434),17,Color("#b6c0b8"))
+	var frame: int = Art.progress_frame("ferryman","death",(clock-mode_started)/1.1)
+	Art.anim(self,"ferryman","death",frame,Vector2(775,389),Vector2(200,200))
+
+func draw_menu() -> void:
+	match state.mode:
+		"hub": draw_hub()
+		"dead": draw_defeat()
+		"win":
+			var ending := ending_for(state)
+			if not ending.is_empty(): draw_epilogue(ending)
 
 func draw_menu_button(rect: Rect2, caption: String) -> void:
 	var hover := rect.has_point(get_local_mouse_position())

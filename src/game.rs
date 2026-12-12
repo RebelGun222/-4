@@ -441,6 +441,7 @@ impl Game {
             if a=="start" {self.start(Self::random_seed());return}
             if let Some(s)=a.strip_prefix("start:") {if let Ok(seed)=u64::from_str_radix(s,16){self.start(seed);return}}
         }
+        if a=="retry"&&self.mode=="dead" {self.start(self.seed);return}
         if a=="hub"&&(self.mode=="dead"||self.mode=="win") {self.mode="hub".into();return}
         if self.mode!="run" {return}
         if self.book_open {
@@ -1646,5 +1647,40 @@ mod junction_entry_tests {
             g.enter(dungeon::PIER_JUNCTION,arrivals[1]);
             assert_eq!(north,g.enemies.iter().map(|e| (e.kind,e.p.x,e.p.y)).collect::<Vec<_>>());
         }
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+    #[test]
+    fn only_defeat_can_retry_original_map_and_clears_run_state_once() {
+        let mut g = Game::default();
+        g.command("retry");
+        assert_eq!(g.mode,"hub");
+        g.bank=18;
+        g.rank=2;
+        g.command("start:FC1A");
+        let initial=g.map.clone();
+        let first:Vec<_>=g.enemies.iter().map(|e|(e.kind,e.p.x,e.p.y)).collect();
+        g.command("book");
+        g.command("return");
+        g.active=2;
+        g.loot=13;
+        g.command("retry");
+        assert_eq!(g.name_fate,"return");
+        assert_eq!(g.loot,13);
+        g.finish(false);
+        assert_eq!(g.bank,31);
+        g.command("retry");
+        assert_eq!(g.mode,"run","The defeat action must start the same seed immediately");
+        assert_eq!(g.seed_text,"000000000000FC1A");
+        assert_eq!(g.map,initial);
+        assert_eq!(first,g.enemies.iter().map(|e|(e.kind,e.p.x,e.p.y)).collect::<Vec<_>>());
+        assert_eq!((g.bank,g.rank,g.loot,g.active),(31,2,0,0));
+        assert_eq!((g.floor,g.room,g.name_fate,g.time),(1,0,"found",0.));
+        g.finish(true);
+        g.command("retry");
+        assert_eq!(g.mode,"win");
     }
 }
