@@ -67,6 +67,11 @@ const MENU_ACTION := Rect2(414,379,250,45)
 const DEFEAT_RETRY := Rect2(82,350,290,48)
 const DEFEAT_RETURN := Rect2(388,350,248,48)
 const HUB_ACTION := Rect2(67,434,328,58)
+const HUB_MAP_CODE := Rect2(67,500,222,37)
+const MAP_PANEL := Rect2(275,177,410,286)
+var map_code_panel: Control
+var map_code_field: LineEdit
+var map_code_error: Label
 const NAME_HEARTH := Vector2(480,400)
 const PAUSE_PANEL := Rect2(298,169,364,368)
 const PAUSE_RESUME := Rect2(340,243,280,44)
@@ -118,6 +123,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	core = ClassDB.instantiate("WatchCore")
+	build_map_code_form()
 	bell_audio = AudioStreamPlayer.new()
 	add_child(bell_audio)
 	floor_audio_enabled = DisplayServer.get_name() != "headless" or enable_floor_audio_in_headless
@@ -290,8 +296,110 @@ func quit_after_audio() -> void:
 	await get_tree().create_timer(0.16).timeout
 	get_tree().quit()
 
+func map_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	return style
+
+func map_button(caption: String, bounds: Rect2, primary: bool) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.position = bounds.position
+	button.size = bounds.size
+	button.add_theme_font_size_override("font_size",16)
+	var idle := Color("#c99b5f") if primary else Color("#22343b")
+	var hover := Color("#e1b577") if primary else Color("#344a50")
+	var ink := Color("#25191b") if primary else PALE
+	for color_name in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		button.add_theme_color_override(color_name,ink)
+	button.add_theme_stylebox_override("normal",map_style(idle,idle.lightened(0.18)))
+	button.add_theme_stylebox_override("hover",map_style(hover,GOLD))
+	button.add_theme_stylebox_override("pressed",map_style(hover.darkened(0.12),GOLD))
+	button.add_theme_stylebox_override("focus",map_style(Color.TRANSPARENT,GOLD.lightened(0.28)))
+	map_code_panel.add_child(button)
+	return button
+
+func build_map_code_form() -> void:
+	map_code_panel = Control.new()
+	map_code_panel.name = "MapCode"
+	map_code_panel.hide()
+	add_child(map_code_panel)
+	map_code_field = LineEdit.new()
+	map_code_field.name = "Code"
+	map_code_field.position = Vector2(311,303)
+	map_code_field.size = Vector2(338,42)
+	map_code_field.placeholder_text = "Например, 1A"
+	map_code_field.keep_editing_on_text_submit = true
+	map_code_field.add_theme_font_size_override("font_size",18)
+	map_code_field.add_theme_color_override("font_color",PALE)
+	map_code_field.add_theme_color_override("font_placeholder_color",Color("#a8b5ae"))
+	map_code_field.add_theme_stylebox_override("normal",map_style(Color("#0b171d"),Color("#576e72")))
+	map_code_field.add_theme_stylebox_override("focus",map_style(Color("#0b171d"),GOLD))
+	map_code_panel.add_child(map_code_field)
+	map_code_error = Label.new()
+	map_code_error.name = "Error"
+	map_code_error.position = Vector2(311,352)
+	map_code_error.text = "Нужны 1–16 знаков: цифры и A–F."
+	map_code_error.add_theme_font_size_override("font_size",15)
+	map_code_error.add_theme_color_override("font_color",Color("#f3a594"))
+	map_code_error.hide()
+	map_code_panel.add_child(map_code_error)
+	map_code_field.text_changed.connect(func(_value: String): map_code_error.hide())
+	map_code_field.text_submitted.connect(start_map_code)
+	var start_button := map_button("Спуститься",Rect2(311,394,149,46),true)
+	var back_button := map_button("Назад",Rect2(476,394,173,46),false)
+	start_button.pressed.connect(func(): start_map_code(map_code_field.text))
+	back_button.pressed.connect(close_map_code)
+	map_code_field.focus_next = map_code_field.get_path_to(start_button)
+	start_button.focus_next = start_button.get_path_to(back_button)
+	back_button.focus_next = back_button.get_path_to(map_code_field)
+	map_code_field.focus_previous = map_code_field.get_path_to(back_button)
+	start_button.focus_previous = start_button.get_path_to(map_code_field)
+	back_button.focus_previous = back_button.get_path_to(start_button)
+
+func open_map_code() -> void:
+	if state.get("mode") != "hub": return
+	map_code_error.hide()
+	map_code_panel.show()
+	map_code_field.grab_focus()
+	map_code_field.select_all()
+	queue_redraw()
+
+func close_map_code() -> void:
+	map_code_panel.hide()
+	queue_redraw()
+
+func start_map_code(value: String) -> void:
+	if state.get("mode") != "hub" or not map_code_panel.visible: return
+	var code := value.strip_edges()
+	var valid := code.length() >= 1 and code.length() <= 16
+	for i in range(code.length() if valid else 0):
+		var cp := code.unicode_at(i)
+		if not ((cp >= 48 and cp <= 57) or (cp >= 65 and cp <= 70) or (cp >= 97 and cp <= 102)):
+			valid = false
+			break
+	if not valid:
+		map_code_error.show()
+		map_code_field.grab_focus()
+		return
+	close_map_code()
+	fire_pending = false
+	suppress_fire = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	core.command("start:" + code)
+	refresh()
+
 func _input(event: InputEvent) -> void:
-	if core==null or not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT: return
+	if core == null: return
+	if map_code_panel.visible:
+		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			if not event.echo: close_map_code()
+			get_viewport().set_input_as_handled()
+		return
+	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT: return
 	if not event.pressed:
 		suppress_fire=false
 		return
@@ -317,7 +425,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		queue_redraw()
 	elif state.get("mode")!="run":
-		if state.get("mode") == "dead" and DEFEAT_RETRY.has_point(mouse):
+		if state.get("mode") == "hub" and HUB_MAP_CODE.has_point(mouse):
+			open_map_code()
+		elif state.get("mode") == "dead" and DEFEAT_RETRY.has_point(mouse):
 			core.command("retry")
 			refresh()
 		elif menu_action_rect().has_point(mouse):
@@ -352,7 +462,7 @@ func _physics_process(delta: float) -> void:
 	refresh()
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if core == null or not event is InputEventKey or not event.pressed or event.echo:
+	if core == null or map_code_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if state.get("book_open"):
 		match event.physical_keycode:
@@ -384,7 +494,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.physical_keycode:
 		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
 		KEY_T:
-			if state.get("mode") == "dead": action = "retry"
+			if state.get("mode") == "hub": open_map_code()
+			elif state.get("mode") == "dead": action = "retry"
 		KEY_R: action = "reload"
 		KEY_SPACE:
 			var direction := read_movement()
@@ -1386,9 +1497,21 @@ func draw_hub() -> void:
 	draw_rect(HUB_ACTION.grow(4),Color("#c9995d"),false,1)
 	txt("Спуститься",Vector2(88,470),23,Color("#25191b"))
 	txt("Enter",Vector2(314,469),16,Color("#3e2723"))
-	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,553),17,Color("#c5ae91"))
+	var map_hover := HUB_MAP_CODE.has_point(get_local_mouse_position())
+	draw_rect(HUB_MAP_CODE,Color("#344a50") if map_hover else Color("#203138"))
+	draw_rect(HUB_MAP_CODE,Color("#6c817d"),false,1)
+	txt("Код карты",Vector2(86,524),17,PALE)
+	txt("T",Vector2(266,524),15,Color("#b5c2b9"))
+	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,572),17,Color("#c5ae91"))
 	draw_line(Vector2(67,592),Vector2(394,592),Color("#75583e"),1)
 	txt("WASD · идти      ЛКМ · бить      Space · рывок",Vector2(67,627),16,PALE)
+	if map_code_panel.visible:
+		draw_rect(Rect2(0,-32,960,704),Color(0.023,0.045,0.058,0.69))
+		draw_rect(MAP_PANEL,Color("#14252c"))
+		draw_rect(MAP_PANEL,Color("#7a8880"),false,1)
+		draw_line(Vector2(311,208),Vector2(375,208),GOLD,2)
+		txt("Код карты",Vector2(311,248),29,PALE)
+		txt("Та же карта, новая попытка.",Vector2(311,280),17,Color("#b5c2b9"))
 
 func opening_prompt() -> String:
 	if not is_watchhouse():
