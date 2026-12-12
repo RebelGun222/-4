@@ -51,6 +51,13 @@ func run() -> void:
 	key(scene, KEY_ENTER)
 	if not check(scene.state.mode == "run" and scene.is_watchhouse() and scene.uses_flooded_art() and scene.opening_prompt().begins_with("B") and "У очага" in scene.hud_note(), "The first room shows the watchhouse and B before combat"):
 		return
+	if not check(scene.has_method("hearth_shelter_note") and "свет" in scene.hearth_shelter_note(), "The player needs a visible first-hearth grace hint"): return
+	scene.set_physics_process(false)
+	var enemy: Vector2 = scene.v(scene.state.enemies[0].p)
+	for tick in 120:
+		scene.core.step(1.0/60.0,Vector2.ZERO,Vector2.ZERO,false)
+	scene.refresh()
+	if not check(scene.v(scene.state.enemies[0].p) == enemy and int(scene.state.hp) == 100 and scene.state.shots.is_empty(), "Waiting in light cannot take damage or move the enemies"): return
 	var original_floor: int = scene.state.floor
 	scene.state.floor = 2
 	if not check(not scene.uses_flooded_art(), "Do not style floor two as flooded street"):
@@ -72,6 +79,10 @@ func run() -> void:
 	key(scene, KEY_1)
 	if not check(scene.state.name_fate == "burn" and scene.opening_prompt() == "", "Resolved name removes prompt"):
 		return
+	click(scene,Vector2(480,225))
+	scene._physics_process(1.0/60.0)
+	if not check(scene.hearth_shelter_note().is_empty() and scene.state.attacking, "Ordinary mouse attack leaves the standoff and attacks"): return
+	if not check(await sample("new-combat.png"), "Failed to capture active first battle"): return
 	scene.queue_free()
 	await process_frame
 	var mouse_scene = load("res://main.tscn").instantiate()
@@ -83,5 +94,5 @@ func run() -> void:
 	click(mouse_scene,button.get_center())
 	if not check(mouse_scene.state.mode == "run" and not mouse_scene.fire_pending, "Start button must start without attacking"):
 		return
-	print("Opening state, keyboard and click passed")
+	print("Opening: safe wait, name book, visible light, real attack and both start controls passed")
 	quit(0)

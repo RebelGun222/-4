@@ -1472,6 +1472,13 @@ func draw_final_boss_hud() -> void:
 		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
 		return
 
+func hearth_shelter_note() -> String:
+	if not is_watchhouse() or state.get("hearth_shelter") == null or state.get("book_open",false) or paused:
+		return ""
+	if state.get("name_fate") == "found":
+		return "У очага тихо. Выйди из света или ударь, чтобы начать бой."
+	return "Выйди из света или ударь, когда будешь готов к бою."
+
 func watchhouse_note() -> String:
 	if not is_watchhouse() or state.get("book_open",false):
 		return ""
@@ -1485,6 +1492,8 @@ func watchhouse_note() -> String:
 		if north>=0 and not bool(state.map[north].locked):
 			return "Сверху открыт соляной обход."
 		return ""
+	var shelter := hearth_shelter_note()
+	if not shelter.is_empty(): return shelter
 	if int(state.get("release_id",0))==0 and not opening_prompt().is_empty():
 		return "У очага лежит лист. Прочитай его или отбейся."
 	return "ЛКМ · удар по курсору. Space · рывок из-под удара."
@@ -1615,6 +1624,15 @@ func opening_prompt() -> String:
 	return "B  ·  Прочитать лист" if state.get("near_name",false) else "Лист у очага"
 
 func draw_opening_hearth() -> void:
+	var hold = state.get("hearth_shelter")
+	if hold != null:
+		var at := v(hold.center)
+		var radius := float(hold.radius)
+		for i in range(6):
+			draw_circle(at,radius-float(i)*12.0,Color(0.97,0.55,0.25,0.026))
+		for i in range(10):
+			var start := TAU*float(i)/10.0
+			draw_arc(at,radius,start,start+TAU*0.073,13,Color(0.92,0.69,0.37,0.49),1.45,true)
 	var p := NAME_HEARTH+Vector2(48,5)
 	for j in range(8):
 		draw_circle(p,104.0-float(j)*11.0,Color(0.82,0.40,0.12,0.022+float(j)*0.004))

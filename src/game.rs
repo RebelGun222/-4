@@ -20,6 +20,8 @@ const CACHE_SLOTS:[V;2]=[V::new(410.,350.),V::new(550.,350.)];
 const CACHE_REACH:f32=42.;
 const EMBER_POS:V=V::new(733.,224.);
 const EMBER_REWARD:i32=8;
+const NAME_HEARTH:V=V::new(480.,400.);
+const HEARTH_RADIUS:f32=100.;
 const JUNCTION_ARRIVAL_CLEARANCE:f32=105.;
 const JUNCTION_SPAWN_SEPARATION:f32=47.;
 const JUNCTION_SPAWN_ALTERNATIVES:[V;4]=[V::new(245.,240.),V::new(345.,240.),V::new(615.,240.),V::new(715.,240.)];
@@ -173,6 +175,9 @@ pub struct EmberOffer {
 }
 
 #[derive(Serialize)]
+pub struct HearthShelter {pub center:V,pub radius:f32}
+
+#[derive(Serialize)]
 pub struct Game {
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
     pub bank:i32,pub loot:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
@@ -186,6 +191,7 @@ pub struct Game {
     pub arena_lanes:Vec<ArenaRect>,pub arena_strike:Option<ArenaStrike>,
     #[serde(skip)] arena_turn:u32,
     #[serde(skip)] ember_trial:EmberTrial,
+    #[serde(skip)] hearth_standoff:bool,
     #[serde(skip)] pending_attack:bool,
     #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
     #[serde(skip)] door_delay:f32,
@@ -198,7 +204,7 @@ impl Default for Game {
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
-            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0,ember_trial:EmberTrial::Waiting}
+            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0,ember_trial:EmberTrial::Waiting,hearth_standoff:true}
     }
 }
 impl Game {
@@ -510,9 +516,14 @@ impl Game {
     pub fn pickup_damage(&self, target: usize) -> Option<f32> {
         self.pickups.get(target)?.weapon.map(|w| self.damage_at(w, self.rank))
     }
+    pub fn hearth_shelter(&self) -> Option<HearthShelter> {
+        (self.hearth_standoff && self.mode=="run" && self.floor==1 && self.room==0 &&
+            self.map.first().is_some_and(|r|!r.cleared) && !self.enemies.is_empty())
+            .then_some(HearthShelter{center:NAME_HEARTH,radius:HEARTH_RADIUS})
+    }
     pub fn near_name(&self) -> bool {
         self.mode == "run" && self.floor == 1 && self.room == 0 && self.name_fate == "found"
-            && self.player.sub(V::new(480., 400.)).len() <= 75.
+            && self.player.sub(NAME_HEARTH).len() <= 75.
     }
     pub fn command(&mut self,a:&str) {
         if self.mode=="hub" {
@@ -604,6 +615,11 @@ impl Game {
         if self.reload>0. {self.reload-=dt;if self.reload<=0. {self.reload=0.;self.ammo=self.weapon.magazine;}}
         let m=V::new(mx,my);if m.len()>0.01 {self.move_aim=m.unit();}self.player=self.player.add(if m.len()>1. {m.unit()}else{m},dt*210.).bound();
         if self.door_check(m) {return}
+        let sheltered=if let Some(shelter)=self.hearth_shelter() {
+            let hold=!fire && self.player.sub(shelter.center).len()<=shelter.radius;
+            self.hearth_standoff=hold;
+            hold
+        } else {false};
         if self.map[self.room].kind==BOSS&&self.map[self.room].cleared&&self.player.sub(V::new(480.,215.)).len()<35.&&self.door_delay<=0. {
             if self.floor==3 {self.finish(true)}else{self.floor+=1;self.new_floor();}
             return
@@ -644,6 +660,7 @@ impl Game {
         }
         let mut hurt=0.;
         for e in &mut self.enemies {
+            if sheltered {break}
             if e.hp<=0. {continue}
             e.slow=(e.slow-dt).max(0.);
             if e.kind==3&&self.arena_strike.is_some() {continue}
@@ -1377,6 +1394,8 @@ mod melee_tell_tests {
     fn isolated(kind:u8)->Game {
         let mut g=Game::default();
         g.start(26);
+        // This synthetic encounter measures melee after the first fight has started.
+        g.hearth_standoff=false;
         g.enemies.clear();
         g.player=V::new(510.,330.);
         g.spawn(kind,V::new(480.,330.));
@@ -1987,5 +2006,52 @@ mod ember_trial_tests {
         g.enter(room,POS);
         g.command("talk_forge");
         assert_eq!(g.enemies.len(),2);
+    }
+}
+
+#[cfg(test)]
+mod hearth_standoff_tests {
+    use super::*;
+
+    #[test]
+    fn first_hearth_waits_without_timer_and_book_preserves_it() {
+        let mut g=Game::default();
+        g.command("start:1A");
+        let origin:Vec<(f32,f32)>=g.enemies.iter().map(|e|(e.p.x,e.p.y)).collect();
+        for _ in 0..480 {g.step(1./60.,0.,0.,0.,0.,false);}
+        assert_eq!(g.enemies.iter().map(|e|(e.p.x,e.p.y)).collect::<Vec<_>>(),origin,"Visible enemies must hold while the player waits");
+        assert!(g.shots.is_empty() && g.hp==100. && !g.map[0].cleared && g.pickups.is_empty());
+        g.command("book");
+        assert!(g.book_open);
+        g.command("return");
+        for _ in 0..120 {g.step(1./60.,0.,0.,0.,0.,false);}
+        assert_eq!(g.enemies.iter().map(|e|(e.p.x,e.p.y)).collect::<Vec<_>>(),origin);
+        assert_eq!(g.name_fate,"return");
+        assert_eq!(g.hp,100.);
+    }
+
+    #[test]
+    fn leaving_or_attacking_ends_standoff_for_this_attempt_only() {
+        for foot_exit in [true,false] {
+            let mut g=Game::default();
+            g.command("start:1A");
+            let original=g.enemies[0].p;
+            if foot_exit {
+                for _ in 0..32 {g.step(1./60.,0.,-1.,0.,0.,false);}
+                assert!(g.player.y<300.);
+            }else{
+                g.step(1./60.,0.,0.,original.x,original.y,true);
+                assert!(g.attacking,"The first attack must actually swing");
+            }
+            assert!(g.enemies[0].p.sub(original).len()>0.);
+            g.player=V::new(480.,400.);
+            let moved=g.enemies[0].p;
+            g.step(0.05,0.,0.,0.,0.,false);
+            assert!(g.enemies[0].p.sub(moved).len()>0.,"Returning cannot suspend a live fight");
+            g.start(0x1A);
+            let fresh=g.enemies[0].p;
+            g.step(0.05,0.,0.,0.,0.,false);
+            assert!(g.enemies[0].p.sub(fresh).len()<0.001,"Only a fresh attempt restores the standoff");
+        }
     }
 }

@@ -31,6 +31,9 @@ func click(scene, at: Vector2) -> void:
 		root.push_input(ev,true)
 
 func wait_for_defeat(scene) -> bool:
+	if scene.state.get("hearth_shelter") == null: return false
+	scene.core.step(1.0/60.0,Vector2.ZERO,Vector2(480,600),true)
+	scene.refresh()
 	for tick in range(3600):
 		scene.core.step(1.0/60.0,Vector2.ZERO,Vector2.RIGHT,false)
 		scene.refresh()

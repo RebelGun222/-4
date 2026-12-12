@@ -19,6 +19,7 @@ struct Snapshot<'a> {
     detour_room: Option<&'static str>,
     cache_slots: Option<[game::V;2]>,
     ember_trial_offer: Option<game::EmberOffer>,
+    hearth_shelter: Option<game::HearthShelter>,
     cache_target: Option<&'static str>,
 }
 use godot::classes::RefCounted;
@@ -44,7 +45,7 @@ impl WatchCore {
     #[func]
     fn snapshot(&self) -> GString {
         let pickup_target = self.game.pickup_target();
-        GString::from(serde_json::to_string(&Snapshot { game: &self.game, darya_position: self.game.darya_position(), near_name: self.game.near_name(), current_damage: self.game.current_damage(), pickup_target, pickup_damage: pickup_target.and_then(|i| self.game.pickup_damage(i)), smith_offer: self.game.smith_offer(), smith_position: self.game.smith_position(), forge_speaker: self.game.forge_speaker(), detour_room: self.game.detour_room(), cache_slots: self.game.cache_slots(), cache_target: self.game.cache_target(), ember_trial_offer: self.game.ember_trial_offer() }).unwrap_or_default().as_str())
+        GString::from(serde_json::to_string(&Snapshot { game: &self.game, darya_position: self.game.darya_position(), near_name: self.game.near_name(), current_damage: self.game.current_damage(), pickup_target, pickup_damage: pickup_target.and_then(|i| self.game.pickup_damage(i)), smith_offer: self.game.smith_offer(), smith_position: self.game.smith_position(), forge_speaker: self.game.forge_speaker(), detour_room: self.game.detour_room(), cache_slots: self.game.cache_slots(), cache_target: self.game.cache_target(), ember_trial_offer: self.game.ember_trial_offer(), hearth_shelter: self.game.hearth_shelter() }).unwrap_or_default().as_str())
     }
     #[func]
     fn restore(&mut self, bank: i32, rank: i32) {

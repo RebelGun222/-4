@@ -19,6 +19,8 @@ func run() -> void:
 		root.add_child(scene)
 		scene.set_physics_process(false)
 		scene.core.command("start:1A")
+		# Start the encounter with an ordinary swing away from the enemies.
+		scene.core.step(1.0/60.0,Vector2.ZERO,Vector2(480,600),true)
 		scene.refresh()
 		var mark := {}
 		for tick in range(58):
