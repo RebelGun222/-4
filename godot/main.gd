@@ -3,6 +3,7 @@ extends Node2D
 const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const FinalArena = preload("res://final_arena.gd")
+const FurnaceStory = preload("res://furnace_story.gd")
 const BellRing = preload("res://bell_ring.gd")
 const FloorAmbience = preload("res://floor_ambience.gd")
 const HitAudio = preload("res://hit_audio.gd")
@@ -1251,6 +1252,12 @@ func pier_backdrop_for_room() -> Texture2D:
 		return FloodedStreet.JUNCTION
 	return FloodedStreet.WATER
 
+func furnace_trace_anchor() -> Variant:
+	return FurnaceStory.anchor(state)
+
+func furnace_trace_note() -> String:
+	return FurnaceStory.note(state)
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
@@ -1260,6 +1267,9 @@ func draw_run() -> void:
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
+	var trace = furnace_trace_anchor()
+	if trace != null:
+		FurnaceStory.draw_trace(self,int(state.floor),trace,not furnace_trace_note().is_empty())
 	var rupture = state.get("arena_strike")
 	FinalArena.draw_lanes(self,state.get("arena_lanes",[]),rupture)
 	if rupture != null: FinalArena.draw_strike(self,rupture)
@@ -1481,10 +1491,12 @@ func hud_note() -> String:
 		var ring = enemy.get("ring")
 		if ring != null:
 			return "Звон стихает. Колокол на миг замер." if ring.active else "Колокол звенит. В центр или за внешнюю черту."
+	var trace := furnace_trace_note()
+	if not trace.is_empty(): return trace
 	var note := str(state.get("message",""))
 	if note == "Страж этажа.":
 		return "Следи за замахом. Шагни из отмеченного сектора."
-	return note.replace("Темногоб. Светлые", "Печь на ногах. Светлые")
+	return note
 
 func draw_hud() -> void:
 	var top := Vector2(0,-ROOM_OFFSET_Y)

@@ -171,7 +171,7 @@ impl Default for Game {
         Self{mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
             bank:0,loot:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],time:0.,
-            message:"Дозорный, уничтожь Темногоба. Enter — в проклятый мир.".into(),next_enemy_id:0,
+            message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
             seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0}
@@ -243,7 +243,7 @@ impl Game {
             MERCHANT if self.floor == 1 && self.name_fate == "return" => "Кузнец: Дарья дома. С тебя четыре осколка вместо восьми.",
             MERCHANT=>"Кузнец берёт за работу осколки.",
             BOSS if self.map[id].cleared=>"Этаж зачищен. Подойди к лестнице.",
-            BOSS if final_arena=>"Темногоб. Светлые соляные дорожки не трескаются.",
+            BOSS if final_arena=>"Печь на ногах. Светлые соляные дорожки не трескаются.",
             BOSS=>"Страж этажа.",
             _ if self.map[id].cleared=>"Зачищено. Пройди через открытую дверь.",
             _ if detour==Some("canopy") => "Соляной навес. Стрелки держат правый край.",
@@ -297,7 +297,7 @@ impl Game {
         self.arena_strike=None;
         self.bank=self.bank.saturating_add(self.loot).min(999999);self.loot=0;
         self.mode=if win {"win"}else{"dead"}.into();
-        self.message=if win {"Темногоб повержен."}else{"Дозорный пал. Собранные осколки сохранены."}.into();
+        self.message=if win {"Печь больше не ходит."}else{"Перевозчик пал. Собранные осколки сохранены."}.into();
     }
     fn move_room(&mut self,dir:usize)->bool {
         if self.door_delay>0.||!self.map[self.room].cleared {return false}

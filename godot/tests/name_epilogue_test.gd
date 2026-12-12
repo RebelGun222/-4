@@ -22,6 +22,8 @@ func run() -> void:
 		"unknown":["found","Лист в кармане"],
 		"":["found","Лист в кармане"],
 	}
+	if not "Печь" in scene.ending_for({"mode":"win","name_fate":"burn"}).lines[0]:
+		return fail(scene,"The burned-name ending must acknowledge the fallen Furnace")
 	var different := {}
 	for fate in cases:
 		var result: Dictionary = scene.ending_for({"mode":"win","name_fate":fate})

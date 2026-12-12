@@ -88,6 +88,7 @@ jobs:
             "$engine" --headless --path godot --script "res://tests/${scene}_test.gd" -- "$RUNNER_TEMP/arena-fixtures"
           done
           "$engine" --headless --path godot --script res://tests/full_run_test.gd
+          "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - story
           for weapon in staff crossbow; do
             "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - "$weapon"
           done

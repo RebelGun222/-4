@@ -5,6 +5,10 @@ const EDGE := [Vector2(480,108),Vector2(930,333),Vector2(480,565),Vector2(28,333
 const DT := 1.0/60.0
 const TICK_LIMIT := 36000
 var target_kind := -1
+var check_story := false
+const STORY_ANCHORS := {2:Vector2(619,393),3:Vector2(574,400)}
+const STORY_NEAR := {2:"железных лап",3:"соль"}
+
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -174,6 +178,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var was_reloading := false
 	var ranged_bosses := {}
 	var switched_back := false
+	var traces_read := {}
+	var traces_left := {}
+
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
 		if s.mode != "run": break
@@ -181,6 +188,16 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
 		var p: Vector2 = scene.v(s.player)
+		if check_story:
+			if (floor_number == 1 or current != 0) and scene.has_method("furnace_trace_anchor") and scene.furnace_trace_anchor() != null:
+				push_error("Furnace clues must stay in the two deep entry rooms")
+				return false
+			if current == 0 and floor_number >= 2 and not room.cleared and scene.has_method("furnace_trace_note") and not scene.furnace_trace_note().is_empty():
+				push_error("Story clues must not override combat")
+				return false
+			if floor_number == 3 and room.kind == 3 and not room.cleared and s.arena_strike == null and not str(s.message).begins_with("Печь на ногах."):
+				push_error("The Rust arena introduction must name the actual Furnace")
+				return false
 		if int(s.weapon.kind) == 2:
 			var now: bool = s.reload > 0
 			if now and s.ammo == 0: empty = true
@@ -332,6 +349,28 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					key(scene,KEY_E)
 					switched_back = int(scene.state.weapon.kind) == target_kind
 					print("PICKUP kind=%d F%d R%d swap=%s name=%s" % [target_kind,floor_number,current,switched_back,scene.state.weapon.name])
+			if check_story and current == 0 and floor_number >= 2 and not traces_left.has(floor_number):
+				var trace: Vector2 = STORY_ANCHORS[floor_number]
+				if not scene.has_method("furnace_trace_anchor") or scene.furnace_trace_anchor() != trace:
+					push_error("A cleared deep entry needs its story trace")
+					return false
+				if not traces_read.has(floor_number):
+					goal = trace
+					if p.distance_to(trace) < 56.0:
+						var line: String = scene.furnace_trace_note()
+						if not STORY_NEAR[floor_number] in line or line != scene.hud_note() or scene.font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x > 886.0:
+							push_error("Trace note missing, overridden or too wide")
+							return false
+						traces_read[floor_number] = true
+						if capture_dir != "" and not await capture(capture_dir.path_join("furnace-trace-%d.png" % floor_number)):
+							return false
+				else:
+					goal = trace+Vector2(0,122)
+					if p.distance_to(trace) > 111.0:
+						if not scene.furnace_trace_note().is_empty():
+							push_error("Trace note must clear when leaving it")
+							return false
+						traces_left[floor_number] = true
 			if not goal.is_finite():
 				if room.kind == 3:
 					goal = Vector2(480,215)
@@ -422,6 +461,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
+	if check_story:
+		ok = ok and traces_left.size() == 2
+		if traces_left.size() == 2:
+			print("Furnace traces read and left on both floors in an ordinary full run")
 	print("  bell audio cues=%s; sluice phases=%s; salt enemy tells=%s; undercroft enemy tells=%s" % [heard_bell,sluice_phases.keys(),salt_tells.keys(),ash_tells.keys()])
 	var ending: Dictionary = scene.ending_for(s)
 	print("  epilogue=%s expected=%s" % [ending.get("id",""),label])
@@ -443,6 +486,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3 and args[2] == "story":
+		check_story = true
+		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
+		return
 	if args.size() >= 3:
 		target_kind = {"staff":1,"crossbow":2}.get(args[2],-1)
 		if target_kind < 0:
