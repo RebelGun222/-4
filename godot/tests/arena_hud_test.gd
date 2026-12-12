@@ -24,19 +24,39 @@ func test_layout(scene, axis: Vector2i) -> bool:
 	var single: Dictionary = scene.minimap_centers([map[0]],0)
 	return single.size() == 1 and single[0].is_equal_approx(panel.get_center())
 
+func test_edges(scene) -> bool:
+	var map := [
+		{"x":0,"y":0,"doors":[-1,1,-1,2],"visited":true,"cleared":false,"locked":false},
+		{"x":1,"y":0,"doors":[-1,3,-1,0],"visited":false,"cleared":false,"locked":true},
+		{"x":-1,"y":0,"doors":[-1,0,-1,-1],"visited":true,"cleared":true,"locked":false},
+		{"x":2,"y":0,"doors":[-1,-1,-1,1],"visited":false,"cleared":false,"locked":false},
+	]
+	var points: Dictionary = scene.minimap_centers(map,0)
+	if points.size() != 3 or points.has(3): return false
+	var edges: Array = scene.minimap_edges(map,points,0,1)
+	if edges.size()!=2 or edges.any(func(edge): return edge.status!="combat"): return false
+	map[0].cleared = true
+	edges = scene.minimap_edges(map,points,0,0)
+	if edges.size()!=2 or edges[0].status!="locked" or edges[1].status!="open": return false
+	edges = scene.minimap_edges(map,points,0,1)
+	if edges.size()!=2 or edges[0].status!="key_ready" or edges[1].status!="open": return false
+	map[1].locked = false
+	edges = scene.minimap_edges(map,points,0,0)
+	return edges.size()==2 and edges.all(func(edge): return edge.status=="open")
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
-	if not scene.has_method("minimap_centers") or not scene.has_method("draw_final_boss_hud"):
+	if not scene.has_method("minimap_centers") or not scene.has_method("minimap_edges") or not scene.has_method("draw_final_boss_hud"):
 		scene.free()
-		push_error("No bounded minimap or dedicated final boss HUD")
+		push_error("The minimap must expose bounded layout and distinct passage states")
 		quit(1)
 		return
 	var footer: Rect2 = scene.FINAL_BOSS_PANEL
-	var ok := test_layout(scene,Vector2i(0,1)) and test_layout(scene,Vector2i(1,0))
+	var ok := test_layout(scene,Vector2i(0,1)) and test_layout(scene,Vector2i(1,0)) and test_edges(scene)
 	ok = ok and Rect2(620,570,340,70).encloses(footer)
 	var warning := "Пол трещит. Выйди из полосы или встань на светлую соль."
 	ok = ok and 32+scene.font.get_string_size(warning,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x < footer.position.x
 	scene.free()
 	if not ok: push_error("Minimap clipping/discovery or arena footer overlap")
-	else: print("Map fits tall/wide layouts and hides undiscovered rooms; boss panel is out of arena and warning.")
+	else: print("Minimap: bounded, fog intact, combat/open/key states distinct; boss panel clear.")
 	quit(0 if ok else 1)

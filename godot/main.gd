@@ -22,7 +22,7 @@ const RED := Color("#b9474b")
 const GREEN := Color("#7db79a")
 const INK := Color("#13181d")
 const ROOM_OFFSET_Y := 52.0
-const MINIMAP_PANEL := Rect2(775,8-ROOM_OFFSET_Y,161,88)
+const MINIMAP_PANEL := Rect2(775,8-ROOM_OFFSET_Y,161,111)
 const FINAL_BOSS_PANEL := Rect2(634,580,302,48)
 const FERRYMAN_CELL_SIZE := Vector2(82,82)
 const DARYA_SPRITE: Texture2D = preload("res://assets/darya_forge.webp")
@@ -1471,32 +1471,85 @@ func minimap_centers(map: Array, current_index: int) -> Dictionary:
 		low = low.min(point)
 		high = high.max(point)
 	var span := high-low
-	var usable := MINIMAP_PANEL.size-Vector2(18,18)
-	var cell := minf(12.0,minf(usable.x/maxf(span.x,1.0),usable.y/maxf(span.y,1.0)))
+	var usable := MINIMAP_PANEL.size-Vector2(24,41)
+	var cell := minf(22.0,minf(usable.x/maxf(span.x,1.0),usable.y/maxf(span.y,1.0)))
 	var center := (high+low)*0.5
 	for i in coords:
-		coords[i] = MINIMAP_PANEL.get_center()+(coords[i]-center)*cell
+		coords[i] = MINIMAP_PANEL.get_center()+(Vector2.ZERO if span.is_zero_approx() else Vector2(0,7))+(coords[i]-center)*cell
 	return coords
+
+func minimap_edges(map: Array, centers: Dictionary, current: int, keys: int) -> Array:
+	var edges: Array = []
+	for i in centers:
+		for n in map[i].doors:
+			var j := int(n)
+			if j <= i or not centers.has(j): continue
+			var status := "known"
+			if i == current or j == current:
+				var gate: Dictionary = map[j if i == current else i]
+				if not bool(map[current].get("cleared",false)): status = "combat"
+				elif bool(gate.get("locked",false)): status = "key_ready" if keys > 0 else "locked"
+				else: status = "open"
+			edges.append({"a":i,"b":j,"status":status})
+	return edges
+
+func draw_map_link(a: Vector2, b: Vector2, status: String, radius: float) -> void:
+	var center := (a+b)*0.5
+	var across := a.direction_to(b).orthogonal()
+	var dim := Color("#697171")
+	match status:
+		"open":
+			draw_line(a,b,Color("#a1c3a9"),2.0,true)
+		"locked", "key_ready":
+			draw_line(a,b,Color("#bc9261") if status=="key_ready" else dim,1.6,true)
+			var bolt := Rect2(center-Vector2(2.5,2.5),Vector2(5,5))
+			draw_rect(bolt,Color("#161d20"))
+			draw_rect(bolt,Color("#e2b073") if status=="key_ready" else Color("#a09b8c"),false,1.15)
+		"combat":
+			draw_line(a,b,dim,1.3,true)
+			draw_line(center-across*minf(radius,3.4),center+across*minf(radius,3.4),Color("#b68168"),1.8,true)
+		_:
+			draw_line(a,b,dim,1.1,true)
+
+func draw_map_room(room: Dictionary, point: Vector2, radius: float, active: bool) -> void:
+	var outline := Color("#a2aca8") if room.visited else Color("#757b79")
+	var fill := Color("#4e7564") if room.cleared else Color("#303b3e")
+	if active and not room.cleared: fill = Color("#8d5e4e")
+	var inset := radius-1.0
+	var rect := Rect2(point-Vector2.ONE*radius,Vector2.ONE*radius*2.0)
+	draw_rect(rect,fill)
+	draw_rect(rect,outline,false,1.0)
+	var symbol := Color("#e9d5aa") if room.visited else Color("#b0ab97")
+	var scale := clampf(inset/4.0,0.55,1.0)
+	match int(room.kind):
+		1:
+			draw_colored_polygon(PackedVector2Array([point+Vector2.UP*3.2*scale,point+Vector2.RIGHT*3.0*scale,point+Vector2.DOWN*3.2*scale,point+Vector2.LEFT*3.0*scale]),symbol)
+		2:
+			draw_line(point+Vector2(-3,-1)*scale,point+Vector2(3,-1)*scale,symbol,1.7,true)
+			draw_line(point,point+Vector2(0,3)*scale,symbol,1.6,true)
+		3:
+			draw_polyline(PackedVector2Array([point+Vector2(-3,2)*scale,point+Vector2(0,-2)*scale,point+Vector2(3,2)*scale]),symbol,1.5,true)
+	if active:
+		draw_rect(rect.grow(1.35),Color("#fff1c9"),false,1.25)
+		if int(room.kind)==0: draw_circle(point,1.25,Color("#fff1c9"),true,-1.0,true)
 
 func draw_minimap() -> void:
 	var current := int(state.room)
 	var centers := minimap_centers(state.map,current)
-	draw_rect(MINIMAP_PANEL,Color(0.06,0.09,0.11,0.88))
-	draw_rect(MINIMAP_PANEL,Color("#4a4941"),false)
-	for i in centers:
-		for n in state.map[i].doors:
-			if int(n)>i and centers.has(int(n)):
-				draw_line(centers[i],centers[int(n)],Color("#806d75"),2)
-	for i in centers:
-		var room: Dictionary = state.map[i]
-		var p: Vector2 = centers[i]
-		var color := Color("#6a5a66") if not room.visited else (GREEN if room.cleared else RED)
-		if int(room.kind)==1: color=GOLD
-		if int(room.kind)==2: color=Color("#68bbd4")
-		if int(room.kind)==3: color=Color("#c27aff")
-		draw_rect(Rect2(p-Vector2(3.5,3.5),Vector2(7,7)),color)
-		if i==current:
-			draw_rect(Rect2(p-Vector2(4.5,4.5),Vector2(9,9)),PALE,false,1.5)
+	var layer := Color("#172126")
+	draw_rect(MINIMAP_PANEL,Color(layer,0.94))
+	draw_rect(MINIMAP_PANEL,Color("#676052"),false)
+	var label := "Этаж %d · %s" % [int(state.floor),"После боя" if state.map[current].cleared else "В бою"]
+	if state.get("hearth_shelter") != null: label = "Этаж %d · У очага" % int(state.floor)
+	var title_pos := MINIMAP_PANEL.position+Vector2(10,15)
+	txt(label,title_pos,13,Color("#e1cba5"))
+	draw_line(MINIMAP_PANEL.position+Vector2(8,21),MINIMAP_PANEL.position+Vector2(MINIMAP_PANEL.size.x-8,21),Color("#474b46"),1)
+	var edges := minimap_edges(state.map,centers,current,int(state.keys))
+	var cell := 22.0
+	for edge in edges: cell = minf(cell,centers[edge.a].distance_to(centers[edge.b]))
+	var radius := clampf(cell*0.36,2.5,5.0)
+	for edge in edges: draw_map_link(centers[edge.a],centers[edge.b],edge.status,radius)
+	for i in centers: draw_map_room(state.map[i],centers[i],radius,i==current)
 
 func draw_final_boss_hud() -> void:
 	for enemy in state.enemies:
