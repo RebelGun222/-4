@@ -370,6 +370,20 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 							if (quote.status=="ready") != captions[0].begins_with("E"):
 								push_error("Smith offer should mention E only when purchase is possible")
 								return false
+							if floor_number == 1:
+								if s.get("forge_speaker") != "smith":
+									push_error("The live prompt must select the nearby smith")
+									return false
+								var words: String = {"burn":"не придёт","return":"помнит дорогу","found":"можешь вернуться"}[label]
+								key(scene,KEY_F)
+								var line: String = scene.hud_note()
+								if not line.begins_with("Кузнец:") or not words in line or scene.state.loot!=s.loot or scene.state.active!=s.active:
+									push_error("Smith's dialogue must reflect the name without buying or giving items")
+									return false
+								if 32.0+scene.font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x>930.0:
+									push_error("Smith's line exceeds the game footer")
+									return false
+								print("FORGE_REPLY %s: %s" % [label,line])
 							if capture_dir != "" and floor_number == 1 and not await capture(capture_dir.path_join(seed+"-"+label+"-forge-offer.png")):
 								return false
 							key(scene,KEY_E)

@@ -54,7 +54,7 @@ func run() -> void:
 			firing = distance < 92
 		elif s.darya_position != null:
 			target = scene.v(s.darya_position)
-			if p.distance_to(target) < 60:
+			if p.distance_to(target) < 41:
 				var before := int(s.active)
 				key(scene, KEY_F)
 				key(scene, KEY_F)

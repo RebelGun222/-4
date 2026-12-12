@@ -315,6 +315,27 @@ impl Game {
     pub fn smith_position(&self) -> Option<V> {
         (self.mode=="run" && self.map[self.room].kind==MERCHANT).then(|| V::new(480.,260.))
     }
+    pub fn forge_speaker(&self) -> Option<&'static str> {
+        if self.floor != 1 || self.book_open {return None}
+        let smith_distance = self.smith_position()?.sub(self.player).len();
+        let darya_distance = self.darya_position().map_or(f32::INFINITY, |p| p.sub(self.player).len());
+        if darya_distance <= 65. && darya_distance < smith_distance {Some("darya")}
+        else if smith_distance <= 65. {Some("smith")}
+        else {None}
+    }
+    fn talk_at_forge(&mut self) {
+        match self.forge_speaker() {
+            Some("darya") => self.talk_to_darya(),
+            Some("smith") => {
+                self.message = match self.name_fate {
+                    "burn" => "Кузнец: Огонь остался. Дарья сюда уже не придёт.",
+                    "return" => "Кузнец: Дарья снова помнит дорогу домой.",
+                    _ => "Кузнец: Лист ещё у огня. Ты можешь вернуться.",
+                }.into();
+            }
+            _ => {}
+        }
+    }
     fn near_smith(&self)->bool {
         self.smith_position().is_some_and(|feet| self.player.sub(feet).len()<82.)
     }
@@ -425,6 +446,7 @@ impl Game {
             "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
             "dash"=>self.evade(V::default()),
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
+            "talk_forge"=>self.talk_at_forge(),
             "talk_darya"=>self.talk_to_darya(),
             "interact"=>self.interact(),
             _=>{}
@@ -921,6 +943,43 @@ mod tests {
 #[cfg(test)]
 mod name_tests {
     use super::*;
+
+    #[test]
+    fn first_forge_conversation_matches_the_name_and_never_spends() {
+        for (fate, line) in [("burn","не придёт"),("return","помнит дорогу"),("found","можешь вернуться")] {
+            let mut g=Game::default();
+            g.command("start:1A");
+            if fate!="found" {g.command("book");g.command(fate);}
+            let forge=g.map.iter().position(|r|r.kind==MERCHANT).unwrap();
+            g.enter(forge,V::new(480.,260.));
+            g.loot=40;
+            let before=(g.loot,g.hp,g.weapon,g.active,g.merchant_cost,g.map[forge].upgraded);
+            g.command("talk_forge");
+            assert!(g.message.starts_with("Кузнец:")&&g.message.contains(line),"wrong smith reply for {fate}: {}",g.message);
+            assert_eq!((g.loot,g.hp,g.weapon,g.active,g.merchant_cost,g.map[forge].upgraded),before);
+            g.player=V::new(120.,480.);
+            let text=g.message.clone();
+            g.command("talk_forge");
+            assert_eq!(g.message,text);
+            if fate=="return" {
+                g.player=V::new(527.5,260.);
+                g.command("talk_forge");
+                assert!(g.message.starts_with("Кузнец:"));
+                g.player=V::new(542.,260.);
+                g.command("talk_forge");
+                g.command("talk_forge");
+                assert!(g.message.starts_with("Дарья:"));
+                assert_eq!(g.active,1);
+            }
+            g.floor=2;
+            g.new_floor();
+            let deep_forge=g.map.iter().position(|r|r.kind==MERCHANT).unwrap();
+            g.enter(deep_forge,V::new(480.,260.));
+            let text=g.message.clone();
+            g.command("talk_forge");
+            assert_eq!(g.message,text);
+        }
+    }
 
     #[test]
     fn darya_offers_a_single_combat_brew_in_the_first_forge() {

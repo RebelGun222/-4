@@ -355,7 +355,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			action = "dash:%f:%f" % [direction.x,direction.y]
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
-		KEY_F: action = "talk_darya"
+		KEY_F: action = "talk_forge"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
 		KEY_ESCAPE: get_tree().quit()
 	if action != "":
@@ -1021,7 +1021,7 @@ func darya_sprite_rect(feet: Vector2) -> Rect2:
 	return Rect2(feet+Vector2(-width*0.5,2.0-DARYA_HEIGHT),Vector2(width,DARYA_HEIGHT))
 
 func darya_prompt_visible(feet: Vector2) -> bool:
-	return feet.distance_to(v(state.player)) <= 65.0
+	return state.get("forge_speaker") == "darya" and feet.distance_to(v(state.player)) <= 65.0
 
 func draw_darya(feet: Vector2) -> void:
 	var rect := darya_sprite_rect(feet)
@@ -1046,8 +1046,9 @@ func draw_smith(feet: Vector2) -> void:
 	var rect := smith_sprite_rect(feet)
 	draw_ellipse_shadow(feet,17)
 	draw_texture_rect(SMITH_SPRITE,rect,false)
-	var text_width := font.get_string_size("Кузнец",HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
-	txt("Кузнец",feet+Vector2(-text_width*0.5,-SMITH_HEIGHT-9),16,GOLD)
+	var caption := "F · Кузнец" if state.get("forge_speaker") == "smith" else "Кузнец"
+	var text_width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	txt(caption,feet+Vector2(-text_width*0.5,-SMITH_HEIGHT-9),16,GOLD)
 
 func draw_run() -> void:
 	if uses_flooded_art():
