@@ -2691,3 +2691,51 @@ mod floor_trap_tests {
         assert_eq!(phase(&g),paused);
     }
 }
+
+#[cfg(test)]
+mod expanded_topology_audit {
+    use super::*;
+
+    #[test]
+    fn all_story_paths_and_floor_goals() {
+        let mut checked = 0;
+        for seed in (0_u64..128).chain([1<<63, u64::MAX-1, u64::MAX]) {
+            for fate in ["found", "burn", "return"] {
+                let mut game = Game::default();
+                game.command(&format!("start:{seed:X}"));
+                if fate != "found" {
+                    game.command("book"); game.command(fate);
+                }
+                assert_eq!(game.name_fate, fate);
+                for floor in 1..=3 {
+                    if floor != 1 { game.floor = floor; game.new_floor(); }
+                    let mut queue = std::collections::VecDeque::from([0]);
+                    let mut distances = vec![None; game.map.len()];
+                    distances[0] = Some(0);
+                    while let Some(room) = queue.pop_front() {
+                        let steps = distances[room].unwrap();
+                        for (dir, &n) in game.map[room].doors.iter().enumerate() {
+                            if n < 0 { continue; }
+                            let next = n as usize;
+                            assert_eq!(game.map[next].doors[(dir+2)%4], room as i32, "{seed:X} {floor} {fate}");
+                            if game.map[next].locked || distances[next].is_some() { continue; }
+                            distances[next] = Some(steps+1);
+                            queue.push_back(next);
+                        }
+                    }
+                    assert!(game.map.iter().zip(&distances).all(|(room, d)| room.locked || d.is_some()), "{seed:X} {floor} {fate}");
+                    for kind in [MERCHANT, BOSS] {
+                        let goal = game.map.iter().position(|r| r.kind == kind).expect("mandatory room missing");
+                        assert!(distances[goal].is_some(), "{seed:X} {floor} {fate} {kind}");
+                    }
+                    if floor == 1 {
+                        assert_eq!(distances[dungeon::PIER_JUNCTION], Some(if fate == "return" { 1 } else { 3 }), "{seed:X} {fate}");
+                    }
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, 1179);
+        println!("topology: 131 seed codes x 3 fates x 3 floors = {checked} checked; shop and boss require no key");
+    }
+}
