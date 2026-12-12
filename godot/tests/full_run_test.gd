@@ -5,6 +5,7 @@ const EDGE := [Vector2(480,108),Vector2(930,333),Vector2(480,565),Vector2(28,333
 const DT := 1.0/60.0
 const TICK_LIMIT := 36000
 var target_kind := -1
+var check_frost := false
 var check_story := false
 var check_trial := false
 var check_fork := false
@@ -50,6 +51,9 @@ func room_of(map: Array, kind: int) -> int:
 
 func rect(raw: Dictionary) -> Rect2:
 	return Rect2(float(raw.x),float(raw.y),float(raw.w),float(raw.h))
+
+func wants_weapon(weapon: Dictionary) -> bool:
+	return int(weapon.kind) == target_kind and (not check_frost or int(weapon.variant) == 1)
 
 func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 	var target: Dictionary = s.enemies[0]
@@ -180,6 +184,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var was_reloading := false
 	var ranged_bosses := {}
 	var switched_back := false
+	var frost_seen := false
+	var shatter_seen := false
 	var traces_read := {}
 	var traces_left := {}
 	var trial_started := false
@@ -193,6 +199,16 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		if check_frost and got_weapon:
+			if not frost_seen and s.enemies.any(func(e): return float(e.get("frost_mark",0.0)) > 0.0):
+				frost_seen = true
+				if capture_dir != "" and not await capture(capture_dir.path_join("frost-mark.png")): return false
+			if not shatter_seen and s.hits.any(func(hit): return bool(hit.get("shatter",false))):
+				shatter_seen = true
+				if not frost_seen or not scene.damage_numbers.any(func(number): return number.get("shatter",false)):
+					push_error("Rust shatter must produce a visible special hit")
+					return false
+				if capture_dir != "" and not await capture(capture_dir.path_join("frost-shatter.png")): return false
 		var p: Vector2 = scene.v(s.player)
 		if check_story:
 			if (floor_number == 1 or current != 0) and scene.has_method("furnace_trace_anchor") and scene.furnace_trace_anchor() != null:
@@ -377,13 +393,16 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				weapons[floor_number]=s.weapon.name
 				print("%s %s defeated boss F%d: HP=%d" % [seed,label,floor_number,s.hp])
 			for pickup in s.pickups:
-				if pickup.kind == 1 and (pickup.weapon.kind != target_kind or got_weapon): continue
+				if pickup.kind == 1 and (not wants_weapon(pickup.weapon) or got_weapon): continue
 				var item: Vector2 = scene.v(pickup.p)
 				if check_trial and floor_number == 3 and room.kind == 1 and not trial_started: continue
 				if p.distance_squared_to(item) < p.distance_squared_to(goal): goal = item
 			if target_kind >= 0 and not got_weapon and s.pickup_target != null:
 				var selected: Dictionary = s.pickups[int(s.pickup_target)]
-				if int(selected.weapon.kind) == target_kind:
+				if wants_weapon(selected.weapon):
+					if check_frost and (not scene.has_method("weapon_detail") or not "+25%" in scene.weapon_detail(selected)):
+						push_error("The naturally found frost wand needs a readable +25% follow-up explanation")
+						return false
 					var quoted = s.get("pickup_damage")
 					if quoted == null or float(quoted) <= float(selected.weapon.damage):
 						push_error("Pickup card must quote effective damage with the active name bonus")
@@ -394,11 +413,11 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					if not is_equal_approx(float(scene.state.current_damage),float(quoted)):
 						push_error("Pickup damage quote does not match the actual weapon after E")
 						return false
-					got_weapon = int(scene.state.weapon.kind) == target_kind
+					got_weapon = wants_weapon(scene.state.weapon)
 					key(scene,KEY_E)
 					if int(scene.state.weapon.kind) != 0: return false
 					key(scene,KEY_E)
-					switched_back = int(scene.state.weapon.kind) == target_kind
+					switched_back = wants_weapon(scene.state.weapon)
 					print("PICKUP kind=%d F%d R%d swap=%s name=%s" % [target_kind,floor_number,current,switched_back,scene.state.weapon.name])
 			if check_story and current == 0 and floor_number >= 2 and not traces_left.has(floor_number):
 				var trace: Vector2 = STORY_ANCHORS[floor_number]
@@ -517,6 +536,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
+	if check_frost:
+		ok = ok and frost_seen and shatter_seen
+		if frost_seen and shatter_seen:
+			print("Frost wand: found, equipped, marked, shattered and won")
 	if check_fork:
 		ok = ok and fork_warning and fork_impact
 		if fork_warning and fork_impact:
@@ -563,7 +586,8 @@ func run() -> void:
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
 		return
 	if args.size() >= 3:
-		target_kind = {"staff":1,"crossbow":2}.get(args[2],-1)
+		check_frost = args[2] == "frost"
+		target_kind = {"staff":1,"crossbow":2,"frost":1}.get(args[2],-1)
 		if target_kind < 0:
 			push_error("Unknown weapon variant")
 			quit(1)

@@ -22,6 +22,8 @@ const EMBER_POS:V=V::new(733.,224.);
 const EMBER_REWARD:i32=8;
 const NAME_HEARTH:V=V::new(480.,400.);
 const HEARTH_RADIUS:f32=100.;
+const FROST_MARK_DURATION:f32=1.25;
+const FROST_SHATTER:f32=1.25;
 const JUNCTION_ARRIVAL_CLEARANCE:f32=105.;
 const JUNCTION_SPAWN_SEPARATION:f32=47.;
 const JUNCTION_SPAWN_ALTERNATIVES:[V;4]=[V::new(245.,240.),V::new(345.,240.),V::new(615.,240.),V::new(715.,240.)];
@@ -133,7 +135,7 @@ impl SluiceCharge {
 }
 
 #[derive(Clone,Serialize)]
-pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub hit:f32, pub windup:Option<Windup>,pub melee:Option<MeleeWindup>,
+pub struct Enemy {pub id:u32,pub p:V,pub hp:f32,pub max:f32,pub kind:u8,pub cd:f32,pub slow:f32,pub frost_mark:f32,pub hit:f32, pub windup:Option<Windup>,pub melee:Option<MeleeWindup>,
     pub ring:Option<BellRing>,pub charge:Option<SluiceCharge>,
     #[serde(skip)] bell_rung:bool,
 }
@@ -153,7 +155,7 @@ pub struct Pickup {
     pub ammo:u8, pub reload:f32,
 }
 #[derive(Clone,Serialize)]
-pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool}
+pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool,pub shatter:bool}
 #[derive(Clone,Default)]
 struct Memory {enemies:Vec<Enemy>,crates:Vec<CrateObj>,traps:Vec<V>,pickups:Vec<Pickup>}
 #[derive(Serialize)]
@@ -226,7 +228,7 @@ impl Game {
     fn spawn(&mut self,kind:u8,p:V) {
         let hp=match kind {3=>350.,2=>150.,1=>30.,_=>32.}+f32::from(self.floor-1)*match kind {3=>50.,2=>45.,_=>7.};
         let id=self.next_enemy_id;self.next_enemy_id+=1;
-        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,hit:0.,windup:None,melee:None,ring:None,charge:None,bell_rung:false});
+        self.enemies.push(Enemy{id,p,hp,max:hp,kind,cd:0.8,slow:0.,frost_mark:0.,hit:0.,windup:None,melee:None,ring:None,charge:None,bell_rung:false});
     }
     fn drop_item(&mut self,kind:u8,p:V,amount:i32,weapon:Option<Weapon>) {
         self.pickups.push(Pickup{p:p.bound(),kind,amount,weapon,ammo:weapon.map_or(0, |w| w.magazine),reload:0.});
@@ -283,6 +285,7 @@ impl Game {
         if let Some(m)=self.memories[id].take() {
             self.enemies=m.enemies;
             for e in &mut self.enemies {
+                e.frost_mark=0.;
                 let had_ranged=e.windup.take().is_some();
                 let had_melee=e.melee.take().is_some();
                 let had_ring=e.ring.take().is_some();
@@ -596,7 +599,7 @@ impl Game {
             e.p=e.p.add(dir,kb).bound();
         }
         if slow {e.slow=1.35;}
-        hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.});
+        hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.,shatter:false});
     }
     fn in_attack_sector(d:V,aim:V,radius:f32,half:f32)->bool {
         let distance=d.len();distance<=radius&&(distance<0.001||d.unit().dot(aim)>=half.cos())
@@ -663,6 +666,7 @@ impl Game {
             if sheltered {break}
             if e.hp<=0. {continue}
             e.slow=(e.slow-dt).max(0.);
+            e.frost_mark=(e.frost_mark-dt).max(0.);
             if e.kind==3&&self.arena_strike.is_some() {continue}
             if let Some(charge)=&mut e.charge {
                 charge.remaining=(charge.remaining-dt).max(0.);
@@ -781,7 +785,18 @@ impl Game {
                     }
                 }
                 if s.life>0. {if let Some(i)=target {
-                    Self::apply_hit(&mut self.enemies[i],s.damage,s.v.unit(),s.knockback,s.slow,&mut self.hits);s.life=0.;
+                    let enemy=&mut self.enemies[i];
+                    // Only the Frost Wand marks a target. Slows from the willow
+                    // staff and any physical hits are not the second cast.
+                    let frost=s.clip=="ice" && enemy.kind<2;
+                    let shatter=frost && enemy.frost_mark>0.;
+                    if frost {enemy.frost_mark=if shatter {0.} else {FROST_MARK_DURATION};}
+                    let damage=if shatter {s.damage*FROST_SHATTER} else {s.damage};
+                    Self::apply_hit(enemy,damage,s.v.unit(),s.knockback,s.slow,&mut self.hits);
+                    if shatter {
+                        if let Some(hit)=self.hits.last_mut() {hit.shatter=true;}
+                    }
+                    s.life=0.;
                 }}
             }
             s.life=(s.life-travel).max(0.);
@@ -2053,5 +2068,77 @@ mod hearth_standoff_tests {
             g.step(0.05,0.,0.,0.,0.,false);
             assert!(g.enemies[0].p.sub(fresh).len()<0.001,"Only a fresh attempt restores the standoff");
         }
+    }
+}
+
+#[cfg(test)]
+mod frost_wand_tests {
+    use super::*;
+
+    fn fixture(kind:u8)->Game {
+        let mut g=Game::default();
+        g.command("start:1A");
+        g.hearth_standoff=false;
+        g.player=V::new(480.,455.);
+        g.enemies.clear();
+        g.crates.clear();
+        g.spawn(kind,V::new(480.,252.));
+        g.enemies[0].hp=250.;
+        g.enemies[0].cd=30.;
+        g
+    }
+
+    fn shot(g:&mut Game,index:usize,clip:&'static str)->f32 {
+        let target=g.enemies[index].p;
+        g.shots.push(Shot{clip,p:target.add(V::new(0.,1.),10.),v:V::new(0.,-490.),life:0.1,damage:8.,hostile:false,slow:true,knockback:0.});
+        g.step(0.04,0.,0.,0.,0.,false);
+        g.hits.last().map_or(0.,|h|h.damage)
+    }
+
+    #[test]
+    fn frost_followup_applies_once_to_the_same_target_then_rearms() {
+        let mut g=fixture(0);
+        assert_eq!(shot(&mut g,0,"ice"),8.);
+        assert_eq!(shot(&mut g,0,"ice"),10.,"The second ice shot on a marked enemy must shatter");
+        assert_eq!(g.hits.len(),1);
+        assert_eq!(shot(&mut g,0,"ice"),8.);
+        assert_eq!(shot(&mut g,0,"ice"),10.);
+        assert_eq!(g.enemies[0].hp,214.);
+    }
+
+    #[test]
+    fn frost_is_not_generic_slow_and_does_not_cover_bosses_or_expired_marks() {
+        let mut g=fixture(0);
+        assert_eq!(shot(&mut g,0,"wisp"),8.);
+        assert_eq!(shot(&mut g,0,"ice"),8.);
+        g.step(1.28,0.,0.,0.,0.,false);
+        assert_eq!(shot(&mut g,0,"ice"),8.);
+        assert_eq!(shot(&mut g,0,"wisp"),8.);
+        assert_eq!(shot(&mut g,0,"ice"),10.);
+        for kind in [2,3] {
+            let mut boss=fixture(kind);
+            assert_eq!(shot(&mut boss,0,"ice"),8.);
+            assert_eq!(shot(&mut boss,0,"ice"),8.);
+            assert!(boss.enemies[0].slow>0.);
+        }
+    }
+
+    #[test]
+    fn frost_does_not_jump_targets_or_shatter_through_a_crate() {
+        let mut g=fixture(0);
+        g.spawn(0,V::new(640.,285.));
+        g.enemies[1].cd=30.;
+        assert_eq!(shot(&mut g,0,"ice"),8.);
+        assert_eq!(shot(&mut g,1,"ice"),8.);
+        let target=g.enemies[0].p;
+        g.crates.push(CrateObj{p:target.add(V::new(0.,1.),43.),hp:100.});
+        let start=target.add(V::new(0.,1.),60.);
+        g.shots.push(Shot{clip:"ice",p:start,v:V::new(0.,-490.),life:0.25,damage:8.,hostile:false,slow:true,knockback:0.});
+        g.step(0.06,0.,0.,0.,0.,false);
+        assert_eq!(g.crates[0].hp,92.);
+        assert!(g.hits.is_empty());
+        g.crates.clear();
+        assert_eq!(shot(&mut g,0,"ice"),10.);
+        assert_eq!(shot(&mut g,1,"ice"),10.);
     }
 }

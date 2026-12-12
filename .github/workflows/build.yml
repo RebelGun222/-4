@@ -91,6 +91,7 @@ jobs:
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - story
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - trial
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - fork
+          "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1 - frost
           for weapon in staff crossbow; do
             "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - "$weapon"
           done

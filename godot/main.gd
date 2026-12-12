@@ -597,8 +597,9 @@ func update_visuals(previous: Dictionary) -> void:
 	if float(state.time)>float(previous.time):
 		for hit in state.hits:
 			var hp := v(hit.p)
-			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed)})
-			hit_sparks.append({"p":hp,"started":clock})
+			var cracked := bool(hit.get("shatter",false))
+			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed),"shatter":cracked})
+			hit_sparks.append({"p":hp,"started":clock,"shatter":cracked})
 	var old_enemies: Dictionary = {}
 	for e in previous.enemies:
 		old_enemies[int(e.id)] = e
@@ -923,12 +924,18 @@ func draw_weapon_card(item: Dictionary) -> void:
 	if quoted != null:
 		comparison = "Урон сейчас %.1f → %.1f    " % [float(state.current_damage),float(quoted)] + comparison
 	txt(comparison,Vector2(389,606),15,PALE)
+	txt(weapon_detail(item),Vector2(389,637),15,GREEN)
+
+func weapon_detail(item: Dictionary) -> String:
+	var w: Dictionary = item.weapon
 	var detail := "Дальность %d" % int(w.range)
 	if int(w.magazine)>0:
 		detail += "   Болты %d/%d" % [int(item.ammo),int(w.magazine)]
-	elif int(w.kind)==1 and int(w.variant)!=2:
+	elif int(w.kind)==1 and int(w.variant)==1:
+		detail += "   Иней: повторный выстрел +25% по обычным врагам"
+	elif int(w.kind)==1 and int(w.variant)==0:
 		detail += "   Замедляет врага"
-	txt(detail,Vector2(389,637),15,GREEN)
+	return detail
 
 func draw_item_hint() -> void:
 	var nearest: Dictionary = {}
@@ -1168,6 +1175,15 @@ func draw_furnace_ember(shot: Dictionary) -> void:
 
 func draw_enemy(e: Dictionary) -> void:
 	var p := v(e.p)
+	var frost := clampf(float(e.get("frost_mark",0.0)),0.0,1.0)
+	if frost > 0.0:
+		var tint := Color(0.62,0.87,0.95,0.60+0.25*frost)
+		for i in [0,1,2]:
+			var angle := float(i)*TAU/3.0-0.42
+			var anchor := p+Vector2.from_angle(angle)*19.0
+			draw_line(anchor,anchor+Vector2.from_angle(angle+0.95)*7.0,tint,2.0,true)
+			draw_circle(anchor,1.6,Color(0.79,0.96,1.0,0.78))
+
 	var sheet := enemy_sheet(e,int(state.floor))
 	var size := enemy_size(sheet)
 	var entry: Dictionary = enemy_actions.get(int(e.id),{})
@@ -1394,8 +1410,9 @@ func draw_run() -> void:
 	for number in damage_numbers:
 		var t: float = clampf((clock-float(number.started))/0.72,0.0,1.0)
 		var p: Vector2 = number.p+Vector2(-12,-38-36*t)
-		var color := Color(1.0,0.66,0.28,1.0-t) if number.killed else Color(1.0,0.94,0.78,1.0-t)
-		var label: String = "%.1f" % float(number.damage)
+		var shattered := bool(number.get("shatter",false))
+		var color := Color(0.62,0.91,1.0,1.0-t) if shattered else (Color(1.0,0.66,0.28,1.0-t) if number.killed else Color(1.0,0.94,0.78,1.0-t))
+		var label: String = ("Раскол %.1f" if shattered else "%.1f") % float(number.damage)
 		draw_string_outline(font,p,label,HORIZONTAL_ALIGNMENT_LEFT,-1,20,5,Color(0.05,0.02,0.04,1.0-t))
 		txt(label,p,20,color)
 
@@ -1561,6 +1578,8 @@ func draw_hud() -> void:
 	txt(info,top+Vector2(339,61),15,Color("#c5ae91"))
 	if debug_hitboxes:
 		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(294,88),13,PALE)
+	elif int(weapon.kind) == 1 and int(weapon.variant) == 1:
+		txt("Иней → раскол +25%",top+Vector2(339,82),13,Color("#9ed8e7"))
 	icon("shard",top+Vector2(575,29),26)
 	txt(str(int(state.loot)),top+Vector2(594,35),16,GOLD)
 	if int(state.keys)>0:
