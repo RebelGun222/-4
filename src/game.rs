@@ -116,12 +116,18 @@ impl ArenaStrike {
 pub struct BellRing {
     pub center:V,pub aim:V,pub inner:f32,pub outer:f32,
     pub duration:f32,pub remaining:f32,pub active:bool,
+    pub echo_armed:bool,pub echo:bool,
 }
 impl BellRing {
     fn new(center:V,player:V)->Self {
         let offset=player.sub(center);
         let aim=if offset.len()<0.001 {V::new(0.,1.)} else {offset.unit()};
-        Self{center,aim,inner:58.,outer:156.,duration:0.86,remaining:0.86,active:false}
+        Self{center,aim,inner:58.,outer:156.,duration:0.86,remaining:0.86,active:false,echo_armed:false,echo:false}
+    }
+    fn begin_echo(&mut self) {
+        self.echo_armed=false;self.echo=true;
+        self.inner=0.;self.outer=86.;
+        self.duration=0.76;self.remaining=0.76;self.active=false;
     }
     fn contains(&self,p:V)->bool {
         let d=p.sub(self.center).len();
@@ -773,9 +779,9 @@ impl Game {
                 ring.remaining-=dt;
                 if ring.remaining<=0. {
                     if ring.active {
-                        e.ring=None;
+                        if ring.echo_armed {ring.begin_echo();} else {e.ring=None;}
                     } else {
-                        if ring.contains(self.player) {hurt+=10.;}
+                        if ring.contains(self.player) {hurt+=if ring.echo {8.}else{10.};}
                         ring.active=true;ring.duration=0.32;ring.remaining=0.32;
                     }
                 }
@@ -813,7 +819,9 @@ impl Game {
                     }
                 }
                 if self.floor==2&&e.kind==2&&dist<245.&&(!e.bell_rung||e.cd<=-1.3) {
-                    e.ring=Some(BellRing::new(e.p,self.player));
+                    let mut ring=BellRing::new(e.p,self.player);
+                    ring.echo_armed=e.hp<=e.max*0.45;
+                    e.ring=Some(ring);
                     e.bell_rung=true;
                     e.cd=0.62;
                     continue;
@@ -1735,6 +1743,50 @@ mod bell_ring_tests {
             tick(&mut g,0.20,0.);
             assert!(g.enemies[0].ring.is_none());
         }
+    }
+
+    #[test]
+    fn late_echo_warns_before_hitting_only_the_center_once() {
+        for (distance,leave,expected) in [(35.,false,92.),(35.,true,100.),(182.,false,100.)] {
+            let mut g=fixture(2,distance);
+            g.enemies[0].hp=g.enemies[0].max*0.40;
+            tick(&mut g,0.01,0.);
+            tick(&mut g,0.87,0.);
+            assert_eq!(g.hp,100.,"first ring still spares both initial positions");
+            tick(&mut g,0.34,0.);
+            let echo=g.enemies[0].ring.clone().expect("late Bell owes a second warning");
+            assert!(echo.echo&&!echo.echo_armed&&!echo.active&&echo.remaining>=0.7);
+            assert_eq!((echo.inner,echo.outer),(0.,86.));
+            tick(&mut g,0.35,if leave {1.} else {0.});
+            assert_eq!(g.hp,100.,"warning must be safe");
+            tick(&mut g,0.43,0.);
+            assert_eq!(g.hp,expected);
+            g.invuln=0.;
+            tick(&mut g,0.15,0.);
+            assert_eq!(g.hp,expected,"a lingering flash may not deal extra damage");
+            tick(&mut g,0.20,0.);
+            assert!(g.enemies[0].ring.is_none(),"there is no third hit");
+        }
+    }
+
+    #[test]
+    fn late_echo_is_locked_on_first_warning_and_cancels_when_the_bell_dies() {
+        let mut g=fixture(2,35.);
+        tick(&mut g,0.01,0.);
+        g.enemies[0].hp=g.enemies[0].max*0.4;
+        tick(&mut g,0.87,0.);
+        tick(&mut g,0.34,0.);
+        assert!(g.enemies[0].ring.is_none(),"the low-health combo never starts without the new warning");
+        g.enemies[0].bell_rung=false;
+        g.enemies[0].cd=0.;
+        tick(&mut g,0.01,0.);
+        tick(&mut g,0.87,0.);
+        tick(&mut g,0.34,0.);
+        assert!(g.enemies[0].ring.as_ref().is_some_and(|r|r.outer==86.));
+        Game::apply_hit(&mut g.enemies[0],999.,V::new(1.,0.),0.,false,&mut g.hits);
+        tick(&mut g,0.79,0.);
+        assert_eq!(g.hp,100.);
+        assert!(g.enemies.is_empty());
     }
 
     #[test]

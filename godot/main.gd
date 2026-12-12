@@ -1685,6 +1685,9 @@ func draw_final_boss_hud() -> void:
 			txt("Двойные трещины",p+Vector2(157,19),13,Color("#e7a079"))
 		elif SluiceCharge.recovery_open(enemy.get("charge")):
 			txt("Контрудар +25%",p+Vector2(157,19),14,Color("#a0ddc2"))
+		var ring = enemy.get("ring")
+		if ring != null and (ring.get("echo",false) or ring.get("echo_armed",false)):
+			txt("Звон 2/2" if ring.echo else "Звон 1/2",p+Vector2(225,19),14,GOLD)
 		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
 		return
 
@@ -1744,7 +1747,7 @@ func hud_note() -> String:
 				_: return "Вода прорвалась. Держись в стороне."
 		var ring = enemy.get("ring")
 		if ring != null:
-			return "Звон стихает. Колокол на миг замер." if ring.active else "Колокол звенит. В центр или за внешнюю черту."
+			return BellRing.caption(ring,v(state.player))
 	var relic := detour_clue_note()
 	if not relic.is_empty(): return relic
 	var trace := furnace_trace_note()

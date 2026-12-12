@@ -12,6 +12,7 @@ var check_story := false
 var check_trial := false
 var check_fork := false
 var check_counter := false
+var check_bell_echo := false
 const STORY_ANCHORS := {2:Vector2(619,393),3:Vector2(574,400)}
 const STORY_NEAR := {2:"железных лап",3:"соль"}
 
@@ -175,6 +176,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var counters := 0
 	var saw_bell_warning := false
 	var saw_bell_impact := false
+	var saw_bell_armed := false
+	var saw_echo_warning := false
+	var saw_echo_impact := false
 	var visited_room := -1
 	var visited_floor := -1
 	var expected_exit := -1
@@ -350,6 +354,24 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-sluice-"+charge.phase+".png")):
 						return false
 				var ring = enemy.get("ring")
+				if ring != null and ring.get("echo_armed",false): saw_bell_armed=true
+				if ring != null and ring.get("echo",false):
+					if not saw_bell_armed or ring.inner!=0.0 or ring.outer!=86.0:
+						push_error("Live Bell echo had no first warning or wrong shape")
+						return false
+					if not ring.active and not saw_echo_warning:
+						saw_echo_warning=true
+						var center: Vector2 = scene.v(ring.center)
+						if not "Второй звон" in scene.hud_note() or not "Выйди" in scene.BellRing.caption(ring,center) or "Выйди" in scene.BellRing.caption(ring,center+Vector2.RIGHT*100):
+							push_error("Second Bell warning must distinguish danger and safety")
+							return false
+						if capture_dir!="" and not await capture(capture_dir.path_join("bell-echo-warning.png")): return false
+					if ring.active and not saw_echo_impact:
+						saw_echo_impact=true
+						if not saw_echo_warning or heard_bell.slice(-4)!=["warning","strike","warning","strike"]:
+							push_error("The two Bell strikes need two distinct cues")
+							return false
+						if capture_dir!="" and not await capture(capture_dir.path_join("bell-echo-impact.png")): return false
 				if ring != null and not ring.active and not saw_bell_warning:
 					saw_bell_warning = true
 					if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-bell-warning.png")):
@@ -369,6 +391,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				guard_windups[floor_number] = true
 				if capture_dir != "" and not await capture(capture_dir.path_join("%s-%s-guard-%d.png" % [seed,label,floor_number])):
 					return false
+			if check_bell_echo and floor_number==2 and int(room.kind)==3 and float(s.enemies[0].hp)<=float(s.enemies[0].max)*0.45 and not saw_echo_impact:
+				fire=false
 			if check_fork and floor_number == 3 and room.kind == 3:
 				if float(s.enemies[0].hp) <= float(s.enemies[0].max)*0.45 and not fork_impact:
 					fire = false # Preserve the live late-phase boss long enough to test the new attack.
@@ -573,6 +597,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
 	print("  Sluice counters: %d" % counters)
+	if check_bell_echo:
+		ok=ok and saw_bell_armed and saw_echo_warning and saw_echo_impact
+		if saw_echo_impact: print("Live Bell echo: two warnings, two strikes, and victory")
 	if check_counter:
 		ok = ok and counters > 0
 		if counters > 0: print("Live Sluice counter: ordinary attacks landed in recovery, run completed")
@@ -620,6 +647,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3 and args[2] == "bell":
+		check_bell_echo=true
+		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
+		return
 	if args.size() >= 3 and args[2] == "counter":
 		check_counter = true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
