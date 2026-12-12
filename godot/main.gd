@@ -60,6 +60,7 @@ var hit_sparks: Array = []
 var smoke_ticks: int = -1
 var debug_hitboxes: bool = false
 var paused := false
+var controls_open := false
 var fire_pending := false
 var suppress_fire := false
 const MENU_ACTION := Rect2(414,379,250,45)
@@ -67,7 +68,21 @@ const HUB_ACTION := Rect2(67,434,328,58)
 const NAME_HEARTH := Vector2(480,400)
 const PAUSE_RESUME := Rect2(340,280,280,46)
 const PAUSE_AMBIENCE := Rect2(340,342,280,40)
-const PAUSE_QUIT := Rect2(340,408,280,46)
+const PAUSE_CONTROLS := Rect2(340,397,280,41)
+const PAUSE_QUIT := Rect2(340,453,280,46)
+const CONTROLS_BACK := Rect2(340,502,280,43)
+const CONTROLS_PANEL := Rect2(220,118,520,451)
+const CONTROLS_KEY_X := 256.0
+const CONTROLS_DESC_X := 410.0
+const CONTROLS_ROWS := [
+	["WASD / стрелки","Идти"],
+	["ЛКМ","Атака в сторону курсора"],
+	["Space","Рывок"],
+	["E","Подобрать или улучшить оружие"],
+	["R","Перезарядить арбалет"],
+	["Q","Выпить отвар"],
+	["B / F","Прочитать лист / поговорить"],
+]
 var confirm_quit := false
 var quitting := false
 
@@ -127,6 +142,7 @@ func refresh() -> void:
 	state = parsed
 	if state.get("mode")!="run":
 		paused=false
+		controls_open=false
 		confirm_quit=false
 		fire_pending=false
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
@@ -203,9 +219,19 @@ func read_movement() -> Vector2:
 func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
+	controls_open=false
 	bell_audio.stream_paused = paused
 	hit_audio.suspend(paused)
 	apply_ambient_pause()
+	confirm_quit=false
+	fire_pending=false
+	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	queue_redraw()
+
+func set_controls_open(value: bool) -> void:
+	if state.get("mode")!="run" or state.get("book_open",false): return
+	if value and not paused: toggle_pause()
+	controls_open=value
 	confirm_quit=false
 	fire_pending=false
 	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -248,8 +274,12 @@ func _input(event: InputEvent) -> void:
 		suppress_fire=true
 		return
 	if paused:
-		if PAUSE_RESUME.has_point(mouse):
+		if controls_open:
+			if CONTROLS_BACK.has_point(mouse): set_controls_open(false)
+		elif PAUSE_RESUME.has_point(mouse):
 			toggle_pause()
+		elif PAUSE_CONTROLS.has_point(mouse):
+			set_controls_open(true)
 		elif PAUSE_QUIT.has_point(mouse):
 			if confirm_quit: quit_after_audio()
 			else: confirm_quit=true
@@ -308,8 +338,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		core.command("book")
 		refresh()
 		return
+	if state.get("mode")=="run" and event.physical_keycode==KEY_F1:
+		set_controls_open(not controls_open)
+		return
 	if event.physical_keycode==KEY_ESCAPE and state.get("mode")=="run":
-		toggle_pause()
+		if controls_open: set_controls_open(false)
+		else: toggle_pause()
 		return
 	if paused: return
 	var action := ""
@@ -1415,14 +1449,31 @@ func draw_name_book() -> void:
 
 func draw_pause() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.78))
-	draw_rect(Rect2(298,207,364,285),Color("#211b2a"))
-	draw_rect(Rect2(298,207,364,285),GOLD,false,2)
+	if controls_open:
+		draw_controls_card()
+		return
+	draw_rect(Rect2(298,207,364,330),Color("#211b2a"))
+	draw_rect(Rect2(298,207,364,330),GOLD,false,2)
 	txt("ПАУЗА",Vector2(425,257),27,GOLD)
 	draw_menu_button(PAUSE_RESUME,"Продолжить · Esc")
 	draw_menu_button(PAUSE_AMBIENCE,"Звуки окружения: %s" % ("вкл." if ambient_enabled else "выкл."))
+	draw_menu_button(PAUSE_CONTROLS,"Управление · F1")
 	draw_menu_button(PAUSE_QUIT,"Подтвердить выход" if confirm_quit else "Выйти из игры")
-	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,475),14,PALE)
-	elif audio_preference_error: txt("Настройка действует до выхода.",Vector2(320,475),14,PALE)
+	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,520),14,PALE)
+	elif audio_preference_error: txt("Настройка действует до выхода.",Vector2(320,520),14,PALE)
+
+func draw_controls_card() -> void:
+	draw_rect(CONTROLS_PANEL,Color("#211b2a"))
+	draw_rect(CONTROLS_PANEL,GOLD,false,2)
+	txt("Управление",Vector2(CONTROLS_KEY_X,169),29,GOLD)
+	txt("Забег на паузе",Vector2(CONTROLS_KEY_X,196),16,Color("#b5a89c"))
+	draw_line(Vector2(CONTROLS_KEY_X,213),Vector2(704,213),Color("#66514a"),1)
+	for i in CONTROLS_ROWS.size():
+		var y := 243.0+float(i)*33.0
+		txt(CONTROLS_ROWS[i][0],Vector2(CONTROLS_KEY_X,y),16,GOLD)
+		txt(CONTROLS_ROWS[i][1],Vector2(CONTROLS_DESC_X,y),16,PALE)
+	draw_line(Vector2(CONTROLS_KEY_X,467),Vector2(704,467),Color("#66514a"),1)
+	draw_menu_button(CONTROLS_BACK,"В меню паузы · Esc")
 
 func _process(_delta: float) -> void:
 	if paused or state.get("mode")!="run": queue_redraw()
