@@ -100,12 +100,13 @@ const BOOK_DEFER := Rect2(340,430,280,44)
 var book_press := ""
 var book_click_rect := Rect2()
 
-const PAUSE_PANEL := Rect2(298,169,364,433)
-const PAUSE_RESUME := Rect2(340,243,280,44)
+const PAUSE_PANEL := Rect2(298,130,364,472)
+const PAUSE_RESUME := Rect2(340,195,280,44)
+const PAUSE_MASTER := Rect2(340,250,280,40)
 const PAUSE_AMBIENCE := Rect2(340,300,280,40)
 const PAUSE_EFFECTS := Rect2(340,350,280,40)
 const PAUSE_CONTROLS := Rect2(340,401,280,41)
-const EFFECTS_LEVELS := [100,70,40,0]
+const VOLUME_LEVELS := [100,70,40,0]
 const PAUSE_QUIT := Rect2(340,453,280,46)
 const PAUSE_DISPLAY := Rect2(340,544,280,42)
 const CONTROLS_BACK := Rect2(340,502,280,43)
@@ -141,6 +142,7 @@ var hit_audio_enabled := true
 var hit_audio: HitAudio
 var ambient_enabled := true
 var effects_level := 100
+var master_level := 100
 var audio_preferences_path := "user://audio.cfg"
 var audio_preference_error := false
 var display_preferences_path := "user://display.cfg"
@@ -269,12 +271,15 @@ func toggle_display_choice() -> void:
 
 func load_audio_preferences() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(audio_preferences_path) != OK: return
+	if cfg.load(audio_preferences_path) != OK: cfg.clear()
 	var enabled = cfg.get_value("sound","ambient",true)
 	ambient_enabled = enabled if enabled is bool else true
 	var stored = cfg.get_value("sound","effects",100)
-	effects_level = int(stored) if stored is int and stored in EFFECTS_LEVELS else 100
+	effects_level = int(stored) if stored is int and stored in VOLUME_LEVELS else 100
+	stored = cfg.get_value("sound","master",100)
+	master_level = int(stored) if stored is int and stored in VOLUME_LEVELS else 100
 	apply_effects_gain()
+	apply_master_gain()
 
 func toggle_ambient_preference() -> void:
 	ambient_enabled = not ambient_enabled
@@ -282,17 +287,33 @@ func toggle_ambient_preference() -> void:
 	save_audio_preferences()
 
 func cycle_effects_preference() -> void:
-	var step := EFFECTS_LEVELS.find(effects_level)
-	effects_level = EFFECTS_LEVELS[(step+1)%EFFECTS_LEVELS.size()]
+	var step := VOLUME_LEVELS.find(effects_level)
+	effects_level = VOLUME_LEVELS[(step+1)%VOLUME_LEVELS.size()]
 	apply_effects_gain()
 	save_audio_preferences()
 	queue_redraw()
+
+func cycle_master_preference() -> void:
+	var step := VOLUME_LEVELS.find(master_level)
+	master_level = VOLUME_LEVELS[(step+1)%VOLUME_LEVELS.size()]
+	apply_master_gain()
+	save_audio_preferences()
+	queue_redraw()
+
+func apply_master_gain() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	if master_level == 0:
+		AudioServer.set_bus_mute(bus,true)
+	else:
+		AudioServer.set_bus_volume_db(bus,linear_to_db(float(master_level)*0.01))
+		AudioServer.set_bus_mute(bus,false)
 
 func save_audio_preferences() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(audio_preferences_path)
 	cfg.set_value("sound","ambient",ambient_enabled)
 	cfg.set_value("sound","effects",effects_level)
+	cfg.set_value("sound","master",master_level)
 	audio_preference_error = cfg.save(audio_preferences_path) != OK
 	confirm_quit = false
 
@@ -574,6 +595,8 @@ func _input(event: InputEvent) -> void:
 		elif PAUSE_QUIT.has_point(mouse):
 			if confirm_quit: quit_after_audio()
 			else: confirm_quit=true
+		elif PAUSE_MASTER.has_point(mouse):
+			cycle_master_preference()
 		elif PAUSE_AMBIENCE.has_point(mouse):
 			toggle_ambient_preference()
 		elif PAUSE_EFFECTS.has_point(mouse):
@@ -656,8 +679,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		else: toggle_pause()
 		return
 	if paused:
-		if not controls_open and event.physical_keycode == KEY_M:
-			cycle_effects_preference()
+		if not controls_open:
+			match event.physical_keycode:
+				KEY_M: cycle_effects_preference()
+				KEY_V: cycle_master_preference()
 		return
 	var action := ""
 	match event.physical_keycode:
@@ -2231,8 +2256,9 @@ func draw_pause() -> void:
 		return
 	draw_rect(PAUSE_PANEL,Color("#211b2a"))
 	draw_rect(PAUSE_PANEL,GOLD,false,2)
-	txt("ПАУЗА",Vector2(425,220),27,GOLD)
+	txt("ПАУЗА",Vector2(425,175),27,GOLD)
 	draw_menu_button(PAUSE_RESUME,"Продолжить · Esc")
+	draw_menu_button(PAUSE_MASTER,"Общая громкость: %d%% · V" % master_level)
 	draw_menu_button(PAUSE_AMBIENCE,"Звуки окружения: %s" % ("вкл." if ambient_enabled else "выкл."))
 	draw_menu_button(PAUSE_EFFECTS,"Эффекты: %d%% · M" % effects_level)
 	draw_menu_button(PAUSE_CONTROLS,"Управление · F1")

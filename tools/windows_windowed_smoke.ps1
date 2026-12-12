@@ -300,6 +300,25 @@ try {
     Save-Frame '12b-effects'
     $changed=Count-Changed '12-controls-back' '12b-effects' @(390,414,568,436)
     if ($changed -lt 20) { throw "Effect volume label did not change ($changed pixels)" }
+    Send-Click 480 322
+    Move-Mouse 16 16
+    Save-Frame '12ba-master-70'
+    $changed=Count-Changed '12b-effects' '12ba-master-70' @(380,313,592,334)
+    if ($changed -lt 18) { throw "Master volume label did not change ($changed pixels)" }
+    $soundFiles=@(Get-ChildItem -LiteralPath $profile -Recurse -File -Filter audio.cfg)
+    if ($soundFiles.Count -ne 1) { throw 'Expected one sound preference file in the isolated Windows profile' }
+    $soundPath=$soundFiles[0].FullName
+    $mix=Get-Content -Raw -LiteralPath $soundPath
+    if ($mix -notmatch '(?m)^master=70\s*$' -or $mix -notmatch '(?m)^effects=70\s*$') {
+        throw 'Mouse volume change did not preserve the effect level'
+    }
+    Send-Key 0x56 # V changes master only
+    Save-Frame '12ba-master-40'
+    $mix=Get-Content -Raw -LiteralPath $soundPath
+    if ($mix -notmatch '(?m)^master=40\s*$' -or $mix -notmatch '(?m)^effects=70\s*$') {
+        throw 'V did not independently save the master volume'
+    }
+    Write-Output 'WIN_WINDOW_STAGE: independent master volume via mouse and V, settings persisted to profile'
     Send-Click 480 617
     Await-Display $true
     Save-Frame '12bb-fullscreen-pause' $true

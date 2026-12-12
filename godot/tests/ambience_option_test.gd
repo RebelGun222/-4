@@ -22,6 +22,10 @@ func key(code: Key) -> void:
 func effects_gain(scene, expected: float) -> bool:
 	return is_equal_approx(scene.bell_audio.volume_linear,expected) and is_equal_approx(scene.hit_audio.player.volume_linear,db_to_linear(-9.0)*expected)
 
+func master_gain(expected: float) -> bool:
+	var bus := AudioServer.get_bus_index("Master")
+	return AudioServer.is_bus_mute(bus) if expected == 0.0 else not AudioServer.is_bus_mute(bus) and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(bus)),expected)
+
 func fail(scene: Node, label: String) -> void:
 	scene.queue_free()
 	push_error(label)
@@ -76,7 +80,13 @@ func run() -> void:
 		push_error("Could not create save test fixture")
 		quit(1)
 		return
+	data.clear()
+	data.set_value("sound","ambient",true)
+	data.set_value("sound","effects",100)
+	data.save(prefs)
 	var scene = make_scene(meta,prefs)
+	if not "PAUSE_MASTER" in scene or not master_gain(1.0):
+		return fail(scene,"Legacy sound files need an independent master volume defaulting to full")
 	scene.core.command("start:1A")
 	scene.refresh()
 	await create_timer(0.6).timeout
@@ -108,13 +118,18 @@ func run() -> void:
 		return fail(scene,"A legacy settings file must keep full effects")
 	var game_before: String = str(scene.core.snapshot())
 	key(KEY_M)
-	if not effects_gain(scene,1.0):
+	key(KEY_V)
+	if not effects_gain(scene,1.0) or not master_gain(1.0):
 		return fail(scene,"M must not change sound from the active run")
 	scene.toggle_pause()
 	click(scene,scene.PAUSE_QUIT.get_center())
 	click(scene,scene.PAUSE_EFFECTS.get_center())
 	if not effects_gain(scene,0.7) or scene.confirm_quit or not scene.paused or scene.fire_pending:
 		return fail(scene,"Effects click must reduce hit and Bell volume without firing or exiting")
+	click(scene,scene.PAUSE_QUIT.get_center())
+	click(scene,scene.PAUSE_MASTER.get_center())
+	if not master_gain(0.7) or not effects_gain(scene,0.7) or scene.confirm_quit or not scene.paused or scene.fire_pending:
+		return fail(scene,"Master click must adjust the mix without altering effects or the paused game")
 	var captures := OS.get_cmdline_user_args()
 	if not captures.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
@@ -122,9 +137,16 @@ func run() -> void:
 			return fail(scene,"Cannot capture the pause window")
 	key(KEY_F1)
 	key(KEY_M)
-	if not scene.controls_open or not effects_gain(scene,0.7):
+	key(KEY_V)
+	if not scene.controls_open or not effects_gain(scene,0.7) or not master_gain(0.7):
 		return fail(scene,"M must not change sound while the controls sheet is open")
 	key(KEY_ESCAPE)
+	key(KEY_V)
+	if not master_gain(0.4) or not effects_gain(scene,0.7):
+		return fail(scene,"Pause V must step master only")
+	key(KEY_V)
+	if not master_gain(0.0) or not effects_gain(scene,0.7):
+		return fail(scene,"Master mute must keep the separate stream gains")
 	key(KEY_M)
 	if not effects_gain(scene,0.4):
 		return fail(scene,"Pause M must step to 40%")
@@ -136,7 +158,7 @@ func run() -> void:
 	scene.queue_free()
 	await create_timer(0.20).timeout
 	scene = make_scene(meta,prefs)
-	if scene.ambient_enabled or not effects_gain(scene,0.0):
+	if scene.ambient_enabled or not effects_gain(scene,0.0) or not master_gain(0.0):
 		return fail(scene,"Both muted preferences should survive reopening")
 	scene.core.command("start:1A")
 	scene.refresh()
@@ -157,17 +179,19 @@ func run() -> void:
 		return fail(scene,"Esc should restore the bed, keep effects muted and not fire")
 	scene.toggle_pause()
 	key(KEY_M)
-	if not effects_gain(scene,1.0):
-		return fail(scene,"Effects must wrap to full at the next step")
+	key(KEY_V)
+	if not effects_gain(scene,1.0) or not master_gain(1.0):
+		return fail(scene,"Effects and master must independently wrap to full")
 	scene.floor_ambience.sync(0)
 	scene.queue_free()
 	await create_timer(0.20).timeout
 	data.clear()
 	data.set_value("sound","ambient","garbage")
 	data.set_value("sound","effects",615)
+	data.set_value("sound","master","70")
 	data.save(prefs)
 	scene = make_scene(meta,prefs)
-	if not scene.ambient_enabled or not effects_gain(scene,1.0):
+	if not scene.ambient_enabled or not effects_gain(scene,1.0) or not master_gain(1.0):
 		return fail(scene,"Malformed preferences should default on")
 	scene.queue_free()
 	await process_frame
@@ -182,12 +206,13 @@ func run() -> void:
 	scene.toggle_pause()
 	click(scene,scene.PAUSE_AMBIENCE.get_center())
 	click(scene,scene.PAUSE_EFFECTS.get_center())
-	if scene.ambient_enabled or not effects_gain(scene,0.7) or not scene.audio_preference_error:
+	click(scene,scene.PAUSE_MASTER.get_center())
+	if scene.ambient_enabled or not effects_gain(scene,0.7) or not master_gain(0.7) or not scene.audio_preference_error:
 		return fail(scene,"Failed save should change only the current session and report it")
 	scene.floor_ambience.sync(0)
 	scene.queue_free()
 	for path in [meta,prefs,blocked]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await create_timer(0.20).timeout
-	print("Audio options: separate ambience and effects, levels, modal isolation, pause clicks and persistence verified")
+	print("Audio options: independent master, ambience and effects, levels, modal isolation, pause clicks and persistence verified")
 	quit(0)
