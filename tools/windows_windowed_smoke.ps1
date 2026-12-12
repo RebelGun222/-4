@@ -114,14 +114,19 @@ function Save-Frame([string]$Name) {
         $bitmap.Save((Join-Path $out "$Name.png"),[Drawing.Imaging.ImageFormat]::Png)
     } finally { $dc.Dispose(); $bitmap.Dispose() }
 }
-function Assert-Color([string]$Frame,[int]$X,[int]$Y,[int[]]$Rgb) {
-    $im=[Drawing.Bitmap]::new((Join-Path $out "$Frame.png"))
-    try {
-        $p=$im.GetPixel($X,$Y)
-        if ([Math]::Abs($p.R-$Rgb[0])+[Math]::Abs($p.G-$Rgb[1])+[Math]::Abs($p.B-$Rgb[2]) -gt 15) {
-            throw "$Frame did not show its expected UI at $X,$Y (got $($p.R),$($p.G),$($p.B))"
+function Assert-Color([string]$Frame,[int]$X,[int]$Y,[int[]]$Rgb,[int]$Seconds=4) {
+    $until=[DateTime]::UtcNow.AddSeconds($Seconds)
+    do {
+        $im=[Drawing.Bitmap]::new((Join-Path $out "$Frame.png"))
+        try { $p=$im.GetPixel($X,$Y) } finally { $im.Dispose() }
+        if ([Math]::Abs($p.R-$Rgb[0])+[Math]::Abs($p.G-$Rgb[1])+[Math]::Abs($p.B-$Rgb[2]) -le 15) {
+            return
         }
-    } finally { $im.Dispose() }
+        if ([DateTime]::UtcNow -ge $until) { break }
+        Start-Sleep -Milliseconds 250
+        Save-Frame $Frame
+    } while ($true)
+    throw "$Frame did not show its expected UI at $X,$Y (got $($p.R),$($p.G),$($p.B))"
 }
 function Count-Cue([string]$Frame,[bool]$Ring) {
     $im=[Drawing.Bitmap]::new((Join-Path $out "$Frame.png"))
@@ -174,7 +179,7 @@ try {
     $null=[GameWindow]::SetForegroundWindow($hwnd)
     Start-Sleep -Milliseconds 700
     Save-Frame '01-title'
-    Assert-Color '01-title' 384 481 @(212,163,102)
+    Assert-Color '01-title' 384 481 @(212,163,102) 25
     Write-Output "WIN_WINDOW_STAGE: title hwnd=$hwnd pid=$($proc.Id) client=960x704"
 
     Send-Click 180 550

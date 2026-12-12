@@ -10,3 +10,5 @@
 Справка: [SendInput](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput), [GetClientRect](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getclientrect), [среды GitHub runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
 До запуска runner: YAML разобран и проверено, что публикация не менялась. Порог кадра локально проверен на имеющихся кадрах Linux: 262 янтарных пикселя границы света до атаки, 8 после, 667 пикселей текста ошибки карты. Это проверка метода распознавания, а не Windows-результат.
+
+Первый Windows-runner открыл нативное окно и автоматически переключил рендер на ANGLE; первый захват оказался в фирменном цвете до появления меню. Теперь каждый контрольный кадр ждёт отрисовки нужного состояния до ограниченного срока, а не пропускает проверку.
