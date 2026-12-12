@@ -1024,8 +1024,8 @@ func draw_run() -> void:
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
-	FinalArena.draw_lanes(self,state.get("arena_lanes",[]))
 	var rupture = state.get("arena_strike")
+	FinalArena.draw_lanes(self,state.get("arena_lanes",[]),rupture)
 	if rupture != null: FinalArena.draw_strike(self,rupture)
 	for e in state.enemies:
 		var ring = e.get("ring")
@@ -1196,8 +1196,14 @@ func hud_note() -> String:
 	if not opening_prompt().is_empty() and not state.get("book_open",false):
 		return "У очага лежит лист. Прочитай его или отбейся."
 	var rupture = state.get("arena_strike")
-	if rupture != null and not rupture.active:
-		return "Пол трещит. Выйди из полосы или встань на светлую соль."
+	if rupture != null:
+		if rupture.active: return "Печь расколола пол. Готовься к следующему удару."
+		var player := v(state.player)
+		if FinalArena.salt_underfoot(state.get("arena_lanes",[]),player):
+			return "Соль держит. Трещина сюда не дойдёт."
+		if rupture.segments.any(func(span): return FinalArena.world_rect(span).has_point(player)):
+			return "Пол трещит. Выйди из полосы или встань на светлую соль."
+		return "За полосой трещина не достанет."
 	for enemy in state.enemies:
 		var sluice = enemy.get("charge")
 		if sluice != null:

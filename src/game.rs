@@ -1317,6 +1317,10 @@ mod arena_tests {
         let second=g.arena_strike.clone().unwrap();
         assert!(second.vertical && second.segments.iter().any(|r|r.contains(g.player)));
         assert!(second.segments.iter().all(|r|!r.contains(V::new(475.,260.))));
+        if let Some(dir)=std::env::var_os("PODPECHYE_ARENA_FIXTURE_DIR") {
+            let dir=std::path::PathBuf::from(dir);
+            std::fs::write(dir.join("vertical-warning.json"),serde_json::to_vec(&g).unwrap()).unwrap();
+        }
         g.enemies[0].hp=0.;
         tick(&mut g,second.remaining+0.01,0.,0.);
         assert!(g.arena_strike.is_none() && g.map[g.room].cleared);

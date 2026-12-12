@@ -6,9 +6,18 @@ const FLOOR := Rect2(38,108,884,450)
 static func world_rect(span: Dictionary) -> Rect2:
 	return Rect2(float(span.x),float(span.y),float(span.w),float(span.h))
 
-static func draw_lanes(canvas: CanvasItem, lanes: Array) -> void:
+static func salt_underfoot(lanes: Array, player: Vector2) -> bool:
+	return lanes.any(func(lane): return world_rect(lane).has_point(player))
+
+static func shelter_strength(strike: Variant) -> float:
+	if strike == null: return 0.0
+	var life := clampf(float(strike.remaining)/maxf(float(strike.duration),0.001),0.0,1.0)
+	return 0.58*life if strike.active else lerpf(0.37,0.77,1.0-life)
+
+static func draw_lanes(canvas: CanvasItem, lanes: Array, strike: Variant = null) -> void:
 	if lanes.is_empty(): return
 	canvas.draw_rect(FLOOR,Color(0.06,0.10,0.11,0.28))
+	var shelter := shelter_strength(strike)
 	for span in lanes:
 		var r := world_rect(span)
 		var vertical := r.size.y>r.size.x
@@ -16,6 +25,9 @@ static func draw_lanes(canvas: CanvasItem, lanes: Array) -> void:
 		var forward := Vector2.DOWN if vertical else Vector2.RIGHT
 		canvas.draw_rect(r.grow(2.0).intersection(FLOOR),Color("#202228"))
 		canvas.draw_texture_rect(SALT,r,false,Color("#a1aaa2"))
+		if shelter > 0.0:
+			canvas.draw_rect(r,Color(0.58,0.73,0.69,shelter*0.22))
+			canvas.draw_rect(r.grow(-1.0),Color(0.81,0.91,0.84,shelter*0.60),false,2.0)
 		canvas.draw_rect(r,Color(0.70,0.76,0.70,0.56),false,1.0)
 		var length := r.size.y if vertical else r.size.x
 		var width := r.size.x if vertical else r.size.y
@@ -23,7 +35,7 @@ static func draw_lanes(canvas: CanvasItem, lanes: Array) -> void:
 		for j in range(1,int(length/11.0)):
 			var offset := (float((j*37)%73)/73.0-0.5)*width*0.77
 			var at := along+forward*(float(j)*11.0+float((j*19)%7))+cross*offset
-			var brightness := 0.17+float((j*31)%17)/95.0
+			var brightness := 0.17+float((j*31)%17)/95.0+shelter*0.22
 			canvas.draw_line(at,at+forward*float(2+(j*13)%6)+cross*1.5,Color(0.80,0.91,0.85,brightness),1.15,true)
 			if j%3==0:
 				canvas.draw_circle(at+cross*3.6,1.2,Color(0.89,0.97,0.89,brightness))
