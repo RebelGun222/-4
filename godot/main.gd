@@ -3,6 +3,7 @@ extends Node2D
 const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const DeepDressing = preload("res://deep_dressing.gd")
+const EmberBrazier = preload("res://ember_brazier.gd")
 const FinalArena = preload("res://final_arena.gd")
 const FurnaceStory = preload("res://furnace_story.gd")
 const BellRing = preload("res://bell_ring.gd")
@@ -789,7 +790,12 @@ func world_props() -> Array:
 	var room := room_data()
 	if room.is_empty(): return result
 	match int(room.kind):
-		1: result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
+		1:
+			result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
+			var offer = state.get("ember_trial_offer")
+			if offer != null:
+				var feet := v(offer.p)
+				result.append({"y":feet.y,"type":"ember_brazier","p":feet,"status":offer.status})
 		2:
 			if forge != null:
 				result.append({"y":forge.y,"type":"forge_bench","p":forge})
@@ -1346,6 +1352,14 @@ func draw_run() -> void:
 			"pickup": draw_pickup(actor.data)
 			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
 			"cache_slot": draw_cache_slot(actor.p,actor.choice)
+			"ember_brazier":
+				EmberBrazier.draw_bowl(self,actor.p,str(actor.status),clock)
+				if actor.status == "waiting":
+					var tag := "F · Жаровня" if bool(state.ember_trial_offer.near) else "Жаровня"
+					var tw := font.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+					var pos: Vector2 = actor.p+Vector2(-tw*0.5,23)
+					draw_rect(Rect2(pos+Vector2(-7,-17),Vector2(tw+14,23)),Color("#192225"))
+					txt(tag,pos,15,GOLD if bool(state.ember_trial_offer.near) else PALE)
 			"darya":
 				draw_darya(actor.p)
 			"forge_bench": FloodedStreet.forge_bench(self,actor.p,clock)
@@ -1476,6 +1490,9 @@ func watchhouse_note() -> String:
 func hud_note() -> String:
 	var opening := watchhouse_note()
 	if not opening.is_empty(): return opening
+	var trial = state.get("ember_trial_offer")
+	if trial != null and (trial.status == "fighting" or (trial.status == "waiting" and trial.near)):
+		return EmberBrazier.caption(trial)
 	var cache = state.get("cache_target")
 	if cache != null:
 		if cache == "brew" and int(state.active) >= 255:

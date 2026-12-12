@@ -89,6 +89,7 @@ jobs:
           done
           "$engine" --headless --path godot --script res://tests/full_run_test.gd
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - story
+          "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - trial
           for weapon in staff crossbow; do
             "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - "$weapon"
           done

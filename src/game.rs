@@ -18,6 +18,8 @@ impl V {
 const ROOM_ARRIVALS:[V;4]=[V::new(480.,485.),V::new(115.,333.),V::new(480.,185.),V::new(845.,333.)];
 const CACHE_SLOTS:[V;2]=[V::new(410.,350.),V::new(550.,350.)];
 const CACHE_REACH:f32=42.;
+const EMBER_POS:V=V::new(733.,224.);
+const EMBER_REWARD:i32=8;
 const JUNCTION_ARRIVAL_CLEARANCE:f32=105.;
 const JUNCTION_SPAWN_SEPARATION:f32=47.;
 const JUNCTION_SPAWN_ALTERNATIVES:[V;4]=[V::new(245.,240.),V::new(345.,240.),V::new(615.,240.),V::new(715.,240.)];
@@ -149,6 +151,14 @@ pub struct SmithOffer {
     pub heal: f32,
 }
 
+#[derive(Clone,Copy,PartialEq)]
+enum EmberTrial { Waiting, Fighting, Done }
+
+#[derive(Serialize)]
+pub struct EmberOffer {
+    pub p:V,pub near:bool,pub status:&'static str,pub reward:i32,
+}
+
 #[derive(Serialize)]
 pub struct Game {
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
@@ -162,6 +172,7 @@ pub struct Game {
     pub move_aim:V,
     pub arena_lanes:Vec<ArenaRect>,pub arena_strike:Option<ArenaStrike>,
     #[serde(skip)] arena_turn:u32,
+    #[serde(skip)] ember_trial:EmberTrial,
     #[serde(skip)] pending_attack:bool,
     #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
     #[serde(skip)] door_delay:f32,
@@ -174,7 +185,7 @@ impl Default for Game {
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
-            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0}
+            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0,ember_trial:EmberTrial::Waiting}
     }
 }
 impl Game {
@@ -360,6 +371,25 @@ impl Game {
         else if smith_distance <= 65. {Some("smith")}
         else {None}
     }
+    pub fn ember_trial_offer(&self) -> Option<EmberOffer> {
+        if self.floor!=3 || self.cache_slots().is_none() {return None}
+        Some(EmberOffer {
+            p:EMBER_POS, near:self.player.sub(EMBER_POS).len()<=52.,
+            status:match self.ember_trial {EmberTrial::Waiting=>"waiting",EmberTrial::Fighting=>"fighting",EmberTrial::Done=>"done"},
+            reward:EMBER_REWARD,
+        })
+    }
+    fn try_ember_trial(&mut self) -> bool {
+        if self.ember_trial!=EmberTrial::Waiting || !self.ember_trial_offer().is_some_and(|offer|offer.near) ||
+            !self.map[self.room].cleared || !self.enemies.is_empty() {return false}
+        self.cancel_attack();
+        self.ember_trial=EmberTrial::Fighting;
+        self.map[self.room].cleared=false;
+        self.spawn(0,V::new(344.,207.));
+        self.spawn(1,V::new(613.,380.));
+        self.message="Жаровня зажглась. Двери откроются после победы.".into();
+        true
+    }
     pub fn cache_slots(&self) -> Option<[V;2]> {
         (self.mode=="run" && self.map.get(self.room).is_some_and(|r|r.kind==TREASURE))
             .then_some(CACHE_SLOTS)
@@ -517,7 +547,10 @@ impl Game {
             "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
             "dash"=>self.evade(V::default()),
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
-            "talk_forge"=>if let Some(choice)=self.cache_target() {self.take_cache_reward(choice)} else {self.talk_at_forge()},
+            "talk_forge"=>{
+                if self.try_ember_trial() {return}
+                if let Some(choice)=self.cache_target() {self.take_cache_reward(choice)} else {self.talk_at_forge()}
+            },
             "talk_darya"=>self.talk_to_darya(),
             "interact"=>self.interact(),
             _=>{}
@@ -753,12 +786,18 @@ impl Game {
         if self.hp<=0. {self.hp=0.;self.finish(false);return}
         if self.enemies.is_empty()&&!self.map[self.room].cleared {
             self.map[self.room].cleared=true;
-            self.drop_item(0,V::new(480.,335.),3,None);
-            if self.room==0 {self.drop_item(4,V::new(450.,335.),1,None);}
-            if self.map[self.room].kind==BOSS||self.rng.index(100)<30 {
-                let w=self.roll_weapon();self.drop_item(1,V::new(520.,335.),1,Some(w));
+            if self.ember_trial==EmberTrial::Fighting && self.ember_trial_offer().is_some() {
+                self.ember_trial=EmberTrial::Done;
+                self.loot=self.loot.saturating_add(EMBER_REWARD);
+                self.message=format!("Жаровня погасла. +{} осколков. Двери открыты.",EMBER_REWARD);
+            } else {
+                self.drop_item(0,V::new(480.,335.),3,None);
+                if self.room==0 {self.drop_item(4,V::new(450.,335.),1,None);}
+                if self.map[self.room].kind==BOSS||self.rng.index(100)<30 {
+                    let w=self.roll_weapon();self.drop_item(1,V::new(520.,335.),1,Some(w));
+                }
+                self.message=if self.map[self.room].kind==BOSS {"Этаж зачищен. Подойди к лестнице."}else{"Зачищено. Пройди через открытую дверь."}.into();
             }
-            self.message=if self.map[self.room].kind==BOSS {"Этаж зачищен. Подойди к лестнице."}else{"Зачищено. Пройди через открытую дверь."}.into();
         }
         let mut i=0;
         while i<self.pickups.len() {
@@ -1790,5 +1829,89 @@ mod cache_choice_tests {
         assert_eq!(g.loot,1);
         g.command("talk_forge");
         assert_eq!(g.loot,1);
+    }
+}
+
+#[cfg(test)]
+mod ember_trial_tests {
+    use super::*;
+    const POS: V = V::new(733.,224.);
+
+    fn cellar(floor: u8) -> (Game,usize) {
+        let mut g=Game::default();
+        g.command("start:1A");
+        g.floor=floor;
+        g.new_floor();
+        let room=g.map.iter().position(|r|r.kind==TREASURE).unwrap();
+        g.enter(room,V::new(480.,450.));
+        (g,room)
+    }
+
+    #[test]
+    fn trial_requires_explicit_nearby_start_and_keeps_cache_weapon() {
+        let (mut g,room)=cellar(3);
+        assert!(g.map[room].cleared);
+        g.command("talk_forge");
+        assert!(g.enemies.is_empty());
+        g.player=POS;
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert!(g.enemies.is_empty());
+        let weapon_count=g.pickups.iter().filter(|p|p.weapon.is_some()).count();
+        g.command("talk_forge");
+        assert_eq!(g.enemies.len(),2,"F must open the optional fight");
+        assert!(g.enemies.iter().all(|e|e.p.sub(g.player).len()>120.));
+        assert!(g.enemies.iter().all(|e|e.p.sub(V::new(480.,224.)).len()>110.),"Treasure chest must not cover either warning at spawn");
+        assert!(!g.map[room].cleared);
+        assert_eq!(g.pickups.iter().filter(|p|p.weapon.is_some()).count(),weapon_count);
+        let exit=g.map[room].doors.iter().position(|&door|door>=0).unwrap();
+        g.door_delay=0.;
+        assert!(!g.move_room(exit));
+        g.command("talk_forge");
+        assert_eq!(g.enemies.len(),2);
+        let (mut early,_)=cellar(2);
+        early.player=POS;
+        early.command("talk_forge");
+        assert!(early.enemies.is_empty());
+    }
+
+    #[test]
+    fn trial_pays_eight_on_survival_once_and_persists_spent_on_revisit() {
+        let (mut g,room)=cellar(3);
+        g.player=POS;
+        g.command("talk_forge");
+        assert!(!g.map[room].cleared,"Trial never started");
+        let before=g.loot;
+        for e in &mut g.enemies {e.hp=0.;}
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!(g.loot,before+8);
+        assert!(g.map[room].cleared);
+        assert!(!g.pickups.iter().any(|p|p.kind==0&&p.amount==3),"Do not duplicate standard room-clear loot");
+        let exit=g.map[room].doors.iter().position(|&door|door>=0).unwrap();
+        g.door_delay=0.;
+        assert!(g.move_room(exit));
+        g.enter(room,POS);
+        g.command("talk_forge");
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!(g.loot,before+8);
+        assert!(g.enemies.is_empty());
+    }
+
+    #[test]
+    fn failure_pays_nothing_and_new_run_can_attempt_again() {
+        let (mut g,room)=cellar(3);
+        g.player=POS;
+        g.command("talk_forge");
+        assert_eq!(g.enemies.len(),2);
+        for e in &mut g.enemies {e.hp=0.;}
+        g.hp=0.;
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!(g.mode,"dead");
+        assert_eq!(g.bank,0);
+        g.command("retry");
+        g.floor=3;
+        g.new_floor();
+        g.enter(room,POS);
+        g.command("talk_forge");
+        assert_eq!(g.enemies.len(),2);
     }
 }

@@ -6,6 +6,7 @@ const DT := 1.0/60.0
 const TICK_LIMIT := 36000
 var target_kind := -1
 var check_story := false
+var check_trial := false
 const STORY_ANCHORS := {2:Vector2(619,393),3:Vector2(574,400)}
 const STORY_NEAR := {2:"железных лап",3:"соль"}
 
@@ -28,7 +29,7 @@ func click(scene, local: Vector2) -> void:
 	event.pressed = false
 	scene._input(event)
 
-func direction(map: Array, here: int, target: int) -> int:
+func direction(map: Array, here: int, target: int, allow_locked: bool = false) -> int:
 	var queue: Array[Vector2i] = [Vector2i(here,-1)]
 	var seen := {here: true}
 	while not queue.is_empty():
@@ -36,7 +37,7 @@ func direction(map: Array, here: int, target: int) -> int:
 		if node.x == target: return node.y
 		for i in 4:
 			var dest := int(map[node.x].doors[i])
-			if dest < 0 or seen.has(dest) or map[dest].locked: continue
+			if dest < 0 or seen.has(dest) or (map[dest].locked and not allow_locked): continue
 			seen[dest] = true
 			queue.append(Vector2i(dest,i if node.y < 0 else node.y))
 	return -1
@@ -180,6 +181,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var switched_back := false
 	var traces_read := {}
 	var traces_left := {}
+	var trial_started := false
+	var trial_won := false
 
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
@@ -321,6 +324,39 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					return false
 		else:
 			var goal := Vector2.INF
+			if check_trial and floor_number == 3 and room.kind == 1:
+				var trial = s.get("ember_trial_offer")
+				if trial == null:
+					push_error("Undercroft cache lacks the optional brazier")
+					return false
+				if not trial_started:
+					goal = scene.v(trial.p)
+					if trial.near:
+						var caption: String = scene.hud_note()
+						if trial.reward != 8 or not "8 осколков" in caption or not "двери" in caption or not room.cleared or scene.font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x > 886.0:
+							push_error("Brazier must advertise risk and reward before activation")
+							return false
+						key(scene,KEY_ESCAPE)
+						key(scene,KEY_F)
+						if not scene.state.enemies.is_empty():
+							push_error("Pause must block brazier activation")
+							return false
+						key(scene,KEY_ESCAPE)
+						if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-offer.png")): return false
+						key(scene,KEY_F)
+						key(scene,KEY_F)
+						if scene.state.enemies.size() != 2 or scene.state.map[current].cleared or scene.state.get("ember_trial_offer",{}).status != "fighting":
+							push_error("Brazier opens exactly one fight and blocks exits")
+							return false
+						trial_started = true
+						if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-fight.png")): return false
+						continue
+				elif trial.status == "done" and not trial_won:
+					if not room.cleared or not "+8" in str(s.message):
+						push_error("Trial reward and opened exits must result from the final blow")
+						return false
+					trial_won = true
+					if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-done.png")): return false
 			if room.kind == 3 and room.cleared and not boss_kills.has(floor_number):
 				boss_kills[floor_number] = true
 				if int(s.weapon.kind)==target_kind: ranged_bosses[floor_number]=true
@@ -329,6 +365,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			for pickup in s.pickups:
 				if pickup.kind == 1 and (pickup.weapon.kind != target_kind or got_weapon): continue
 				var item: Vector2 = scene.v(pickup.p)
+				if check_trial and floor_number == 3 and room.kind == 1 and not trial_started: continue
 				if p.distance_squared_to(item) < p.distance_squared_to(goal): goal = item
 			if target_kind >= 0 and not got_weapon and s.pickup_target != null:
 				var selected: Dictionary = s.pickups[int(s.pickup_target)]
@@ -444,7 +481,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					var treasure := room_of(s.map,1)
 					if target_kind >= 0 and not got_weapon and treasure>=0 and not s.map[treasure].visited and direction(s.map,current,treasure)>=0:
 						target = treasure
-					expected_exit = direction(s.map,current,target)
+					var can_unlock := false
+					if check_trial and floor_number == 3 and not trial_started and shop_visits.has(floor_number):
+						can_unlock = int(s.keys)>0
+						if treasure >= 0 and direction(s.map,current,treasure,can_unlock)>=0:
+							target = treasure
+					expected_exit = direction(s.map,current,target,can_unlock)
 					if expected_exit < 0:
 						push_error("No unlocked path to %d from %d" % [target,current])
 						return false
@@ -461,6 +503,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
+	if check_trial:
+		ok = ok and trial_started and trial_won
+		if trial_won:
+			print("Optional brazier: warned, fought two enemies, paid eight and continued to victory")
 	if check_story:
 		ok = ok and traces_left.size() == 2
 		if traces_left.size() == 2:
@@ -486,6 +532,10 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size() >= 3 and args[2] == "trial":
+		check_trial = true
+		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
+		return
 	if args.size() >= 3 and args[2] == "story":
 		check_story = true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
