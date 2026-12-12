@@ -123,6 +123,29 @@ jobs:
           path: dist/${{ matrix.platform }}/
           if-no-files-found: error
 
+  windowed-windows:
+    if: github.ref == 'refs/heads/dev/who-must-burn'
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cursed-watch-windows-x86_64
+          path: extracted
+      - name: Play the exported game in its Windows window
+        shell: pwsh
+        run: ./tools/windows_windowed_smoke.ps1 -GameDir extracted -OutputDir "desktop-evidence" -ExpectedCommit $env:GITHUB_SHA
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-windowed-evidence
+          path: |
+            desktop-evidence/*.png
+            desktop-evidence/game.log
+          if-no-files-found: warn
+
   publish-playtest:
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev/desktop-playtest'
     needs: build

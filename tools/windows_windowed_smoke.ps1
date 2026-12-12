@@ -1,0 +1,241 @@
+param(
+    [Parameter(Mandatory=$true)][string]$GameDir,
+    [Parameter(Mandatory=$true)][string]$OutputDir,
+    [Parameter(Mandatory=$true)][string]$ExpectedCommit
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if (-not $IsWindows) { throw 'Windows desktop test must run on Windows' }
+if (-not [Environment]::UserInteractive) {
+    Write-Output 'WIN_WINDOW_NOT_RUN: runner has no interactive desktop'
+    exit 0
+}
+$game=(Resolve-Path -LiteralPath $GameDir).Path
+$out=[IO.Path]::GetFullPath($OutputDir)
+$null=New-Item -ItemType Directory -Force -Path $out
+if ((Get-Content -Raw -LiteralPath (Join-Path $game 'commit.txt')).Trim() -cne $ExpectedCommit) { throw 'The desktop test did not receive the expected archive' }
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+
+public static class GameWindow {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X,Y; }
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left,Top,Right,Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct Mouse { public int dx,dy; public uint data,flags,time; public UIntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct Key { public ushort vk,scan; public uint flags,time; public UIntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] struct InputUnion {
+    [FieldOffset(0)] public Mouse mouse;
+    [FieldOffset(0)] public Key key;
+  }
+  [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public InputUnion data; }
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd, ref POINT pt);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint count, Input[] inputs, int size);
+  static void Emit(Input a, Input b) {
+    if (SendInput(2, new Input[]{a,b}, Marshal.SizeOf(typeof(Input))) != 2) {
+      throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+  }
+  public static void PressVirtualKey(uint vk) {
+    ushort scan=(ushort)MapVirtualKey(vk,0);
+    if (scan==0) throw new ArgumentException("No physical scan code");
+    var a = new Input { type=1, data=new InputUnion{key=new Key{scan=scan,flags=8}} };
+    var b = new Input { type=1, data=new InputUnion{key=new Key{scan=scan,flags=10}} };
+    Emit(a,b);
+  }
+  public static void LeftClick() {
+    Emit(new Input {type=0,data=new InputUnion{mouse=new Mouse{flags=2}}},
+         new Input {type=0,data=new InputUnion{mouse=new Mouse{flags=4}}});
+  }
+}
+'@
+$null=[GameWindow]::SetProcessDPIAware()
+$log=Join-Path $out 'game.log'
+$profile=Join-Path $out 'profile'
+$null=New-Item -ItemType Directory -Force -Path $profile
+$start=[Diagnostics.ProcessStartInfo]::new()
+$start.FileName=Join-Path $game 'CursedWatch.exe'
+$start.WorkingDirectory=$game
+$start.UseShellExecute=$false
+$start.Environment['APPDATA']=$profile
+foreach ($arg in '--resolution','960x704','--position','20,20','--audio-driver','Dummy','--log-file',$log) { $start.ArgumentList.Add($arg) }
+$proc=[Diagnostics.Process]::Start($start)
+$hwnd=[IntPtr]::Zero
+function Confirm-Window {
+    if ($proc.HasExited) { throw "Game exited before desktop verification (code $($proc.ExitCode))" }
+    if (-not [GameWindow]::IsWindowVisible($hwnd)) { throw 'Game window is not visible' }
+    [uint32]$owner=0
+    $null=[GameWindow]::GetWindowThreadProcessId($hwnd,[ref]$owner)
+    if ($owner -ne $proc.Id) { throw 'The selected window is not owned by the game' }
+    if ([GameWindow]::GetForegroundWindow() -ne $hwnd) { throw 'The active window is not the game; input withheld' }
+}
+
+function Get-Geometry {
+    $rect=[GameWindow+RECT]::new()
+    $pos=[GameWindow+POINT]::new()
+    if (-not [GameWindow]::GetClientRect($hwnd,[ref]$rect) -or -not [GameWindow]::ClientToScreen($hwnd,[ref]$pos)) {
+        throw 'Cannot locate the game client'
+    }
+    $w=$rect.Right-$rect.Left
+    $h=$rect.Bottom-$rect.Top
+    if ($w -ne 960 -or $h -ne 704) { throw "Unexpected client size: ${w}x${h}" }
+    [int[]]@($pos.X,$pos.Y,$w,$h)
+}
+
+function Send-Key([uint32]$Value) {
+    Confirm-Window
+    [GameWindow]::PressVirtualKey($Value)
+    Start-Sleep -Milliseconds 175
+}
+function Send-Click([int]$X,[int]$Y) {
+    Confirm-Window
+    $rect=Get-Geometry
+    if (-not [GameWindow]::SetCursorPos($rect[0]+$X,$rect[1]+$Y)) { throw 'Mouse did not reach client coordinates' }
+    Start-Sleep -Milliseconds 70
+    [GameWindow]::LeftClick()
+    Start-Sleep -Milliseconds 215
+}
+function Save-Frame([string]$Name) {
+    Confirm-Window
+    $rect=Get-Geometry
+    $bitmap=[Drawing.Bitmap]::new($rect[2],$rect[3])
+    $dc=[Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $dc.CopyFromScreen($rect[0],$rect[1],0,0,[Drawing.Size]::new($rect[2],$rect[3]))
+        $bitmap.Save((Join-Path $out "$Name.png"),[Drawing.Imaging.ImageFormat]::Png)
+    } finally { $dc.Dispose(); $bitmap.Dispose() }
+}
+function Assert-Color([string]$Frame,[int]$X,[int]$Y,[int[]]$Rgb) {
+    $im=[Drawing.Bitmap]::new((Join-Path $out "$Frame.png"))
+    try {
+        $p=$im.GetPixel($X,$Y)
+        if ([Math]::Abs($p.R-$Rgb[0])+[Math]::Abs($p.G-$Rgb[1])+[Math]::Abs($p.B-$Rgb[2]) -gt 15) {
+            throw "$Frame did not show its expected UI at $X,$Y (got $($p.R),$($p.G),$($p.B))"
+        }
+    } finally { $im.Dispose() }
+}
+function Count-Cue([string]$Frame,[bool]$Ring) {
+    $im=[Drawing.Bitmap]::new((Join-Path $out "$Frame.png"))
+    $hits=0
+    try {
+        if ($Ring) { $area=@(365,342,595,395) } else { $area=@(304,362,600,402) }
+        for ($y=$area[1];$y -lt $area[3];$y++) {
+            for ($x=$area[0];$x -lt $area[2];$x++) {
+                $p=$im.GetPixel($x,$y)
+                if ($Ring) {
+                    $d=($x-480)*($x-480)+($y-452)*($y-452)
+                    if ($d -ge 95*95 -and $d -le 105*105 -and $p.R -gt 98 -and $p.R-$p.G -gt 15 -and $p.G-$p.B -gt 17) { $hits++ }
+                } elseif ($p.R -gt 164 -and $p.R-$p.G -gt 50 -and $p.G-$p.B -lt 38) { $hits++ }
+            }
+        }
+        return $hits
+    } finally { $im.Dispose() }
+}
+
+function Move-Mouse([int]$X,[int]$Y) {
+    Confirm-Window
+    $rect=Get-Geometry
+    if (-not [GameWindow]::SetCursorPos($rect[0]+$X,$rect[1]+$Y)) { throw 'Mouse did not reach client coordinates' }
+    Start-Sleep -Milliseconds 170
+}
+function Count-Changed([string]$Before,[string]$After,[int[]]$Box) {
+    $a=[Drawing.Bitmap]::new((Join-Path $out "$Before.png"))
+    $b=[Drawing.Bitmap]::new((Join-Path $out "$After.png"))
+    $hits=0
+    try {
+        for ($y=$Box[1];$y -lt $Box[3];$y++) {
+            for ($x=$Box[0];$x -lt $Box[2];$x++) {
+                $p=$a.GetPixel($x,$y); $q=$b.GetPixel($x,$y)
+                if ([Math]::Abs($p.R-$q.R)+[Math]::Abs($p.G-$q.G)+[Math]::Abs($p.B-$q.B) -gt 30) { $hits++ }
+            }
+        }
+        return $hits
+    } finally { $a.Dispose(); $b.Dispose() }
+}
+
+try {
+    $limit=[DateTime]::UtcNow.AddSeconds(18)
+    do {
+        Start-Sleep -Milliseconds 250
+        $proc.Refresh()
+        if ($proc.HasExited) { throw "Windows export quit on launch (code $($proc.ExitCode))" }
+        $hwnd=$proc.MainWindowHandle
+    } until ($hwnd -ne [IntPtr]::Zero -or [DateTime]::UtcNow -ge $limit)
+    if ($hwnd -eq [IntPtr]::Zero) { throw 'Windows export did not open a desktop window' }
+    $null=[GameWindow]::SetForegroundWindow($hwnd)
+    Start-Sleep -Milliseconds 700
+    Save-Frame '01-title'
+    Assert-Color '01-title' 384 481 @(212,163,102)
+    Write-Output "WIN_WINDOW_STAGE: title hwnd=$hwnd pid=$($proc.Id) client=960x704"
+
+    Send-Click 180 550
+    Save-Frame '02-code'
+    Assert-Color '02-code' 650 233 @(20,37,44)
+    Send-Key 0x47 # G is not hexadecimal
+    Send-Key 0x0d
+    Save-Frame '03-code-rejected'
+    $errorPixels=Count-Cue '03-code-rejected' $false
+    if ($errorPixels -lt 20) { throw "Invalid code did not display its error ($errorPixels pixels)" }
+    Send-Key 0x1b
+    Save-Frame '04-code-cancelled'
+    Assert-Color '04-code-cancelled' 384 481 @(212,163,102)
+    Send-Key 0x54 # T
+    Send-Key 0x31
+    Send-Key 0x41
+    Send-Key 0x0d
+    Save-Frame '05-hearth'
+    Assert-Color '05-hearth' 35 30 @(21,28,34)
+    Start-Sleep -Seconds 3
+    Save-Frame '06-wait'
+    Assert-Color '06-wait' 236 47 @(208,121,96)
+    $ring=Count-Cue '06-wait' $true
+    if ($ring -lt 60) { throw "Hearth protection cue is not visible ($ring pixels)" }
+    Send-Key 0x42 # B
+    Save-Frame '07-name-book'
+    Assert-Color '07-name-book' 804 228 @(33,27,42)
+    Send-Key 0x1b
+    Save-Frame '08-book-closed'
+    Assert-Color '08-book-closed' 35 30 @(21,28,34)
+    Send-Click 500 250
+    Save-Frame '09-combat'
+    $cleared=Count-Cue '09-combat' $true
+    if ($cleared -ge $ring/2) { throw "Mouse attack did not extinguish the hearth shelter ($ring -> $cleared pixels)" }
+    Write-Output "WIN_WINDOW_STAGE: code, book, safe wait and mouse attack ($ring -> $cleared)"
+
+    Send-Key 0x1b
+    Save-Frame '10-pause'
+    Assert-Color '10-pause' 310 230 @(33,27,42)
+    Send-Click 480 470
+    Save-Frame '11-controls'
+    Assert-Color '11-controls' 238 193 @(33,27,42)
+    Send-Key 0x1b
+    Move-Mouse 16 16
+    Save-Frame '12-controls-back'
+    Assert-Color '12-controls-back' 310 230 @(33,27,42)
+    Send-Click 480 422
+    Move-Mouse 16 16
+    Save-Frame '12b-effects'
+    $changed=Count-Changed '12-controls-back' '12b-effects' @(390,414,568,436)
+    if ($changed -lt 20) { throw "Effect volume label did not change ($changed pixels)" }
+    Send-Click 480 523
+    if ($proc.HasExited) { throw 'First exit click skipped confirmation' }
+    Save-Frame '13-confirm-exit'
+    Send-Click 480 523
+    if (-not $proc.WaitForExit(8000) -or $proc.ExitCode -ne 0) { throw 'Second click did not close the game cleanly' }
+    if (-not (Test-Path -LiteralPath $log) -or (Select-String -LiteralPath $log -Pattern 'SCRIPT ERROR|Parse Error|GDExtension missing|^ERROR:')) {
+        throw 'Windows game log missing or contains an error'
+    }
+    Write-Output 'WIN_WINDOW_OK: real exported window; mouse, map validation, book, safe wait, combat, controls, effects and confirmed quit'
+} finally {
+    if (-not $proc.HasExited) { $proc.Kill() }
+    $proc.Dispose()
+}
