@@ -5,6 +5,7 @@ const LowerFloors = preload("res://lower_floors.gd")
 const DeepDressing = preload("res://deep_dressing.gd")
 const EmberBrazier = preload("res://ember_brazier.gd")
 const FloorTrap = preload("res://floor_trap.gd")
+const FloorExit = preload("res://floor_exit.gd")
 const FinalArena = preload("res://final_arena.gd")
 const FurnaceHall = preload("res://furnace_hall.gd")
 const DetourStory = preload("res://detour_story.gd")
@@ -1001,8 +1002,6 @@ func world_props() -> Array:
 			if state.get("smith_position") != null:
 				var feet := v(state.smith_position)
 				result.append({"y":feet.y,"type":"smith","p":feet})
-		3:
-			if room.cleared: result.append({"y":215.0,"type":"prop","name":"stairs","p":Vector2(480,215),"size":Vector2(110,92)})
 	return result
 
 func draw_exits() -> void:
@@ -1031,8 +1030,6 @@ func draw_exits() -> void:
 				var sign := "Подойди к кузнецу"
 				var widths := font.get_string_size(sign,HORIZONTAL_ALIGNMENT_LEFT,-1,16)
 				txt(sign,v(state.smith_position)+Vector2(-widths.x*0.5,31),16,PALE)
-	elif int(room.kind)==3 and room.cleared:
-		txt("Следующий этаж" if int(state.floor)<3 else "Победа",Vector2(415,270),17,GOLD)
 
 func forge_offer_lines(offer: Dictionary) -> Array[String]:
 	match offer.status:
@@ -1557,6 +1554,8 @@ func draw_run() -> void:
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
+	var floor_exit = state.get("floor_exit")
+	if floor_exit != null: FloorExit.draw_floor(self,v(floor_exit.p),float(floor_exit.radius),str(floor_exit.destination))
 	for dressing in deep_room_dressing()+detour_floor_dressing():
 		DeepDressing.draw_piece(self,dressing)
 	var relic := detour_clue()
@@ -1695,6 +1694,7 @@ func draw_run() -> void:
 	for e in state.enemies:
 		draw_enemy_label(e)
 	draw_exits()
+	if floor_exit != null: FloorExit.draw_sign(self,font,v(floor_exit.p),float(floor_exit.radius),floor_exit)
 	for item in state.pickups:
 		if int(item.kind)==0 and int(item.amount)>1:
 			txt(str(int(item.amount)),v(item.p)+Vector2(8,12),12,GOLD)

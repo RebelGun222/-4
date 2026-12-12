@@ -22,6 +22,7 @@ struct Snapshot<'a> {
     hearth_shelter: Option<game::HearthShelter>,
     cache_target: Option<&'static str>,
     floor_trap: Option<game::FloorTrapSignal>,
+    floor_exit: Option<game::FloorExit>,
 }
 fn make_snapshot(game: &Game) -> Snapshot<'_> {
     let pickup_target=game.pickup_target();
@@ -41,6 +42,7 @@ fn make_snapshot(game: &Game) -> Snapshot<'_> {
         ember_trial_offer: game.ember_trial_offer(),
         hearth_shelter: game.hearth_shelter(),
         floor_trap: game.floor_trap(),
+        floor_exit: game.floor_exit(),
     }
 }
 use godot::classes::RefCounted;

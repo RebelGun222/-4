@@ -144,6 +144,9 @@ jobs:
       - name: Play the exported game in its Windows window
         shell: pwsh
         run: ./tools/windows_windowed_smoke.ps1 -GameDir extracted -OutputDir "desktop-evidence" -ExpectedCommit $env:GITHUB_SHA
+      - name: Verify two full paths through the exported game in Windows
+        shell: pwsh
+        run: ./tools/windows_windowed_routes.ps1 -GameDir extracted -OutputDir "desktop-routes" -ExpectedCommit $env:GITHUB_SHA
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -151,6 +154,9 @@ jobs:
           path: |
             desktop-evidence/*.png
             desktop-evidence/game.log
+            desktop-routes/*/exit-*.png
+            desktop-routes/*/1A-*-victory.png
+            desktop-routes/*/game.log
           if-no-files-found: warn
 
   publish-playtest:

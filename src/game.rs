@@ -217,6 +217,13 @@ pub struct EmberOffer {
 #[derive(Serialize)]
 pub struct HearthShelter {pub center:V,pub radius:f32}
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ExitDestination { SaltCellars, Undercroft, Surface }
+
+#[derive(Serialize)]
+pub struct FloorExit { p: V, radius: f32, destination: ExitDestination }
+
 #[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum DamageCause {
@@ -574,6 +581,16 @@ impl Game {
         weapon.damage*self.fire_multiplier()*(1.+0.045*f32::from(self.passive.min(12))+0.01*rank.min(10) as f32)*if self.boost>0. {1.20}else{1.}
     }
     pub fn current_damage(&self) -> f32 { self.damage_at(self.weapon,self.rank) }
+    pub fn floor_exit(&self) -> Option<FloorExit> {
+        if self.mode!="run"||!self.map.get(self.room).is_some_and(|r|r.kind==BOSS&&r.cleared) {return None;}
+        let destination=match self.floor {
+            1=>ExitDestination::SaltCellars,
+            2=>ExitDestination::Undercroft,
+            3=>ExitDestination::Surface,
+            _=>return None,
+        };
+        Some(FloorExit{p:V::new(480.,215.),radius:35.,destination})
+    }
     pub fn pickup_damage(&self, target: usize) -> Option<f32> {
         self.pickups.get(target)?.weapon.map(|w| self.damage_at(w, self.rank))
     }
@@ -730,9 +747,14 @@ impl Game {
             self.hearth_standoff=hold;
             hold
         } else {false};
-        if self.map[self.room].kind==BOSS&&self.map[self.room].cleared&&self.player.sub(V::new(480.,215.)).len()<35.&&self.door_delay<=0. {
-            if self.floor==3 {self.finish(true)}else{self.floor+=1;self.new_floor();}
-            return
+        if let Some(exit)=self.floor_exit() {
+            if self.player.sub(exit.p).len()<exit.radius&&self.door_delay<=0. {
+                match exit.destination {
+                    ExitDestination::Surface=>self.finish(true),
+                    _=>{self.floor+=1;self.new_floor();},
+                }
+                return
+            }
         }
         let aim=V::new(ax,ay).sub(self.player);if aim.len()>1. {self.aim=aim.unit();}
         for e in &mut self.enemies {e.hit=(e.hit-dt).max(0.);}
@@ -2857,5 +2879,44 @@ mod defeat_cause_tests {
         assert!(cause(&g).is_null());
         g.finish(true);
         assert!(cause(&g).is_null());
+    }
+}
+
+#[cfg(test)]
+mod floor_exit_contract_tests {
+    use super::*;
+
+    #[test]
+    fn one_exit_contract_controls_appearance_and_transition() {
+        for (floor,destination) in [(1,"salt_cellars"),(2,"undercroft"),(3,"surface")] {
+            let mut g=Game::default();
+            g.command("start:1A");
+            g.floor=floor;
+            g.new_floor();
+            let exit=|g:&Game| serde_json::to_value(crate::make_snapshot(g)).unwrap()["floor_exit"].clone();
+            assert!(exit(&g).is_null(),"entrance must not show a boss exit");
+            let boss=g.map.iter().position(|r|r.kind==BOSS).unwrap();
+            g.enter(boss,V::new(480.,250.));
+            assert!(exit(&g).is_null(),"boss still alive");
+            g.enemies.clear();
+            g.map[boss].cleared=true;
+            let marker=exit(&g);
+            assert_eq!(marker["destination"],destination);
+            assert_eq!(marker["p"]["x"],480.);
+            assert_eq!(marker["p"]["y"],215.);
+            assert_eq!(marker["radius"],35.);
+            g.door_delay=0.;
+            g.step(0.,0.,0.,480.,215.,false);
+            assert_eq!((g.mode.as_str(),g.floor,g.room),("run",floor,boss),"strict 35-unit boundary must not transition");
+            g.player=V::new(480.,249.9);
+            g.door_delay=0.1;
+            g.step(0.,0.,0.,480.,215.,false);
+            assert_eq!(g.room,boss,"same transition delay while in range");
+            g.door_delay=0.;
+            g.step(0.,0.,0.,480.,215.,false);
+            if floor==3 {assert_eq!(g.mode,"win");}
+            else {assert_eq!((g.floor,g.room),(floor+1,0));}
+            assert!(exit(&g).is_null());
+        }
     }
 }

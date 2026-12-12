@@ -1,0 +1,49 @@
+param(
+    [Parameter(Mandatory=$true)][string]$GameDir,
+    [Parameter(Mandatory=$true)][string]$OutputDir,
+    [Parameter(Mandatory=$true)][string]$ExpectedCommit
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+if (-not $IsWindows -or -not [Environment]::UserInteractive) { throw 'This check needs an interactive Windows runner' }
+$game=(Resolve-Path -LiteralPath $GameDir).Path
+if ((Get-Content -Raw -LiteralPath (Join-Path $game 'commit.txt')).Trim() -cne $ExpectedCommit) { throw 'Wrong Windows build for full routes' }
+$out=[IO.Path]::GetFullPath($OutputDir)
+Add-Type -AssemblyName System.Drawing
+
+# The test script bundled in the export generates ordinary movement, attack,
+# interaction and menu inputs. It may not set HP, loot, cleared rooms, or exits.
+foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'})) {
+    $fate=$case.Fate
+    $cap=Join-Path $out $fate
+    $profile=Join-Path $cap 'profile'
+    $null=New-Item -ItemType Directory -Force -Path $profile
+    $log=Join-Path $cap 'game.log'
+    $start=[Diagnostics.ProcessStartInfo]::new()
+    $start.FileName=Join-Path $game 'CursedWatch.exe'
+    $start.WorkingDirectory=$game
+    $start.UseShellExecute=$false
+    $start.Environment['APPDATA']=$profile
+    foreach ($arg in '--resolution','960x704','--position','20,20','--audio-driver','Dummy','--log-file',$log,
+            '--script','res://tests/full_run_test.gd','--','1A',$cap,'ledger',$case.Route) {
+        $start.ArgumentList.Add($arg)
+    }
+    $process=[Diagnostics.Process]::Start($start)
+    try {
+        if (-not $process.WaitForExit(95000)) { throw "Windowed route timed out: $fate" }
+        if ($process.ExitCode -ne 0) { throw "Windowed route failed: $fate (exit $($process.ExitCode))" }
+    } finally {
+        if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+        $process.Dispose()
+    }
+    $trace=Get-Content -Raw -LiteralPath $log
+    if ($trace -notmatch "(?m)^1A ${fate}: mode=win floor=3" -or $trace -notmatch "epilogue=${fate} expected=${fate}" -or
+        $trace -match 'SCRIPT ERROR|(?m)^ERROR:') { throw "Unexpected windowed route outcome: $fate" }
+    foreach ($tag in 'exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
+        $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
+        try {
+            if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}
+        } finally { $image.Dispose() }
+    }
+    Write-Output "WIN_ROUTE_OK: $fate reached the expected finale via all three labeled exits in a native window"
+}

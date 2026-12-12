@@ -218,6 +218,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		if (s.get("floor_exit") != null) != (room.kind == 3 and room.cleared):
+			push_error("An exit must never appear while its boss is alive or in another room")
+			return false
 		for hit in s.hits:
 			if not hit.get("counter",false): continue
 			if floor_number!=1 or int(room.kind)!=3 or not scene.damage_numbers.any(func(number): return number.get("counter",false)):
@@ -461,7 +464,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						key(scene,KEY_F)
 						ledger_read=true
 				else:
-					goal=Vector2(480,215)
+					goal=scene.v(s.floor_exit.p)
 					if not scene.kiln_ledger_near():
 						if scene.kiln_ledger_open: return false
 						ledger_left=true
@@ -499,7 +502,16 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					trial_won = true
 					if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-done.png")): return false
 			if room.kind == 3 and room.cleared and not boss_kills.has(floor_number):
+				var exit_mark = s.get("floor_exit")
+				var target: String = ["salt_cellars","undercroft","surface"][floor_number-1]
+				if exit_mark == null or str(exit_mark.destination)!=target or float(exit_mark.radius)!=35.0 or scene.v(exit_mark.p)!=Vector2(480,215):
+					push_error("Real defeated boss lacks its exit geometry to "+target)
+					return false
+				if scene.FloorExit.caption(exit_mark).is_empty():
+					push_error("Exit sign has no destination")
+					return false
 				boss_kills[floor_number] = true
+				if capture_dir != "" and not await capture(capture_dir.path_join("exit-"+target+".png")): return false
 				if floor_number==3:
 					if not is_equal_approx(scene.furnace_hall_heat(),1.0) or scene.furnace_cooling_started<0.0:
 						push_error("Winning the live Furnace fight must start its cooling")
@@ -563,7 +575,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						traces_left[floor_number] = true
 			if not goal.is_finite():
 				if room.kind == 3:
-					goal = Vector2(480,215)
+					goal = scene.v(s.floor_exit.p)
 				elif room.kind == 2 and not shop_visits.has(floor_number):
 					var smith := Vector2(480,260)
 					var darya := Vector2(575,260)
