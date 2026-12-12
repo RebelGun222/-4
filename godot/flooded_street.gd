@@ -5,6 +5,8 @@ const DETOUR: Texture2D = preload("res://assets/detour_landmarks.webp")
 const DETOUR_FRAME := Rect2(0,-52,960,160)
 const DETOUR_CELL := Vector2(1152,192)
 const JUNCTION: Texture2D = preload("res://assets/flooded_junction.webp")
+const SLUICE: Texture2D = preload("res://assets/sluice_gate.webp")
+const SLUICE_BOUNDS := Rect2(0,-30,960,138)
 const DECK: Texture2D = preload("res://assets/flooded_deck.webp")
 const FORGE: Texture2D = preload("res://assets/flooded_forge.webp")
 const TITLE: Texture2D = preload("res://assets/flooded_title.webp")
@@ -35,6 +37,22 @@ static func behind_deck(canvas: CanvasItem, clock: float, vista: Texture2D = WAT
 	for j in range(8):
 		var alpha := 0.045+float(j)*0.019
 		canvas.draw_rect(Rect2(0,572+j*10,960,10),Color(0.026,0.073,0.092,alpha))
+
+static func draw_sluice_vista(canvas: CanvasItem, clock: float) -> void:
+	canvas.draw_texture_rect(SLUICE,SLUICE_BOUNDS,false)
+	# Animated ripples below the floodgate are decorative and behind the rail.
+	for i in 10:
+		var x := 247.0+float(i*51)+sin(clock*1.3+float(i))*4.0
+		var y := 101.5-float((i*9)%10)
+		var pulse := 0.09+0.07*sin(clock*2.1+float(i))
+		canvas.draw_line(Vector2(x,y),Vector2(x+12.0+float(i%3)*4.0,y),Color(0.58,0.82,0.83,pulse),1.0,true)
+
+static func sluice_spill(canvas: CanvasItem) -> void:
+	# One light in the backdrop, not a second active hazard on the deck.
+	canvas.draw_set_transform(Vector2(480,125),0.0,Vector2(1.0,0.55))
+	for i in 6:
+		canvas.draw_circle(Vector2.ZERO,65.0-float(i)*8.0,Color(0.79,0.49,0.25,0.018+float(i)*0.003))
+	canvas.draw_set_transform(Vector2.ZERO)
 
 static func detour_vista(role: String) -> Dictionary:
 	match role:

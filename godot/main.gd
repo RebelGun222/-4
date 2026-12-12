@@ -736,7 +736,9 @@ func draw_floor() -> void:
 		if is_watchhouse(): tone = Color.WHITE
 		elif kind==2: tone = Color("#d6c6b5")
 		var vista := detour_vista()
-		FloodedStreet.deck(self,tone,forge == null and vista.is_empty())
+		var sluice := not sluice_vista().is_empty()
+		FloodedStreet.deck(self,tone,forge == null and vista.is_empty() and not sluice)
+		if sluice: FloodedStreet.sluice_spill(self)
 		if not vista.is_empty(): FloodedStreet.detour_spill(self,int(vista.cell))
 	else:
 		LowerFloors.floor_surface(self,floor_number)
@@ -820,7 +822,7 @@ func draw_wall(direction: int) -> void:
 	var tint := Color("#a8b5b2") if depth == 1 else LowerFloors.tint(depth)
 	if direction==0:
 		if depth == 1:
-			FloodedStreet.rear(self,not detour_vista().is_empty())
+			FloodedStreet.rear(self,not detour_vista().is_empty() or not sluice_vista().is_empty())
 		else:
 			LowerFloors.rear(self,depth)
 		if exists:
@@ -1360,6 +1362,11 @@ func detour_vista() -> Dictionary:
 	if not uses_flooded_art() or state.get("mode") != "run": return {}
 	return FloodedStreet.detour_vista(str(state.get("detour_room","")))
 
+func sluice_vista() -> Dictionary:
+	if state.get("mode") != "run" or int(state.get("floor",0)) != 1 or int(room_data().get("kind",0)) != 3:
+		return {}
+	return {"bounds":FloodedStreet.SLUICE_BOUNDS,"texture":FloodedStreet.SLUICE}
+
 func detour_clue() -> Dictionary:
 	return DetourStory.clue(state)
 
@@ -1376,6 +1383,7 @@ func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
 		FloodedStreet.draw_detour_vista(self,detour_vista(),clock)
+		if not sluice_vista().is_empty(): FloodedStreet.draw_sluice_vista(self,clock)
 	else:
 		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)))
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,

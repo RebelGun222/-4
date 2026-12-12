@@ -79,6 +79,25 @@ func run() -> void:
 		return
 	var initial: Dictionary = scene.state.duplicate(true)
 	if not await verify_deep_dressing(scene,initial): return
+	if not check(scene.has_method("sluice_vista"),"Sluice Guard needs a unique backdrop"): return
+	var boss_at: int = initial.map.find_custom(func(item): return int(item.kind)==3)
+	if not check(boss_at>=0,"Seed must contain a real floor boss"): return
+	var state_before: String = scene.core.snapshot()
+	for f in [1,2,3]:
+		for r in initial.map.size():
+			scene.state = initial.duplicate(true)
+			scene.state.floor=f
+			scene.state.room=r
+			var vista: Dictionary = scene.sluice_vista()
+			var active: bool = int(f)==1 and int(r)==boss_at
+			if not check(not vista.is_empty()==active,"Sluice vista must only appear in the first-floor boss room"): return
+			if not active: continue
+			var bounds: Rect2 = vista.bounds
+			var texture: Texture2D = vista.texture
+			if not check(bounds.end.y<=108.0 and bounds.size.x>=920.0 and texture.get_size()==Vector2(1152,223),"Sluice art needs a compact wide layer behind the rail"): return
+	if not check(state_before==scene.core.snapshot(),"Decorative layer must not touch authoritative room state"): return
+	scene.state=initial.duplicate(true)
+	print("Sluice vista: first-floor boss only, behind rail, core unchanged")
 	var lower = Lower.new()
 	if not check(lower.has_method("sluice_bounds") and lower.has_method("sluice_glints"), "Salt needs isolated animated water beyond the north wall"):
 		return
