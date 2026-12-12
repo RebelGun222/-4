@@ -9,6 +9,7 @@ var check_frost := false
 var check_heavy := false
 var check_traps := false
 var check_story := false
+var check_ledger := false
 var check_trial := false
 var check_fork := false
 var check_counter := false
@@ -202,6 +203,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var shatter_seen := false
 	var traces_read := {}
 	var traces_left := {}
+	var ledger_read := false
+	var ledger_left := false
 	var trial_started := false
 	var trial_won := false
 	var fork_warning := false
@@ -302,6 +305,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if room.cleared:
 			cleared_rooms[Vector2i(floor_number,current)] = true
 		if not s.enemies.is_empty():
+			if check_ledger and floor_number==2 and int(room.kind)==3 and scene.has_method("kiln_ledger_near") and scene.KilnLedger.anchor(s)!=null:
+				push_error("The board must not be readable in combat")
+				return false
+
 			# If the route reaches the last boss healthy, use Darya's brew for
 			# its damage buff instead of waiting for 20 avoidable damage.
 			var use_brew_for_boss: bool = route == 2 and took_brew and brews_used == 0 and floor_number == 3 and room.kind == 3
@@ -415,6 +422,47 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					return false
 		else:
 			var goal := Vector2.INF
+			if check_ledger and floor_number==2 and int(room.kind)==3 and not ledger_left:
+				if not scene.has_method("kiln_ledger_near"):
+					push_error("Cleared Bell arena must offer an optional ledger")
+					return false
+				if not ledger_read:
+					goal=scene.KilnLedger.POINT
+					if scene.kiln_ledger_near():
+						if not "Прочитать" in scene.hud_note():
+							push_error("Near the board, F must be explained")
+							return false
+						key(scene,KEY_ESCAPE)
+						key(scene,KEY_F)
+						if scene.kiln_ledger_open:
+							push_error("F must not read through pause")
+							return false
+						key(scene,KEY_ESCAPE)
+						if capture_dir!="" and not await capture(capture_dir.path_join("ledger-closed-"+label+".png")): return false
+						var same := str(scene.core.snapshot())
+						key(scene,KEY_F)
+						if not scene.kiln_ledger_visible() or scene.paused or str(scene.core.snapshot())!=same:
+							push_error("Read must be optional and never edit core state")
+							return false
+						var lines: Array = scene.KilnLedger.lines(s)
+						var decisive: String = {"burn":"копотью","return":"закрыт","found":"не погашен"}[label]
+						if lines.size()!=3 or not decisive in lines[2]:
+							push_error("The ledger has to reflect the chosen fate")
+							return false
+						for line in lines:
+							if scene.font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x > 568.0:
+								push_error("The ledger text must fit one line at the tight play size")
+								return false
+						if capture_dir!="" and not await capture(capture_dir.path_join("ledger-"+label+".png")): return false
+						key(scene,KEY_F)
+						if scene.kiln_ledger_visible(): return false
+						key(scene,KEY_F)
+						ledger_read=true
+				else:
+					goal=Vector2(480,215)
+					if not scene.kiln_ledger_near():
+						if scene.kiln_ledger_open: return false
+						ledger_left=true
 			if check_trial and floor_number == 3 and room.kind == 1:
 				var trial = s.get("ember_trial_offer")
 				if trial == null:
@@ -641,6 +689,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		ok = ok and trial_started and trial_won
 		if trial_won:
 			print("Optional brazier: warned, fought two enemies, paid eight and continued to victory")
+	if check_ledger:
+		ok=ok and ledger_read and ledger_left
+		if ledger_left: print("Live ledger: ",label,", read only after Bell, pause and repeat checked, left to finale")
 	if check_story:
 		ok = ok and traces_left.size() == 2
 		if traces_left.size() == 2:
@@ -675,6 +726,15 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := [args[0]] if args.size() >= 1 else ["1A","AB"]
 	var capture_dir := args[1] if args.size() >= 2 and args[1] != "-" else ""
+	if args.size()>=3 and args[2]=="ledger":
+		check_ledger=true
+		var routes := [0,1,2] if args.size()<4 else [int(args[3])]
+		for route in routes:
+			if not await test_run(seeds[0],route,capture_dir):
+				quit(1)
+				return
+		quit(0)
+		return
 	if args.size() >= 3 and args[2] == "tempo":
 		check_tempo=true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)

@@ -8,6 +8,7 @@ const FloorTrap = preload("res://floor_trap.gd")
 const FinalArena = preload("res://final_arena.gd")
 const DetourStory = preload("res://detour_story.gd")
 const FurnaceStory = preload("res://furnace_story.gd")
+const KilnLedger = preload("res://kiln_ledger.gd")
 const BellRing = preload("res://bell_ring.gd")
 const FloorAmbience = preload("res://floor_ambience.gd")
 const HitAudio = preload("res://hit_audio.gd")
@@ -58,6 +59,7 @@ var cover_hint_until := -1.0
 var first_combat_tip := ""
 var first_combat_tip_until := -1.0
 var first_combat_seen := {}
+var kiln_ledger_open := false
 var hero_action: String = ""
 var hero_started: float = 0.0
 var hero_duration: float = 0.0
@@ -179,6 +181,7 @@ func refresh() -> void:
 	var previous: Dictionary = state
 	state = parsed
 	if not state.get("book_open"): book_press=""
+	if kiln_ledger_open and not kiln_ledger_near(): kiln_ledger_open=false
 	if state.get("mode")!="run": book_click_rect=Rect2()
 	if state.get("mode")!="run":
 		paused=false
@@ -593,7 +596,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_Q: action = "active"
 		KEY_E: action = "interact"
 		KEY_G: action = "tune"
-		KEY_F: action = "talk_forge"
+		KEY_F:
+			if kiln_ledger_near():
+				kiln_ledger_open=not kiln_ledger_open
+				get_viewport().set_input_as_handled()
+				queue_redraw()
+			else: action = "talk_forge"
 		KEY_F2: debug_hitboxes = not debug_hitboxes
 		KEY_ESCAPE: get_tree().quit()
 	if action != "":
@@ -1427,6 +1435,23 @@ func furnace_trace_anchor() -> Variant:
 func furnace_trace_note() -> String:
 	return FurnaceStory.note(state)
 
+func kiln_ledger_near() -> bool:
+	return KilnLedger.near(state)
+
+func kiln_ledger_visible() -> bool:
+	return kiln_ledger_open and not paused and kiln_ledger_near()
+
+func draw_kiln_ledger_panel() -> void:
+	if not kiln_ledger_visible(): return
+	var bounds := Rect2(42,418,611,129)
+	draw_rect(bounds,Color(0.064,0.085,0.091,0.96))
+	draw_rect(bounds,Color("#8c795f"),false,1.0)
+	txt("СЧЁТНАЯ ДОСКА",Vector2(61,444),15,GOLD)
+	var index := 0
+	for line in KilnLedger.lines(state):
+		txt(line,Vector2(61,473+index*25),18,GOLD if index==2 else PALE)
+		index+=1
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
@@ -1446,6 +1471,8 @@ func draw_run() -> void:
 	var trace = furnace_trace_anchor()
 	if trace != null:
 		FurnaceStory.draw_trace(self,int(state.floor),trace,not furnace_trace_note().is_empty())
+	var ledger = KilnLedger.anchor(state)
+	if ledger!=null: KilnLedger.draw_world(self,ledger,kiln_ledger_near())
 	var rupture = state.get("arena_strike")
 	FinalArena.draw_lanes(self,state.get("arena_lanes",[]),rupture)
 	if rupture != null: FinalArena.draw_strike(self,rupture)
@@ -1805,6 +1832,8 @@ func watchhouse_note() -> String:
 func hud_note() -> String:
 	var opening := watchhouse_note()
 	if not opening.is_empty(): return opening
+	if kiln_ledger_near():
+		return "F · Закрыть запись" if kiln_ledger_visible() else "F · Прочитать счётную доску"
 	var trial = state.get("ember_trial_offer")
 	if trial != null and (trial.status == "fighting" or (trial.status == "waiting" and trial.near)):
 		return EmberBrazier.caption(trial)
@@ -2123,6 +2152,7 @@ func _draw() -> void:
 		draw_run()
 		draw_hud()
 		draw_forge_offer()
+		draw_kiln_ledger_panel()
 		draw_opening_marker()
 		if state.get("book_open"): draw_name_book()
 		if paused: draw_pause()

@@ -90,6 +90,7 @@ jobs:
           done
           "$engine" --headless --path godot --script res://tests/full_run_test.gd
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - story
+          "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - ledger
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - trial
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - fork
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - traps
