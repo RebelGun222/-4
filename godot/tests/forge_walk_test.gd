@@ -24,6 +24,23 @@ func forge_direction(state: Dictionary) -> int:
 				queue.append([neighbor, direction if item[1] == -1 else item[1]])
 	return -1
 
+func verify_forge_material(scene) -> bool:
+	if not scene.has_method("flooded_forge_anchor"):
+		push_error("First forge needs a coal-anchored warm deck profile")
+		return false
+	var bench_props: Array = scene.world_props().filter(func(prop): return prop.type == "forge_bench")
+	if bench_props.size() != 1 or scene.flooded_forge_anchor() != bench_props[0].p:
+		push_error("Deck light must follow the one real bench")
+		return false
+	if scene.world_props().any(func(prop): return prop.get("name","") in ["pot","candles"]):
+		push_error("Generic scenery interrupts the work area")
+		return false
+	var old_floor: int = scene.state.floor
+	scene.state.floor = 2
+	var deep_is_dark: bool = scene.flooded_forge_anchor() == null
+	scene.state.floor = old_floor
+	return deep_is_dark
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
@@ -34,6 +51,10 @@ func run() -> void:
 	scene.refresh()
 	key(scene, KEY_B)
 	key(scene, KEY_2)
+	if scene.has_method("flooded_forge_anchor") and scene.flooded_forge_anchor() != null:
+		push_error("Opening room must not use the forge lighting profile")
+		quit(1)
+		return
 	var previous_room := -1
 	var direction := -1
 	for tick in 18000:
@@ -91,6 +112,9 @@ func run() -> void:
 				if scene.state.boost <= 0: break
 				if not scene.uses_flooded_art() or not scene.world_props().any(func(prop): return prop.type == "forge_bench"):
 					push_error("First-floor forge must retain the flooded street art and show an actual bench")
+					quit(1)
+					return
+				if not verify_forge_material(scene):
 					quit(1)
 					return
 				var args := OS.get_cmdline_user_args()

@@ -5,6 +5,8 @@ const DECK: Texture2D = preload("res://assets/flooded_deck.webp")
 const FORGE: Texture2D = preload("res://assets/flooded_forge.webp")
 const TITLE: Texture2D = preload("res://assets/flooded_title.webp")
 const DECK_RECT := Rect2(38,108,884,450)
+const BENCH_SIZE := Vector2(280,93)
+const COAL_OFFSET := Vector2(83,46)
 
 static func behind_deck(canvas: CanvasItem, clock: float) -> void:
 	# Shoreline and village are beyond the collision borders. No FX inside danger lanes.
@@ -22,14 +24,15 @@ static func behind_deck(canvas: CanvasItem, clock: float) -> void:
 		var alpha := 0.045+float(j)*0.019
 		canvas.draw_rect(Rect2(0,572+j*10,960,10),Color(0.026,0.073,0.092,alpha))
 
-static func deck(canvas: CanvasItem, finish: Color) -> void:
+static func deck(canvas: CanvasItem, finish: Color, window_reflection: bool = true) -> void:
 	canvas.draw_rect(Rect2(30,111,900,453),Color("#101c21"))
 	canvas.draw_texture_rect(DECK,DECK_RECT,false,finish)
 	for j in range(5):
 		var inset := float(j)*4.0
 		var edge := DECK_RECT.grow(-inset)
 		canvas.draw_rect(edge,Color(0.025,0.07,0.084,0.19-float(j)*0.027),false,4)
-	# Cool windowlight and a restrained off-centre reflection, all below actors.
+	# Off-centre reflection for ordinary rooms, not a second source in the forge.
+	if not window_reflection: return
 	var lamp := Vector2(684,174)
 	for j in range(7):
 		canvas.draw_circle(lamp,106.0-float(j)*12.0,Color(0.87,0.48,0.21,0.018+float(j)*0.003))
@@ -53,13 +56,30 @@ static func rear(canvas: CanvasItem) -> void:
 		canvas.draw_line(Vector2(x-5,79),Vector2(x-5,125),Color("#526267"),2)
 		canvas.draw_circle(Vector2(x+2,86),2,Color("#9da296"))
 
-static func forge_bench(canvas: CanvasItem, feet: Vector2, clock: float) -> void:
-	var size := Vector2(280,93)
-	var corner := feet-Vector2(size.x*0.5,size.y)
-	var coals := corner+Vector2(83,46)
+static func bench_corner(feet: Vector2) -> Vector2:
+	return feet-Vector2(BENCH_SIZE.x*0.5,BENCH_SIZE.y)
+
+static func forge_coals(feet: Vector2) -> Vector2:
+	return bench_corner(feet)+COAL_OFFSET
+
+static func forge_reflection(canvas: CanvasItem, feet: Vector2, clock: float) -> void:
+	var coals := forge_coals(feet)
+	var landing := Vector2(coals.x,feet.y+13)
+	var pulse := 1.0+0.10*sin(clock*3.2)+0.06*sin(clock*5.9)
+	# Flatten warm spill onto the deck; the stronger near glow belongs to the embers.
+	canvas.draw_set_transform(landing,0.0,Vector2(1.0,0.58))
+	for j in range(14):
+		canvas.draw_circle(Vector2.ZERO,130.0-float(j)*8.6,Color(0.94,0.42,0.135,pulse*(0.010+float(j)*0.002)))
+	canvas.draw_set_transform(Vector2.ZERO)
 	for j in range(7):
-		canvas.draw_circle(coals+Vector2(0,39),86.0-float(j)*10.0,Color(0.91,0.42,0.13,0.023+float(j)*0.004))
-	canvas.draw_texture_rect(FORGE,Rect2(corner,size),false)
+		var y := feet.y+8.0+float(j)*10.0
+		var x := coals.x + float((j*23)%54)-29.0
+		var width := 12.0+float((j*17)%32)
+		canvas.draw_line(Vector2(x,y),Vector2(x+width,y),Color(0.96,0.53,0.23,pulse*(0.25-float(j)*0.026)),1,true)
+
+static func forge_bench(canvas: CanvasItem, feet: Vector2, clock: float) -> void:
+	var coals := forge_coals(feet)
+	canvas.draw_texture_rect(FORGE,Rect2(bench_corner(feet),BENCH_SIZE),false)
 	for j in range(5):
 		var life := fposmod(clock*0.62+float(j)*0.21,1.0)
 		var drift := Vector2(sin(life*7.0+float(j))*8.0,-life*25.0)

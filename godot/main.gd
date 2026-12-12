@@ -498,21 +498,29 @@ func prop(name: String, p: Vector2, size: Vector2, tint: Color = Color.WHITE) ->
 func icon(name: String, p: Vector2, size: float = 34.0, tint: Color = Color.WHITE) -> void:
 	Art.still(self,"ui",name,p,Vector2(size,size),tint)
 
+func flooded_forge_anchor() -> Variant:
+	if state.get("mode") == "run" and int(state.get("floor",0)) == 1 and int(room_data().get("kind",0)) == 2:
+		return Vector2(291,226)
+	return null
+
 func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
+	var forge: Variant = flooded_forge_anchor()
 	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
 	if uses_flooded_art():
 		var kind: int = int(room_data().get("kind",0))
 		var tone := Color("#d0d5d4")
 		if is_watchhouse(): tone = Color.WHITE
 		elif kind==2: tone = Color("#d6c6b5")
-		FloodedStreet.deck(self,tone)
+		FloodedStreet.deck(self,tone,forge == null)
 	else:
 		LowerFloors.floor_surface(self,floor_number)
 
 	# Flat floor detail is always under actors.
 	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
-	if floor_number==1:
+	if forge != null:
+		FloodedStreet.forge_reflection(self,forge,float(state.get("time",0.0)))
+	elif floor_number==1:
 		prop("skull",Vector2(870,497),Vector2(36,36))
 		prop("foliage",Vector2(99,179),Vector2(36,36))
 	elif floor_number==3:
@@ -617,7 +625,8 @@ func prop_at_feet(name: String, feet: Vector2, limit: Vector2, tint: Color = Col
 	prop(name,feet+Vector2(0,-size.y*0.5),size,tint)
 
 func world_props() -> Array:
-	var result: Array = [
+	var forge: Variant = flooded_forge_anchor()
+	var result: Array = [] if forge != null else [
 		{"y":210.0,"type":"prop","name":"pot","p":Vector2(112,210),"size":Vector2(47,55)},
 		{"y":502.0,"type":"prop","name":"candles","p":Vector2(115,502),"size":Vector2(49,58)}
 	]
@@ -626,8 +635,8 @@ func world_props() -> Array:
 	match int(room.kind):
 		1: result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
 		2:
-			if uses_flooded_art():
-				result.append({"y":226.0,"type":"forge_bench","p":Vector2(291,226)})
+			if forge != null:
+				result.append({"y":forge.y,"type":"forge_bench","p":forge})
 			else:
 				var style := "salt_workshop" if int(state.floor) == 2 else "ash_workshop"
 				result.append({"y":252.0,"type":style,"p":Vector2(347,252)})
