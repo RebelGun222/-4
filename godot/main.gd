@@ -1019,7 +1019,7 @@ func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock)
 	else:
-		LowerFloors.outside(self,int(state.get("floor",2)))
+		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)))
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.

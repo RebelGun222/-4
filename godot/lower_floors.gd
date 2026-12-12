@@ -4,11 +4,76 @@ const FloodedArt = preload("res://flooded_street.gd")
 const SALT: Texture2D = preload("res://assets/salt_floor.webp")
 const UNDER: Texture2D = preload("res://assets/underfloor.webp")
 const WALKABLE := Rect2(38,108,884,450)
+const TAILRACES: Array[Rect2] = [Rect2(288,25,124,52),Rect2(606,23,164,54)]
 
 static func tint(depth: int) -> Color:
 	return Color("#afc3c0") if depth == 2 else Color("#c2a395")
 
-static func outside(canvas: CanvasItem, depth: int) -> void:
+static func sluice_bounds(depth: int) -> Array[Rect2]:
+	if depth == 2: return TAILRACES
+	return []
+
+static func sluice_glints(time: float) -> Array[Vector4]:
+	var result: Array[Vector4] = []
+	for i in TAILRACES.size():
+		var race := TAILRACES[i]
+		for j in 9:
+			var lane := float((j*5+3)%11)/11.0
+			var phase := fposmod(time*(0.46+0.023*j)+float(j)*0.17+float(i)*0.38,1.0)
+			var y := race.position.y+race.size.y*(0.37+phase*0.60)
+			var x := race.position.x+race.size.x*(0.27+lane*0.39+0.022*sin(phase*TAU+j))
+			var length := 4.0+float(j%4)*3.0+phase*5.0
+			result.append(Vector4(x,y,x+length,y+1.0))
+	return result
+
+static func draw_sluices(canvas: CanvasItem, time: float) -> void:
+	for race in TAILRACES:
+		var x := race.position.x
+		var y := race.position.y
+		var w := race.size.x
+		var bottom := race.end.y
+		var arch := PackedVector2Array([
+			Vector2(x,bottom),Vector2(x+2,y+26),Vector2(x+w*0.24,y+11),
+			Vector2(x+w*0.45,y),Vector2(x+w*0.64,y+2),Vector2(x+w*0.85,y+13),
+			Vector2(x+w-3,y+24),Vector2(x+w,bottom)
+		])
+		var uvs := PackedVector2Array()
+		for pt in arch: uvs.append(Vector2((pt.x-x)/w,(pt.y-y)/race.size.y))
+		canvas.draw_polygon(arch,PackedColorArray([Color("#5f7b7b")]),uvs,SALT)
+		canvas.draw_colored_polygon(arch,Color(0.035,0.065,0.074,0.34))
+		var inner := arch.duplicate()
+		for i in inner.size():
+			var pt := inner[i]
+			pt.x = lerpf(pt.x,x+w*0.5,0.21)
+			if i > 0 and i < inner.size()-1: pt.y += 8.0
+			inner[i] = pt
+		canvas.draw_colored_polygon(inner,Color("#091316"))
+		for i in range(arch.size()-1):
+			canvas.draw_line(arch[i],arch[i+1],Color(0.46,0.58,0.62,0.19),2.0,true)
+		# Short mineral streaks cling to the stone rather than outlining a door.
+		for j in 9:
+			var left := j < 5
+			var xx := x+(float(j%5)*4.0+6.0 if left else w-float(j%5)*5.0-8.0)
+			var yy := bottom-1.0
+			canvas.draw_line(Vector2(xx,yy),Vector2(xx+2,yy-8.0-float(j*11%19)),Color(0.60,0.70,0.68,0.14),1.0,true)
+		var surface := PackedVector2Array([
+			Vector2(x+w*0.26,y+25),Vector2(x+w*0.64,y+28),
+			Vector2(x+w*0.81,bottom),Vector2(x+w*0.12,bottom)
+		])
+		canvas.draw_colored_polygon(surface,Color("#182e34"))
+		canvas.draw_line(Vector2(x+w*0.25,y+29),Vector2(x+w*0.12,bottom-1.0),Color(0.32,0.54,0.55,0.26),2.0,true)
+		for j in range(4):
+			var px := x+w*(0.28+float(j)*0.15)
+			canvas.draw_line(Vector2(px,y+20),Vector2(px+1.0,y+32.0),Color("#0d1719"),3.0,true)
+		canvas.draw_line(Vector2(x+w*0.22,y+24),Vector2(x+w*0.78,y+25),Color("#334346"),2.0,true)
+	var glints := sluice_glints(time)
+	for i in glints.size():
+		var line := glints[i]
+		var phase := fposmod(time*(0.46+0.023*(i%9))+float(i%9)*0.17+floorf(float(i)/9.0)*0.38,1.0)
+		var alpha := 0.12+0.28*sin(phase*PI)
+		canvas.draw_line(Vector2(line.x,line.y),Vector2(line.z,line.w),Color(0.48,0.70,0.67,alpha),1.0,true)
+
+static func outside(canvas: CanvasItem, depth: int, time: float = 0.0) -> void:
 	var salt := depth == 2
 	var dark := Color("#0d191e") if salt else Color("#1b1719")
 	var far := Color("#263638") if salt else Color("#362b2d")
@@ -30,6 +95,8 @@ static func outside(canvas: CanvasItem, depth: int) -> void:
 		canvas.draw_rect(Rect2(0,-52,960,158),Color(0.19,0.105,0.10,0.22))
 	for j in range(6):
 		canvas.draw_rect(Rect2(0,46+float(j)*8.0,960,8),Color(dark.r,dark.g,dark.b,float(j)*0.098))
+	if salt:
+		draw_sluices(canvas,time)
 	for j in range(7):
 		var y := 569.0+float(j)*12.0
 		canvas.draw_rect(Rect2(0,y,960,12),dark.lerp(far,0.27-float(j)*0.035))
