@@ -598,8 +598,9 @@ func update_visuals(previous: Dictionary) -> void:
 		for hit in state.hits:
 			var hp := v(hit.p)
 			var cracked := bool(hit.get("shatter",false))
-			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed),"shatter":cracked})
-			hit_sparks.append({"p":hp,"started":clock,"shatter":cracked})
+			var through := bool(hit.get("through",false))
+			damage_numbers.append({"p":hp,"damage":float(hit.damage),"started":clock,"killed":bool(hit.killed),"shatter":cracked,"through":through})
+			hit_sparks.append({"p":hp,"started":clock,"shatter":cracked,"through":through})
 	var old_enemies: Dictionary = {}
 	for e in previous.enemies:
 		old_enemies[int(e.id)] = e
@@ -931,6 +932,8 @@ func weapon_detail(item: Dictionary) -> String:
 	var detail := "Дальность %d" % int(w.range)
 	if int(w.magazine)>0:
 		detail += "   Болты %d/%d" % [int(item.ammo),int(w.magazine)]
+		if int(w.kind)==2 and int(w.variant)==1:
+			detail += "   Сквозь обычного врага: 55% второй цели"
 	elif int(w.kind)==1 and int(w.variant)==1:
 		detail += "   Иней: повторный выстрел +25% по обычным врагам"
 	elif int(w.kind)==1 and int(w.variant)==0:
@@ -1402,7 +1405,7 @@ func draw_run() -> void:
 	for spark in hit_sparks:
 		var t: float = clampf((clock-float(spark.started))/0.22,0.0,1.0)
 		var center: Vector2 = spark.p + Vector2(0,-14)
-		var color := Color(1.0,0.80,0.35,1.0-t)
+		var color := Color(1.0,0.66,0.38,1.0-t) if spark.get("through",false) else Color(1.0,0.80,0.35,1.0-t)
 		for k in range(7):
 			var dir := Vector2.from_angle(float(k)*TAU/7.0)
 			draw_line(center+dir*(5.0+12.0*t),center+dir*(18.0+22.0*t),color,2.5,true)
@@ -1412,7 +1415,9 @@ func draw_run() -> void:
 		var p: Vector2 = number.p+Vector2(-12,-38-36*t)
 		var shattered := bool(number.get("shatter",false))
 		var color := Color(0.62,0.91,1.0,1.0-t) if shattered else (Color(1.0,0.66,0.28,1.0-t) if number.killed else Color(1.0,0.94,0.78,1.0-t))
-		var label: String = ("Раскол %.1f" if shattered else "%.1f") % float(number.damage)
+		var through := bool(number.get("through",false))
+		if through: color = Color(1.0,0.72,0.47,1.0-t)
+		var label: String = ("Раскол %.1f" if shattered else ("Навылет %.1f" if through else "%.1f")) % float(number.damage)
 		draw_string_outline(font,p,label,HORIZONTAL_ALIGNMENT_LEFT,-1,20,5,Color(0.05,0.02,0.04,1.0-t))
 		txt(label,p,20,color)
 
@@ -1580,6 +1585,8 @@ func draw_hud() -> void:
 		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(294,88),13,PALE)
 	elif int(weapon.kind) == 1 and int(weapon.variant) == 1:
 		txt("Иней → раскол +25%",top+Vector2(339,82),13,Color("#9ed8e7"))
+	elif int(weapon.kind) == 2 and int(weapon.variant) == 1:
+		txt("Навылет · 55% второй цели",top+Vector2(339,82),13,Color("#efb581"))
 	icon("shard",top+Vector2(575,29),26)
 	txt(str(int(state.loot)),top+Vector2(594,35),16,GOLD)
 	if int(state.keys)>0:

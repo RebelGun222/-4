@@ -24,6 +24,7 @@ const NAME_HEARTH:V=V::new(480.,400.);
 const HEARTH_RADIUS:f32=100.;
 const FROST_MARK_DURATION:f32=1.25;
 const FROST_SHATTER:f32=1.25;
+const HEAVY_FOLLOW_THROUGH:f32=0.55;
 const JUNCTION_ARRIVAL_CLEARANCE:f32=105.;
 const JUNCTION_SPAWN_SEPARATION:f32=47.;
 const JUNCTION_SPAWN_ALTERNATIVES:[V;4]=[V::new(245.,240.),V::new(345.,240.),V::new(615.,240.),V::new(715.,240.)];
@@ -145,8 +146,10 @@ pub struct MeleeWindup {pub remaining:f32,pub duration:f32,pub origin:V,pub aim:
 pub struct Windup {pub remaining:f32,pub duration:f32,pub reach:f32,pub directions:Vec<V>}
 const HOSTILE_SHOT_SPEED:f32=215.;
 const HOSTILE_SHOT_LIFE:f32=3.;
+#[derive(Clone,Copy)]
+enum BoltFlight { Normal, Heavy, Passed(u32) }
 #[derive(Clone,Serialize)]
-pub struct Shot {pub clip:&'static str,pub p:V,pub v:V,pub life:f32,pub damage:f32,pub hostile:bool,pub slow:bool,pub knockback:f32}
+pub struct Shot {pub clip:&'static str,pub p:V,pub v:V,pub life:f32,pub damage:f32,pub hostile:bool,pub slow:bool,pub knockback:f32,#[serde(skip)] flight:BoltFlight}
 #[derive(Clone,Serialize)]
 pub struct CrateObj {pub p:V,pub hp:f32}
 #[derive(Clone,Serialize)]
@@ -155,7 +158,7 @@ pub struct Pickup {
     pub ammo:u8, pub reload:f32,
 }
 #[derive(Clone,Serialize)]
-pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool,pub shatter:bool}
+pub struct Hit {pub id:u32,pub p:V,pub damage:f32,pub killed:bool,pub shatter:bool,pub through:bool}
 #[derive(Clone,Default)]
 struct Memory {enemies:Vec<Enemy>,crates:Vec<CrateObj>,traps:Vec<V>,pickups:Vec<Pickup>}
 #[derive(Serialize)]
@@ -599,7 +602,7 @@ impl Game {
             e.p=e.p.add(dir,kb).bound();
         }
         if slow {e.slow=1.35;}
-        hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.,shatter:false});
+        hits.push(Hit{id:e.id,p:e.p,damage,killed:e.hp<=0.,shatter:false,through:false});
     }
     fn in_attack_sector(d:V,aim:V,radius:f32,half:f32)->bool {
         let distance=d.len();distance<=radius&&(distance<0.001||d.unit().dot(aim)>=half.cos())
@@ -608,6 +611,52 @@ impl Game {
         let d=b.sub(a);let t=p.sub(a).dot(d)/d.dot(d).max(0.0001);
         p.sub(a.add(d,t.clamp(0.,1.))).len()
     }
+    fn segment_contact(origin:V, end:V, center:V, radius:f32)->Option<f32> {
+        let delta=end.sub(origin);
+        let offset=origin.sub(center);
+        let c=offset.dot(offset)-radius*radius;
+        if c<=0. {return Some(0.)}
+        let a=delta.dot(delta);
+        let b=offset.dot(delta);
+        let discriminant=b*b-a*c;
+        if a<=0.000001||b>=0.||discriminant<0. {return None}
+        let t=(-b-discriminant.sqrt())/a;
+        if (0. ..=1.).contains(&t) {Some(t)}else{None}
+    }
+
+    fn heavy_contacts(shot:&mut Shot,mut origin:V,enemies:&mut [Enemy],crates:&mut [CrateObj],hits:&mut Vec<Hit>) {
+        // Re-evaluate the remaining segment from the actual first contact.
+        // One surviving enemy may overlap the bolt for more than one tick.
+        for _ in 0..2 {
+            let first=match shot.flight {BoltFlight::Passed(id)=>Some(id),_=>None};
+            let enemy=enemies.iter().enumerate().filter(|(_,e)|e.hp>0.&&Some(e.id)!=first)
+                .filter_map(|(i,e)|Self::segment_contact(origin,shot.p,e.p,if e.kind>=2 {32.}else{18.}).map(|t|(i,t)))
+                .min_by(|a,b|a.1.total_cmp(&b.1));
+            let prop=crates.iter().enumerate().filter(|(_,c)|c.hp>0.)
+                .filter_map(|(i,c)|Self::segment_contact(origin,shot.p,c.p,20.).map(|t|(i,t)))
+                .min_by(|a,b|a.1.total_cmp(&b.1));
+            let scale=if first.is_some() {HEAVY_FOLLOW_THROUGH}else{1.};
+            let damage=shot.damage*scale;
+            if let Some((i,t))=prop {
+                if enemy.is_none_or(|(_,et)|t<=et) {
+                    crates[i].hp-=damage;
+                    shot.life=0.;
+                    break;
+                }
+            }
+            let Some((i,t))=enemy else {break};
+            let e=&mut enemies[i];
+            Self::apply_hit(e,damage,shot.v.unit(),shot.knockback*scale,false,hits);
+            if let Some(hit)=hits.last_mut() {hit.through=first.is_some();}
+            if first.is_some()||e.kind>=2 {
+                shot.life=0.;
+                break;
+            }
+            shot.flight=BoltFlight::Passed(e.id);
+            origin=origin.add(shot.p.sub(origin),t);
+        }
+    }
+
     pub fn step(&mut self,dt:f32,mx:f32,my:f32,ax:f32,ay:f32,fire:bool) {
         if self.mode!="run" {return}
         if self.book_open {return}
@@ -653,7 +702,7 @@ impl Game {
                     let clip=match (w.kind,w.variant) {
                         (1,0)=>"wisp", (1,1)=>"ice", (1,2)=>"explosion", _=>"bolt",
                     };
-                    self.shots.push(Shot{clip,p:muzzle,v:V::new(self.strike_aim.x*w.speed,self.strike_aim.y*w.speed),life:w.range/w.speed,damage,hostile:false,slow:w.kind==1&&w.variant!=2,knockback:w.knockback});
+                    self.shots.push(Shot{clip,p:muzzle,v:V::new(self.strike_aim.x*w.speed,self.strike_aim.y*w.speed),life:w.range/w.speed,damage,hostile:false,slow:w.kind==1&&w.variant!=2,knockback:w.knockback,flight:if (w.kind,w.variant)==(2,1) {BoltFlight::Heavy}else{BoltFlight::Normal}});
                 }
             }
             if self.attack<=0. {self.attacking=false;self.pending_attack=false;}
@@ -704,7 +753,7 @@ impl Game {
                 windup.remaining-=dt;
                 if windup.remaining<=0. {
                     for dir in e.windup.take().unwrap().directions {
-                        self.shots.push(Shot{clip:"enemy_fire",p:e.p,v:V::new(dir.x*HOSTILE_SHOT_SPEED,dir.y*HOSTILE_SHOT_SPEED),life:HOSTILE_SHOT_LIFE,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.});
+                        self.shots.push(Shot{clip:"enemy_fire",p:e.p,v:V::new(dir.x*HOSTILE_SHOT_SPEED,dir.y*HOSTILE_SHOT_SPEED),life:HOSTILE_SHOT_LIFE,damage:if e.kind==3{8.}else{6.},hostile:true,slow:false,knockback:0.,flight:BoltFlight::Normal});
                     }
                 }
                 continue;
@@ -774,6 +823,8 @@ impl Game {
             let old=s.p;s.p=s.p.add(s.v,travel);
             if s.hostile {
                 if Self::segment_dist(old,s.p,self.player)<17. {hurt+=s.damage;s.life=0.;}
+            }else if !matches!(s.flight,BoltFlight::Normal) {
+                Self::heavy_contacts(s,old,&mut self.enemies,&mut self.crates,&mut self.hits);
             }else{
                 let target=self.enemies.iter().enumerate().filter(|(_,e)|e.hp>0.&&Self::segment_dist(old,s.p,e.p)<if e.kind>=2 {32.}else{18.})
                     .min_by(|(_,a),(_,b)|a.p.sub(old).len().total_cmp(&b.p.sub(old).len())).map(|(i,_)|i);
@@ -1080,7 +1131,7 @@ mod tests {
         let mut g=Game::default();g.command("start:123");
         g.enemies.clear();g.crates.clear();g.traps.clear();
         g.player=V::new(480.,400.);g.invuln=0.;
-        let shot=|p:V,life:f32| Shot{clip:"enemy_fire",p,v:V::new(200.,0.),life,damage:6.,hostile:true,slow:false,knockback:0.};
+        let shot=|p:V,life:f32| Shot{clip:"enemy_fire",p,v:V::new(200.,0.),life,damage:6.,hostile:true,slow:false,knockback:0.,flight:BoltFlight::Normal};
         // With only 0.02 s of life, this shot reaches the hit radius during the final segment.
         g.shots.push(shot(V::new(460.,400.),0.02));
         let hp=g.hp;
@@ -2090,7 +2141,7 @@ mod frost_wand_tests {
 
     fn shot(g:&mut Game,index:usize,clip:&'static str)->f32 {
         let target=g.enemies[index].p;
-        g.shots.push(Shot{clip,p:target.add(V::new(0.,1.),10.),v:V::new(0.,-490.),life:0.1,damage:8.,hostile:false,slow:true,knockback:0.});
+        g.shots.push(Shot{clip,p:target.add(V::new(0.,1.),10.),v:V::new(0.,-490.),life:0.1,damage:8.,hostile:false,slow:true,knockback:0.,flight:BoltFlight::Normal});
         g.step(0.04,0.,0.,0.,0.,false);
         g.hits.last().map_or(0.,|h|h.damage)
     }
@@ -2133,12 +2184,114 @@ mod frost_wand_tests {
         let target=g.enemies[0].p;
         g.crates.push(CrateObj{p:target.add(V::new(0.,1.),43.),hp:100.});
         let start=target.add(V::new(0.,1.),60.);
-        g.shots.push(Shot{clip:"ice",p:start,v:V::new(0.,-490.),life:0.25,damage:8.,hostile:false,slow:true,knockback:0.});
+        g.shots.push(Shot{clip:"ice",p:start,v:V::new(0.,-490.),life:0.25,damage:8.,hostile:false,slow:true,knockback:0.,flight:BoltFlight::Normal});
         g.step(0.06,0.,0.,0.,0.,false);
         assert_eq!(g.crates[0].hp,92.);
         assert!(g.hits.is_empty());
         g.crates.clear();
         assert_eq!(shot(&mut g,0,"ice"),10.);
         assert_eq!(shot(&mut g,1,"ice"),10.);
+    }
+}
+
+#[cfg(test)]
+mod heavy_crossbow_tests {
+    use super::*;
+
+    fn setup(variant:u8, targets:&[(u8,f32)], crate_x:Option<f32>)->Game {
+        let mut g=Game::default();
+        g.command("start:1A");
+        g.hearth_standoff=false;
+        g.player=V::new(220.,333.);
+        g.enemies.clear();
+        g.crates.clear();
+        for &(kind,x) in targets {
+            g.spawn(kind,V::new(x,333.));
+            let e=g.enemies.last_mut().unwrap();
+            e.hp=250.;e.max=250.;e.cd=99.;e.slow=99.;
+        }
+        if let Some(x)=crate_x {g.crates.push(CrateObj{p:V::new(x,333.),hp:100.});}
+        let w=Weapon::new(2,variant,1);
+        g.equip(w,w.magazine,0.);
+        g.attack=0.;
+        g.step(0.,0.,0.,880.,333.,true);
+        g.step(0.17,0.,0.,880.,333.,false);
+        assert_eq!(g.release_id,1);
+        assert_eq!(g.ammo,w.magazine-1);
+        g
+    }
+
+    fn tick(g:&mut Game,dt:f32)->Vec<(u32,f32)> {
+        g.step(dt,0.,0.,880.,333.,false);
+        g.hits.iter().map(|hit|(hit.id,hit.damage)).collect()
+    }
+
+    #[test]
+    fn heavy_bolt_hits_two_in_flight_order_and_spends_one() {
+        let mut g=setup(1,&[(1,498.),(1,430.),(1,565.)],None);
+        let ids=[g.enemies[0].id,g.enemies[1].id];
+        let damage=g.current_damage();
+        assert_eq!(tick(&mut g,0.4),vec![(ids[1],damage),(ids[0],damage*0.55)]);
+        assert_eq!(g.enemies[2].hp,250.);
+        assert_eq!(g.ammo,3);
+        assert!(g.shots.is_empty());
+    }
+
+    #[test]
+    fn heavy_bolt_does_not_hit_the_same_surviving_enemy_again() {
+        let mut g=setup(1,&[(1,430.),(1,540.)],None);
+        let ids=[g.enemies[0].id,g.enemies[1].id];
+        let damage=g.current_damage();
+        let hits:Vec<_>=(0..42).flat_map(|_|tick(&mut g,0.011)).collect();
+        assert_eq!(hits,vec![(ids[0],damage),(ids[1],damage*0.55)]);
+    }
+
+    #[test]
+    fn heavy_bolt_stops_at_crates_and_armored_foes() {
+        for kind in [2,3] {
+            let mut g=setup(1,&[(kind,457.),(1,525.)],None);
+            let id=g.enemies[0].id;
+            let damage=g.current_damage();
+            assert_eq!(tick(&mut g,0.4),vec![(id,damage)]);
+        }
+        let mut front=setup(1,&[(1,495.)],Some(455.));
+        let damage=front.current_damage();
+        assert!(tick(&mut front,0.4).is_empty());
+        assert_eq!(front.crates[0].hp,100.-damage);
+        let mut behind=setup(1,&[(1,430.),(1,555.)],Some(490.));
+        let id=behind.enemies[0].id;
+        assert_eq!(tick(&mut behind,0.4),vec![(id,damage)]);
+        assert_eq!(behind.crates[0].hp,100.-damage*0.55);
+    }
+
+    #[test]
+    fn a_released_bolt_keeps_its_behavior_across_weapon_swap() {
+        for variant in [0,1] {
+            let mut g=setup(variant,&[(1,447.),(1,515.)],None);
+            let damage=g.current_damage();
+            let original_ammo=g.ammo;
+            let other=Weapon::new(2,1-variant,1);
+            g.drop_item(1,g.player,1,Some(other));
+            g.command("interact");
+            assert_eq!(g.weapon,other);
+            assert_eq!(g.ammo,other.magazine);
+            let hits=tick(&mut g,0.4);
+            assert_eq!(hits.iter().map(|h|h.1).collect::<Vec<_>>(),
+                if variant==1 {vec![damage,damage*0.55]}else{vec![damage]});
+            g.command("interact");
+            assert_eq!(g.weapon.variant,variant);
+            assert_eq!(g.ammo,original_ammo);
+        }
+    }
+
+    #[test]
+    fn other_crossbows_keep_their_single_target() {
+        for variant in [0,2] {
+            let mut g=setup(variant,&[(1,447.),(1,515.)],None);
+            let id=g.enemies[0].id;
+            let damage=g.current_damage();
+            assert_eq!(tick(&mut g,0.25),vec![(id,damage)]);
+            assert!(g.shots.is_empty());
+        }
     }
 }

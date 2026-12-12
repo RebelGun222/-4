@@ -6,6 +6,7 @@ const DT := 1.0/60.0
 const TICK_LIMIT := 36000
 var target_kind := -1
 var check_frost := false
+var check_heavy := false
 var check_story := false
 var check_trial := false
 var check_fork := false
@@ -53,7 +54,7 @@ func rect(raw: Dictionary) -> Rect2:
 	return Rect2(float(raw.x),float(raw.y),float(raw.w),float(raw.h))
 
 func wants_weapon(weapon: Dictionary) -> bool:
-	return int(weapon.kind) == target_kind and (not check_frost or int(weapon.variant) == 1)
+	return int(weapon.kind) == target_kind and (not (check_frost or check_heavy) or int(weapon.variant) == 1)
 
 func fight(scene, s: Dictionary, p: Vector2, tick: int) -> Array:
 	var target: Dictionary = s.enemies[0]
@@ -184,6 +185,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var was_reloading := false
 	var ranged_bosses := {}
 	var switched_back := false
+	var through_seen := false
 	var frost_seen := false
 	var shatter_seen := false
 	var traces_read := {}
@@ -199,6 +201,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		if check_heavy and got_weapon and not through_seen and s.hits.any(func(hit): return bool(hit.get("through",false))):
+			through_seen = true
+			if not scene.damage_numbers.any(func(number): return number.get("through",false)):
+				push_error("Pass-through damage must have distinct visual feedback")
+				return false
+			if capture_dir != "" and not await capture(capture_dir.path_join("crossbow-through.png")): return false
 		if check_frost and got_weapon:
 			if not frost_seen and s.enemies.any(func(e): return float(e.get("frost_mark",0.0)) > 0.0):
 				frost_seen = true
@@ -403,6 +411,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					if check_frost and (not scene.has_method("weapon_detail") or not "+25%" in scene.weapon_detail(selected)):
 						push_error("The naturally found frost wand needs a readable +25% follow-up explanation")
 						return false
+					if check_heavy and (not scene.has_method("weapon_detail") or not "55%" in scene.weapon_detail(selected)):
+						push_error("Heavy Crossbow pickup must describe 55% secondary damage")
+						return false
 					var quoted = s.get("pickup_damage")
 					if quoted == null or float(quoted) <= float(selected.weapon.damage):
 						push_error("Pickup card must quote effective damage with the active name bonus")
@@ -536,6 +547,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])
 		print("  weapons=%s manual_R=%s auto_empty=%d" % [weapons,manual_reload,empty_reloads])
 		ok = s.mode=="win" and ranged_bosses.has(2) and ranged_bosses.has(3) and got_weapon and switched_back and (target_kind!=2 or (empty_reloads>0 and manual_reload))
+	if check_heavy:
+		ok = ok and through_seen
+		if through_seen: print("Heavy Crossbow: picked up, swapped, pierced and won")
 	if check_frost:
 		ok = ok and frost_seen and shatter_seen
 		if frost_seen and shatter_seen:
@@ -587,6 +601,7 @@ func run() -> void:
 		return
 	if args.size() >= 3:
 		check_frost = args[2] == "frost"
+		check_heavy = args[2] == "crossbow"
 		target_kind = {"staff":1,"crossbow":2,"frost":1}.get(args[2],-1)
 		if target_kind < 0:
 			push_error("Unknown weapon variant")
