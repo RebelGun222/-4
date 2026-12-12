@@ -222,9 +222,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if room.cleared:
 			cleared_rooms[Vector2i(floor_number,current)] = true
 		if not s.enemies.is_empty():
-			if s.active > 0 and s.hp <= s.max_hp-20.0:
+			# If the route reaches the last boss healthy, use Darya's brew for
+			# its damage buff instead of waiting for 20 avoidable damage.
+			var use_brew_for_boss: bool = route == 2 and took_brew and brews_used == 0 and floor_number == 3 and room.kind == 3
+			if s.active > 0 and (s.hp <= s.max_hp-20.0 or use_brew_for_boss):
 				key(scene,KEY_Q)
-				if scene.state.active != s.active-1 or not is_equal_approx(scene.state.hp,s.hp+20.0) or scene.state.boost <= 0:
+				if scene.state.active != s.active-1 or not is_equal_approx(scene.state.hp,minf(s.hp+20.0,s.max_hp)) or scene.state.boost <= 0:
 					push_error("Brew consumption/recovery mismatch")
 					return false
 				brews_used += 1

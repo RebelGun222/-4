@@ -847,6 +847,45 @@ func draw_forge_offer() -> void:
 	for index in lines.size():
 		txt(lines[index],panel.position+Vector2(13,26+index*24),16,GOLD if index == 0 and offer.status=="ready" else PALE)
 
+func cache_reward_caption(choice: String) -> String:
+	if choice == "brew":
+		return "Фляга полна" if int(state.active) >= 255 else "До 20 здоровья и +20% урона на 4 с · Q"
+	if int(state.passive) >= 12:
+		return "Оберегов уже 12 · вместо него 1 осколок"
+	return "+4,5% к базовому урону до конца забега"
+
+func draw_cache_cloth(feet: Vector2, taken: bool) -> void:
+	var cloth := PackedVector2Array([
+		feet+Vector2(-39,-17),feet+Vector2(37,-17),
+		feet+Vector2(46,12),feet+Vector2(-45,12),
+	])
+	draw_ellipse_shadow(feet+Vector2(0,6),42.0)
+	draw_colored_polygon(cloth,Color("#543a36") if not taken else Color("#39373a"))
+	cloth.append(cloth[0])
+	draw_polyline(cloth,Color("#937757") if not taken else Color("#665b54"),1.5)
+	for x in [-30.0,-21.0,21.0,30.0]:
+		var center := feet+Vector2(x,-2)
+		draw_colored_polygon(PackedVector2Array([
+			center+Vector2(-3,0),center+Vector2(0,-6),
+			center+Vector2(3,0),center+Vector2(0,6),
+		]),Color("#bc9669") if not taken else Color("#5d5148"))
+	for x in range(-39,40,6):
+		draw_line(feet+Vector2(x,12),feet+Vector2(x,15),Color("#806b50"),1)
+
+func draw_cache_slot(feet: Vector2, choice: String) -> void:
+	var selected: bool = state.get("cache_target") == choice
+	var remedy := choice == "brew"
+	var tint := Color("#9cbdac") if remedy else GOLD
+	for i in range(4):
+		draw_circle(feet-Vector2(0,12),40.0-float(i)*9.0,Color(tint.r,tint.g,tint.b,0.025))
+	icon("brew" if remedy else "amulet",feet-Vector2(0,19),34)
+	var tag := ("Отвар" if remedy else "Оберег") + (" · F" if selected else "")
+	var tag_width := font.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+	var rect := Rect2(feet+Vector2(-52,18),Vector2(104,26))
+	draw_rect(rect,Color("#172326"))
+	draw_rect(rect,tint if selected else Color("#586963"),false,1)
+	txt(tag,feet+Vector2(-tag_width*0.5,36),15,tint if selected else PALE)
+
 func draw_pickup(item: Dictionary) -> void:
 	var p := v(item.p)
 	var kind: int = int(item.kind)
@@ -1238,6 +1277,14 @@ func draw_run() -> void:
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
 	var actors: Array = world_props()
+	var slots = state.get("cache_slots")
+	if slots != null:
+		var taken: bool = bool(state.map[int(state.room)].cache_used)
+		for i in slots.size():
+			var feet := v(slots[i])
+			draw_cache_cloth(feet,taken)
+			if not taken:
+				actors.append({"type":"cache_slot","y":feet.y+12.0,"p":feet,"choice":"charm" if i == 0 else "brew"})
 	if darya_is_present():
 		var darya := v(state.darya_position)
 		actors.append({"type":"darya", "y":darya.y, "p":darya})
@@ -1279,6 +1326,7 @@ func draw_run() -> void:
 			"enemy": draw_enemy(actor.data)
 			"pickup": draw_pickup(actor.data)
 			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
+			"cache_slot": draw_cache_slot(actor.p,actor.choice)
 			"darya":
 				draw_darya(actor.p)
 			"forge_bench": FloodedStreet.forge_bench(self,actor.p,clock)
@@ -1409,6 +1457,11 @@ func watchhouse_note() -> String:
 func hud_note() -> String:
 	var opening := watchhouse_note()
 	if not opening.is_empty(): return opening
+	var cache = state.get("cache_target")
+	if cache != null:
+		if cache == "brew" and int(state.active) >= 255:
+			return "Фляга полна. Можно взять оберег."
+		return "F · %s: %s. Взять можно одно." % ["Отвар" if cache == "brew" else "Оберег",cache_reward_caption(str(cache))]
 	var rupture = state.get("arena_strike")
 	if rupture != null:
 		if rupture.active: return "Печь расколола пол. Готовься к следующему удару."

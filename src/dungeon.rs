@@ -16,11 +16,11 @@ pub fn lower_pier_bridge(rooms:&mut [Room]) {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Room {
     pub x:i32,pub y:i32,pub doors:[i32;4],pub kind:u8,
-    pub visited:bool,pub cleared:bool,pub locked:bool,pub upgraded:bool,
+    pub visited:bool,pub cleared:bool,pub locked:bool,pub upgraded:bool,pub cache_used:bool,
 }
 impl Room {
     fn new(x:i32,y:i32)->Self {
-        Self{x,y,doors:[-1;4],kind:COMBAT,visited:false,cleared:false,locked:false,upgraded:false}
+        Self{x,y,doors:[-1;4],kind:COMBAT,visited:false,cleared:false,locked:false,upgraded:false,cache_used:false}
     }
 }
 #[derive(Clone)]

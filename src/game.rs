@@ -16,6 +16,8 @@ impl V {
 }
 // Directions index the move, so the corresponding entry is at the opposite wall.
 const ROOM_ARRIVALS:[V;4]=[V::new(480.,485.),V::new(115.,333.),V::new(480.,185.),V::new(845.,333.)];
+const CACHE_SLOTS:[V;2]=[V::new(410.,350.),V::new(550.,350.)];
+const CACHE_REACH:f32=42.;
 const JUNCTION_ARRIVAL_CLEARANCE:f32=105.;
 const JUNCTION_SPAWN_SEPARATION:f32=47.;
 const JUNCTION_SPAWN_ALTERNATIVES:[V;4]=[V::new(245.,240.),V::new(345.,240.),V::new(615.,240.),V::new(715.,240.)];
@@ -235,7 +237,8 @@ impl Game {
         self.arena_lanes=if final_arena {ARENA_LANES.to_vec()}else{vec![]};
         self.arena_strike=None;self.arena_turn=0;
         self.message=match kind {
-            TREASURE=>"Кладовая. Подбери оружие клавишей E.",
+            TREASURE if self.map[id].cache_used=>"Кладовая. Припас уже взят; оружие можно заменить.",
+            TREASURE=>"Кладовая. Здесь оставили два припаса. Возьми один.",
             MERCHANT if self.map[id].upgraded=>"Кузнец уже помог на этом этаже.",
             MERCHANT if self.floor == 1 && self.name_fate == "return" => "Кузнец: Дарья дома. С тебя четыре осколка вместо восьми.",
             MERCHANT=>"Кузнец берёт за работу осколки.",
@@ -265,7 +268,6 @@ impl Game {
             self.map[id].cleared=true;
             if kind==TREASURE {
                 let w=self.roll_weapon();self.drop_item(1,V::new(480.,270.),1,Some(w));
-                self.drop_item(2,V::new(420.,310.),1,None);self.drop_item(3,V::new(540.,310.),1,None);
             }
             return
         }
@@ -357,6 +359,39 @@ impl Game {
         if darya_distance <= 65. && darya_distance < smith_distance {Some("darya")}
         else if smith_distance <= 65. {Some("smith")}
         else {None}
+    }
+    pub fn cache_slots(&self) -> Option<[V;2]> {
+        (self.mode=="run" && self.map.get(self.room).is_some_and(|r|r.kind==TREASURE))
+            .then_some(CACHE_SLOTS)
+    }
+    pub fn cache_target(&self) -> Option<&'static str> {
+        let slots=self.cache_slots()?;
+        if self.book_open || self.map[self.room].cache_used {return None}
+        if self.player.sub(slots[0]).len()<CACHE_REACH {Some("charm")}
+        else if self.player.sub(slots[1]).len()<CACHE_REACH {Some("brew")}
+        else {None}
+    }
+    fn take_cache_reward(&mut self, choice:&str) {
+        self.message = match choice {
+            "charm" if self.passive<12 => {
+                self.passive+=1;
+                "Оберег взят. Урон выше до конца забега."
+            }
+            "charm" => {
+                self.loot+=1;
+                "Оберегов достаточно. Взял один осколок."
+            }
+            "brew" if self.active<u8::MAX => {
+                self.active+=1;
+                "Отвар взят. Q — выпить в бою."
+            }
+            "brew" => {
+                self.message="Фляга полна. Можно взять оберег.".into();
+                return
+            }
+            _ => return,
+        }.into();
+        self.map[self.room].cache_used=true;
     }
     fn talk_at_forge(&mut self) {
         match self.forge_speaker() {
@@ -482,7 +517,7 @@ impl Game {
             "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
             "dash"=>self.evade(V::default()),
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
-            "talk_forge"=>self.talk_at_forge(),
+            "talk_forge"=>if let Some(choice)=self.cache_target() {self.take_cache_reward(choice)} else {self.talk_at_forge()},
             "talk_darya"=>self.talk_to_darya(),
             "interact"=>self.interact(),
             _=>{}
@@ -1682,5 +1717,78 @@ mod retry_tests {
         g.finish(true);
         g.command("retry");
         assert_eq!(g.mode,"win");
+    }
+}
+
+#[cfg(test)]
+mod cache_choice_tests {
+    use super::*;
+
+    #[test]
+    fn cache_keeps_weapon_separate_and_never_auto_grabs_a_choice() {
+        let mut g=Game::default();
+        g.command("start:1A");
+        let index=g.map.iter().position(|r|r.kind==TREASURE).unwrap();
+        g.enter(index,V::new(410.,350.));
+        assert_eq!(g.pickups.iter().filter(|p|p.weapon.is_some()).count(),1);
+        assert!(g.pickups.iter().all(|p| p.kind!=2 && p.kind!=3),"Cache options cannot be walk-over drops");
+        g.step(0.02,0.,0.,0.,0.,false);
+        assert_eq!((g.passive,g.active),(0,0));
+        g.player=V::new(480.,270.);
+        let weapon=g.pickups.iter().find_map(|p|p.weapon).unwrap();
+        g.command("interact");
+        assert_eq!(g.weapon,weapon);
+    }
+
+    #[test]
+    fn only_one_cache_reward_and_no_farming_across_revisits() {
+        for (x,expected) in [(410.,(1,0)),(550.,(0,1))] {
+            let mut g=Game::default();
+            g.command("start:AB");
+            let index=g.map.iter().position(|r|r.kind==TREASURE).unwrap();
+            g.enter(index,V::new(480.,450.));
+            g.command("talk_forge");
+            assert_eq!((g.passive,g.active),(0,0));
+            g.player=V::new(x,350.);
+            g.command("talk_forge");
+            assert_eq!((g.passive,g.active),expected,"F near the chosen reward grants it");
+            g.player=V::new(960.-x,350.);
+            g.command("talk_forge");
+            assert_eq!((g.passive,g.active),expected);
+            g.enter(0,V::new(480.,400.));
+            g.enter(index,V::new(960.-x,350.));
+            g.command("talk_forge");
+            assert_eq!((g.passive,g.active),expected,"Returning cannot refill supplies");
+            g.start(0xAB);
+            g.enter(index,V::new(960.-x,350.));
+            g.command("talk_forge");
+            assert_ne!((g.passive,g.active),expected,"Fresh attempt can choose the other reward");
+            assert_eq!(g.passive+g.active,1);
+            g.floor=2;
+            g.new_floor();
+            let next_cache=g.map.iter().position(|r|r.kind==TREASURE).unwrap();
+            g.enter(next_cache,V::new(x,350.));
+            g.command("talk_forge");
+            assert_eq!((g.passive,g.active),(1,1),"Another floor has a fresh cache");
+        }
+    }
+
+    #[test]
+    fn cache_preserves_existing_caps_and_does_not_consume_unusable_brew() {
+        let mut g=Game::default();
+        g.command("start:1A");
+        let index=g.map.iter().position(|r|r.kind==TREASURE).unwrap();
+        g.enter(index,V::new(550.,350.));
+        g.passive=12;
+        g.active=u8::MAX;
+        g.command("talk_forge");
+        assert_eq!(g.active,u8::MAX);
+        assert_eq!(g.loot,0);
+        g.player=V::new(410.,350.);
+        g.command("talk_forge");
+        assert_eq!(g.passive,12);
+        assert_eq!(g.loot,1);
+        g.command("talk_forge");
+        assert_eq!(g.loot,1);
     }
 }
