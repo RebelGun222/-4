@@ -2,6 +2,7 @@ extends Node
 ## Short original feedback. A confirmed state edge plays at most one contact.
 const RATE := 22050
 const GAP := 0.085
+const BASE_DB := -9.0
 signal cued(kind: String)
 var player: AudioStreamPlayer
 var last_contact := -1.0
@@ -11,9 +12,12 @@ var suspended := false
 
 func _ready() -> void:
 	player = AudioStreamPlayer.new()
-	player.volume_db = -9.0
+	player.volume_db = BASE_DB
 	add_child(player)
 	set_process(false)
+
+func set_mix_gain(gain: float) -> void:
+	player.volume_linear = db_to_linear(BASE_DB)*gain
 
 func reset() -> void:
 	pending = ""

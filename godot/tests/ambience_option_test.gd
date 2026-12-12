@@ -12,6 +12,16 @@ func click(scene: Node2D, at: Vector2) -> void:
 		ev.global_position = ev.position
 		root.push_input(ev,true)
 
+func key(code: Key) -> void:
+	for pressed in [true,false]:
+		var ev := InputEventKey.new()
+		ev.physical_keycode = code
+		ev.pressed = pressed
+		root.push_input(ev,true)
+
+func effects_gain(scene, expected: float) -> bool:
+	return is_equal_approx(scene.bell_audio.volume_linear,expected) and is_equal_approx(scene.hit_audio.player.volume_linear,db_to_linear(-9.0)*expected)
+
 func fail(scene: Node, label: String) -> void:
 	scene.queue_free()
 	push_error(label)
@@ -76,11 +86,6 @@ func run() -> void:
 	click(scene,scene.PAUSE_QUIT.get_center())
 	if not scene.confirm_quit: return fail(scene,"Quit click should request confirmation")
 	click(scene,scene.PAUSE_AMBIENCE.get_center())
-	var captures := OS.get_cmdline_user_args()
-	if not captures.is_empty() and DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
-		if root.get_texture().get_image().save_png(captures[0]) != OK:
-			return fail(scene,"Cannot capture the pause window")
 	if scene.ambient_enabled or scene.confirm_quit or not scene.paused or scene.fire_pending:
 		return fail(scene,"Mute click must clear quit confirmation without firing or resuming")
 	click(scene,scene.PAUSE_RESUME.get_center())
@@ -97,20 +102,49 @@ func run() -> void:
 	if not scene.bell_audio.playing or scene.bell_audio.stream_paused:
 		return fail(scene,"Muting ambience muted the Bell")
 	scene.bell_audio.stop()
+	if not "PAUSE_EFFECTS" in scene:
+		return fail(scene,"Missing independent effects volume control")
+	if not effects_gain(scene,1.0):
+		return fail(scene,"A legacy settings file must keep full effects")
+	var game_before: String = str(scene.core.snapshot())
+	key(KEY_M)
+	if not effects_gain(scene,1.0):
+		return fail(scene,"M must not change sound from the active run")
+	scene.toggle_pause()
+	click(scene,scene.PAUSE_QUIT.get_center())
+	click(scene,scene.PAUSE_EFFECTS.get_center())
+	if not effects_gain(scene,0.7) or scene.confirm_quit or not scene.paused or scene.fire_pending:
+		return fail(scene,"Effects click must reduce hit and Bell volume without firing or exiting")
+	var captures := OS.get_cmdline_user_args()
+	if not captures.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		if root.get_texture().get_image().save_png(captures[0]) != OK:
+			return fail(scene,"Cannot capture the pause window")
+	key(KEY_F1)
+	key(KEY_M)
+	if not scene.controls_open or not effects_gain(scene,0.7):
+		return fail(scene,"M must not change sound while the controls sheet is open")
+	key(KEY_ESCAPE)
+	key(KEY_M)
+	if not effects_gain(scene,0.4):
+		return fail(scene,"Pause M must step to 40%")
+	key(KEY_M)
+	if not effects_gain(scene,0.0) or not channel.stream_paused or game_before != str(scene.core.snapshot()):
+		return fail(scene,"Mute effects must preserve the separate ambient choice and frozen game")
 	if FileAccess.get_file_as_bytes(meta) != old_save:
 		return fail(scene,"Toggling ambience overwrote progression save")
 	scene.queue_free()
 	await create_timer(0.20).timeout
 	scene = make_scene(meta,prefs)
-	if scene.ambient_enabled:
-		return fail(scene,"Mute preference did not survive reopening")
+	if scene.ambient_enabled or not effects_gain(scene,0.0):
+		return fail(scene,"Both muted preferences should survive reopening")
 	scene.core.command("start:1A")
 	scene.refresh()
 	await create_timer(0.15).timeout
 	scene.toggle_pause()
 	click(scene,scene.PAUSE_AMBIENCE.get_center())
-	if not scene.ambient_enabled or not scene.paused:
-		return fail(scene,"Second click should enable ambience without closing pause")
+	if not scene.ambient_enabled or not scene.paused or not effects_gain(scene,0.0):
+		return fail(scene,"Second click should enable ambience only without closing pause")
 	var escape := InputEventKey.new()
 	escape.physical_keycode = KEY_ESCAPE
 	escape.pressed = true
@@ -119,16 +153,22 @@ func run() -> void:
 	escape.pressed = false
 	root.push_input(escape,true)
 	channel = scene.floor_ambience.players[scene.floor_ambience.active] as AudioStreamPlayer
-	if scene.paused or scene.fire_pending or channel.stream_paused:
-		return fail(scene,"Esc should restore the bed after re-enabling without firing")
+	if scene.paused or scene.fire_pending or channel.stream_paused or not effects_gain(scene,0.0):
+		return fail(scene,"Esc should restore the bed, keep effects muted and not fire")
+	scene.toggle_pause()
+	key(KEY_M)
+	if not effects_gain(scene,1.0):
+		return fail(scene,"Effects must wrap to full at the next step")
+	scene.floor_ambience.sync(0)
 	scene.queue_free()
 	await create_timer(0.20).timeout
 	data.clear()
 	data.set_value("sound","ambient","garbage")
+	data.set_value("sound","effects",615)
 	data.save(prefs)
 	scene = make_scene(meta,prefs)
-	if not scene.ambient_enabled:
-		return fail(scene,"Malformed preference should default on")
+	if not scene.ambient_enabled or not effects_gain(scene,1.0):
+		return fail(scene,"Malformed preferences should default on")
 	scene.queue_free()
 	await process_frame
 	var blocked := "user://floor-option-dir-" + token
@@ -141,12 +181,13 @@ func run() -> void:
 	scene.refresh()
 	scene.toggle_pause()
 	click(scene,scene.PAUSE_AMBIENCE.get_center())
-	if scene.ambient_enabled or not scene.audio_preference_error:
+	click(scene,scene.PAUSE_EFFECTS.get_center())
+	if scene.ambient_enabled or not effects_gain(scene,0.7) or not scene.audio_preference_error:
 		return fail(scene,"Failed save should change only the current session and report it")
 	scene.floor_ambience.sync(0)
 	scene.queue_free()
 	for path in [meta,prefs,blocked]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await create_timer(0.20).timeout
-	print("Ambient option: actual mute/resume/quit clicks, Esc, persistence and independent Bell verified")
+	print("Audio options: separate ambience and effects, levels, modal isolation, pause clicks and persistence verified")
 	quit(0)

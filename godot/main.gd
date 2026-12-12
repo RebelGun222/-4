@@ -66,9 +66,12 @@ var suppress_fire := false
 const MENU_ACTION := Rect2(414,379,250,45)
 const HUB_ACTION := Rect2(67,434,328,58)
 const NAME_HEARTH := Vector2(480,400)
-const PAUSE_RESUME := Rect2(340,280,280,46)
-const PAUSE_AMBIENCE := Rect2(340,342,280,40)
-const PAUSE_CONTROLS := Rect2(340,397,280,41)
+const PAUSE_PANEL := Rect2(298,169,364,368)
+const PAUSE_RESUME := Rect2(340,243,280,44)
+const PAUSE_AMBIENCE := Rect2(340,300,280,40)
+const PAUSE_EFFECTS := Rect2(340,350,280,40)
+const PAUSE_CONTROLS := Rect2(340,401,280,41)
+const EFFECTS_LEVELS := [100,70,40,0]
 const PAUSE_QUIT := Rect2(340,453,280,46)
 const CONTROLS_BACK := Rect2(340,502,280,43)
 const CONTROLS_PANEL := Rect2(220,118,520,451)
@@ -98,6 +101,7 @@ var enable_hit_audio_in_headless := false
 var hit_audio_enabled := true
 var hit_audio: HitAudio
 var ambient_enabled := true
+var effects_level := 100
 var audio_preferences_path := "user://audio.cfg"
 var audio_preference_error := false
 
@@ -164,14 +168,34 @@ func load_audio_preferences() -> void:
 	if cfg.load(audio_preferences_path) != OK: return
 	var enabled = cfg.get_value("sound","ambient",true)
 	ambient_enabled = enabled if enabled is bool else true
+	var stored = cfg.get_value("sound","effects",100)
+	effects_level = int(stored) if stored is int and stored in EFFECTS_LEVELS else 100
+	apply_effects_gain()
 
 func toggle_ambient_preference() -> void:
 	ambient_enabled = not ambient_enabled
 	apply_ambient_pause()
+	save_audio_preferences()
+
+func cycle_effects_preference() -> void:
+	var step := EFFECTS_LEVELS.find(effects_level)
+	effects_level = EFFECTS_LEVELS[(step+1)%EFFECTS_LEVELS.size()]
+	apply_effects_gain()
+	save_audio_preferences()
+	queue_redraw()
+
+func save_audio_preferences() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(audio_preferences_path)
 	cfg.set_value("sound","ambient",ambient_enabled)
+	cfg.set_value("sound","effects",effects_level)
 	audio_preference_error = cfg.save(audio_preferences_path) != OK
 	confirm_quit = false
+
+func apply_effects_gain() -> void:
+	var gain := float(effects_level)*0.01
+	bell_audio.volume_linear = gain
+	hit_audio.set_mix_gain(gain)
 
 func apply_ambient_pause() -> void:
 	floor_ambience.suspend(paused or not ambient_enabled)
@@ -285,6 +309,8 @@ func _input(event: InputEvent) -> void:
 			else: confirm_quit=true
 		elif PAUSE_AMBIENCE.has_point(mouse):
 			toggle_ambient_preference()
+		elif PAUSE_EFFECTS.has_point(mouse):
+			cycle_effects_preference()
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
 		queue_redraw()
@@ -345,7 +371,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if controls_open: set_controls_open(false)
 		else: toggle_pause()
 		return
-	if paused: return
+	if paused:
+		if not controls_open and event.physical_keycode == KEY_M:
+			cycle_effects_preference()
+		return
 	var action := ""
 	match event.physical_keycode:
 		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
@@ -1468,11 +1497,12 @@ func draw_pause() -> void:
 	if controls_open:
 		draw_controls_card()
 		return
-	draw_rect(Rect2(298,207,364,330),Color("#211b2a"))
-	draw_rect(Rect2(298,207,364,330),GOLD,false,2)
-	txt("ПАУЗА",Vector2(425,257),27,GOLD)
+	draw_rect(PAUSE_PANEL,Color("#211b2a"))
+	draw_rect(PAUSE_PANEL,GOLD,false,2)
+	txt("ПАУЗА",Vector2(425,220),27,GOLD)
 	draw_menu_button(PAUSE_RESUME,"Продолжить · Esc")
 	draw_menu_button(PAUSE_AMBIENCE,"Звуки окружения: %s" % ("вкл." if ambient_enabled else "выкл."))
+	draw_menu_button(PAUSE_EFFECTS,"Эффекты: %d%% · M" % effects_level)
 	draw_menu_button(PAUSE_CONTROLS,"Управление · F1")
 	draw_menu_button(PAUSE_QUIT,"Подтвердить выход" if confirm_quit else "Выйти из игры")
 	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,520),14,PALE)
