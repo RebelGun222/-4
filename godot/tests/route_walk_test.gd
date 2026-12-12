@@ -12,6 +12,9 @@ func key(scene, code: int) -> void:
 	scene._unhandled_key_input(event)
 
 func walk(scene, directions: Array, expected: Array) -> bool:
+	if not scene.has_method("detour_clue"):
+		push_error("The detour needs an optional environmental clue")
+		return false
 	for i in directions.size():
 		var reached := false
 		for tick in 5400:
@@ -42,6 +45,9 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 					await RenderingServer.frame_post_draw
 					var path := OS.get_cmdline_user_args()[junction_flag+1].path_join(str(s.name_fate)+"-junction.png")
 					if root.get_texture().get_image().save_png(path) != OK: return false
+				if id not in [1,2] and scene.has_method("detour_clue") and not scene.detour_clue().is_empty():
+					push_error("Detour clues must not leak onto the short route or junction")
+					return false
 				if id in [1,2] and not bool(s.map[id].cleared):
 					var role := "canopy" if id == 1 else "yard"
 					var title := "Соляной навес" if id == 1 else "Размытый двор"
@@ -56,6 +62,9 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 					var bounds: Rect2 = vista.get("bounds",Rect2())
 					if int(vista.get("cell",-1)) != expected_cell or bounds.size.x < 800.0 or bounds.end.y > 108.0 or bounds.intersects(Rect2(38,108,884,450)):
 						push_error("Landmark cell/placement must match live room and end above the rail")
+						return false
+					if not scene.has_method("detour_clue") or scene.detour_clue().is_empty() or not scene.detour_clue_note().is_empty():
+						push_error("Every detour room needs a physical clue that stays quiet in battle")
 						return false
 					var flag := OS.get_cmdline_user_args().find("--capture-detour")
 					if flag >= 0 and not scene.has_meta(role):
@@ -82,6 +91,32 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 					var path := OS.get_cmdline_user_args()[capture+1].path_join(str(s.name_fate)+"-exit.png")
 					if root.get_texture().get_image().save_png(path) != OK: return false
 			var target: Vector2 = EDGE[directions[i]]
+			if OS.get_cmdline_user_args().has("--visit-marks") and bool(s.map[int(s.room)].cleared):
+				var clue: Dictionary = scene.detour_clue()
+				if not clue.is_empty():
+					var role: String = clue.role
+					var note: String = scene.detour_clue_note()
+					var point: Vector2 = clue.point
+					var distance := p.distance_to(point)
+					if distance > 100.0 and not note.is_empty():
+						push_error("Clue text leaked out of reading range")
+						return false
+					if not scene.has_meta("read_"+role):
+						if distance > 46.0:
+							target = point
+						else:
+							var expected_note := "фонарь" if role == "canopy" else ("копоть" if s.name_fate=="burn" else "Стучи дважды")
+							if not expected_note in note or scene.hud_note() != note or scene.font.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x > 870.0:
+								push_error("Historical clue missing, mismatched or clipped: "+note)
+								return false
+							scene.set_meta("read_"+role,true)
+							var flag := OS.get_cmdline_user_args().find("--capture-detour")
+							if flag >= 0:
+								scene.queue_redraw()
+								await process_frame
+								await RenderingServer.frame_post_draw
+								var path := OS.get_cmdline_user_args()[flag+1].path_join(str(s.name_fate)+"-clue-"+role+".png")
+								if root.get_texture().get_image().save_png(path) != OK: return false
 			var motion := p.direction_to(target)
 			var attack := false
 			if not s.enemies.is_empty():
@@ -139,10 +174,17 @@ func run() -> void:
 			push_error("The watchhouse must remain playable without choosing a name fate")
 			quit(1)
 			return
+		if OS.get_cmdline_user_args().has("--visit-marks"):
+			if scene.has_meta("read_canopy") != (not shortcut) or scene.has_meta("read_yard") != (not shortcut):
+				push_error("Both clues must be reachable on the detour and absent on the shortcut")
+				quit(1)
+				return
 		print("Seed 1A, ",scene.state.name_fate,": fought, walked rooms ",rooms," with ordinary movement; HP ",scene.state.hp)
 		scene.floor_ambience.sync(0)
 		scene.queue_free()
 		await process_frame
 	await create_timer(0.18).timeout
+	if OS.get_cmdline_user_args().has("--visit-marks"):
+		print("Detour clues: read both after combat, changed with name, absent on shortcut")
 	print("Detour vistas: two landmarks, three routes, normal combat and movement")
 	quit(0)

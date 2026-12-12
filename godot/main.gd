@@ -6,6 +6,7 @@ const DeepDressing = preload("res://deep_dressing.gd")
 const EmberBrazier = preload("res://ember_brazier.gd")
 const FloorTrap = preload("res://floor_trap.gd")
 const FinalArena = preload("res://final_arena.gd")
+const DetourStory = preload("res://detour_story.gd")
 const FurnaceStory = preload("res://furnace_story.gd")
 const BellRing = preload("res://bell_ring.gd")
 const FloorAmbience = preload("res://floor_ambience.gd")
@@ -1290,6 +1291,12 @@ func detour_vista() -> Dictionary:
 	if not uses_flooded_art() or state.get("mode") != "run": return {}
 	return FloodedStreet.detour_vista(str(state.get("detour_room","")))
 
+func detour_clue() -> Dictionary:
+	return DetourStory.clue(state)
+
+func detour_clue_note() -> String:
+	return DetourStory.note(state)
+
 func furnace_trace_anchor() -> Variant:
 	return FurnaceStory.anchor(state)
 
@@ -1308,6 +1315,9 @@ func draw_run() -> void:
 	draw_floor()
 	for dressing in deep_room_dressing():
 		DeepDressing.draw_piece(self,dressing)
+	var relic := detour_clue()
+	if not relic.is_empty():
+		DetourStory.draw_relic(self,relic,not detour_clue_note().is_empty())
 	var trace = furnace_trace_anchor()
 	if trace != null:
 		FurnaceStory.draw_trace(self,int(state.floor),trace,not furnace_trace_note().is_empty())
@@ -1558,6 +1568,8 @@ func hud_note() -> String:
 		var ring = enemy.get("ring")
 		if ring != null:
 			return "Звон стихает. Колокол на миг замер." if ring.active else "Колокол звенит. В центр или за внешнюю черту."
+	var relic := detour_clue_note()
+	if not relic.is_empty(): return relic
 	var trace := furnace_trace_note()
 	if not trace.is_empty(): return trace
 	var note := str(state.get("message",""))

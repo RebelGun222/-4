@@ -82,6 +82,7 @@ jobs:
           for scene in art arena_hud floor_art first_impression name_book forge_walk route_walk ranged_tell melee_tell ferryman drowned_foes floor_guard bell_audio sluice_charge salt_foes undercroft_foes name_epilogue floor_ambience ambience_option hit_audio controls_help map_code cache_choice; do
             "$engine" --headless --path godot --script "res://tests/${scene}_test.gd"
           done
+          "$engine" --headless --path godot --script res://tests/route_walk_test.gd -- --visit-marks
           "$engine" --headless --path godot --script res://tests/ambience_option_test.gd -- --quit-confirmation | grep -F "Pause quit confirmation reached second click"
           "$engine" --headless --path godot --script res://tests/ambience_option_test.gd -- --window-close | grep -F "Native close signal reached the viewport"
           for scene in arena_preview furnace; do
