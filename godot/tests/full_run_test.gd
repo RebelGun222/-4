@@ -174,6 +174,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ash_tells := {}
 	var salt_tells := {}
 	var sluice_phases := {}
+	var heard_sluice: Array[String] = []
+	scene.sluice_audio.cued.connect(func(cue: String): heard_sluice.append(cue))
 	var counters := 0
 	var saw_bell_warning := false
 	var saw_bell_impact := false
@@ -617,7 +619,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		ok=ok and saw_bell_armed and saw_echo_warning and saw_echo_impact
 		if saw_echo_impact: print("Live Bell echo: two warnings, two strikes, and victory")
 	if check_counter:
-		ok = ok and counters > 0
+		ok = ok and counters > 0 and heard_sluice.slice(0,2)==["warning","rush"]
+		if ok: print("Live Sluice audio: wooden warning and water release in step with the charge")
 		if counters > 0: print("Live Sluice counter: ordinary attacks landed in recovery, run completed")
 	if check_traps:
 		var saw_all := trap_phases.size() == 3 and trap_phases.values().all(func(phases): return phases.size() == 3)
@@ -662,6 +665,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if route == 2: key(scene,KEY_ENTER)
 		else: click(scene,scene.menu_action_rect().get_center())
 		ok = scene.state.mode == "hub" and scene.state.bank == s.bank and not scene.fire_pending
+	scene.sluice_audio.stop()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(scene.save_path))
 	root.remove_child(scene)
 	scene.queue_free()
