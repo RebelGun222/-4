@@ -300,6 +300,18 @@ try {
     Send-Key 0x1b # Resume the first fight, then let enemies finish the run.
     Save-Frame '12c-defeat'
     Assert-Color '12c-defeat' 90 393 @(45,37,48) 55
+    $defeatImage=[Drawing.Bitmap]::new((Join-Path $out '12c-defeat.png'))
+    $defeatInk=0
+    try {
+        for ($y=264;$y -lt 285;$y++) {
+            for ($x=82;$x -lt 405;$x++) {
+                $p=$defeatImage.GetPixel($x,$y)
+                if ($p.R -gt 185 -and $p.R-$p.G -gt 44 -and $p.G-$p.B -gt 16) { $defeatInk++ }
+            }
+        }
+    } finally { $defeatImage.Dispose() }
+    if ($defeatInk -lt 24) { throw "Live defeat did not draw the damage source ($defeatInk pixels)" }
+    Write-Output 'WIN_WINDOW_STAGE: real defeat drew the cause above results'
     Send-Click 220 403 # Retry the same seed from the defeat report.
     Save-Frame '12d-defeat-retry'
     Assert-Color '12d-defeat-retry' 35 30 @(21,28,34)

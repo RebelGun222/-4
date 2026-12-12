@@ -2139,23 +2139,41 @@ func draw_epilogue(ending: Dictionary) -> void:
 func defeat_seed_line() -> String:
 	return "Код карты   %s" % str(state.get("seed_text",""))
 
+func defeat_feedback(result: Dictionary) -> Array[String]:
+	if result.get("mode")!="dead": return []
+	match result.get("defeat_cause"):
+		"melee": return ["Ближний удар", "В следующий раз выйди за край отмеченной дуги."]
+		"projectile": return ["Вражеский снаряд", "Уходи поперёк линии выстрела, а не вдоль неё."]
+		"sluice_rush": return ["Рывок Сторожа", "Шагни за край полосы и бей, пока Сторож замер."]
+		"bell_ring": return ["Первый звон Колокола", "Войди в центр кольца или уйди за внешний край."]
+		"bell_echo": return ["Второй звон Колокола", "На втором звоне центр опасен. Выйди из круга."]
+		"furnace_fissure": return ["Разлом Печи", "Пережди удар на светлой соляной полосе."]
+		"floor_trap": return ["Напольная ловушка", "Уйди за край круга, пока он только загорается."]
+		"mixed": return ["Несколько попаданий разом", "Рывком выйди из отмеченных зон до удара."]
+	return []
+
 func draw_defeat() -> void:
 	FloodedStreet.title_backdrop(self)
 	draw_rect(Rect2(0,-32,960,704),Color(0.06,0.09,0.11,0.24))
-	var panel := Rect2(58,111,604,354)
+	var panel := Rect2(58,111,604,375)
 	draw_rect(panel,Color(0.043,0.074,0.085,0.96))
 	draw_rect(panel,Color("#667574"),false,1.0)
 	draw_line(Vector2(82,155),Vector2(133,155),Color("#c67f69"),2)
 	txt("ЗАБЕГ ОКОНЧЕН",Vector2(147,160),15,Color("#d19a88"))
 	txt("Ты пал",Vector2(82,224),47,PALE)
 	var report := run_result_lines(state)
-	txt(report[0],Vector2(82,257),18,GOLD)
-	txt(report[1],Vector2(82,284),18,PALE)
-	draw_line(Vector2(82,302),Vector2(636,302),Color("#4c6060"),1)
+	var feedback := defeat_feedback(state)
+	if not feedback.is_empty():
+		txt(feedback[0],Vector2(82,250),18,Color("#f1ac90"))
+	txt(report[0],Vector2(82,274),18,GOLD)
+	txt(report[1],Vector2(82,298),18,PALE)
+	draw_line(Vector2(82,308),Vector2(636,308),Color("#4c6060"),1)
 	txt(defeat_seed_line(),Vector2(82,330),18,PALE)
 	draw_menu_button(DEFEAT_RETRY,"Повторить карту · T")
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
-	txt("Повтор начнётся у очага. Собранные осколки останутся.",Vector2(82,434),17,Color("#b6c0b8"))
+	if not feedback.is_empty():
+		txt(feedback[1],Vector2(82,434),17,PALE)
+	txt("Повтор начнётся у очага. Собранные осколки останутся.",Vector2(82,460),17,Color("#b6c0b8"))
 	var frame: int = Art.progress_frame("ferryman","death",(clock-mode_started)/1.1)
 	Art.anim(self,"ferryman","death",frame,Vector2(775,389),Vector2(200,200))
 

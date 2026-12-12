@@ -217,10 +217,17 @@ pub struct EmberOffer {
 #[derive(Serialize)]
 pub struct HearthShelter {pub center:V,pub radius:f32}
 
+#[derive(Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DamageCause {
+    Melee, Projectile, SluiceRush, BellRing, BellEcho, FurnaceFissure, FloorTrap, Mixed,
+}
+
 #[derive(Serialize)]
 pub struct Game {
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
     pub bank:i32,pub loot:i32,pub result_award:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
+    defeat_cause:Option<DamageCause>,
     pub ammo:u8,pub reload:f32,pub attack:f32,pub invuln:f32,pub enemies:Vec<Enemy>,pub shots:Vec<Shot>,
     pub crates:Vec<CrateObj>,pub traps:Vec<V>,pub pickups:Vec<Pickup>,pub hits:Vec<Hit>,pub cover_hits:Vec<V>,
     pub time:f32,pub message:String,pub next_enemy_id:u32,pub aim:V,pub swing:f32,pub boost:f32,pub dash:f32,
@@ -239,7 +246,7 @@ pub struct Game {
 impl Default for Game {
     fn default()->Self {
         Self{mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
-            bank:0,loot:0,result_award:0,rank:0,keys:0,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
+            bank:0,loot:0,result_award:0,rank:0,keys:0,defeat_cause:None,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],cover_hits:vec![],time:0.,
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
@@ -762,6 +769,16 @@ impl Game {
             self.attack=w.cooldown;self.attacking=true;self.pending_attack=true;self.attack_phase=0.;self.attack_aim=self.aim;
         }
         let mut hurt=0.;
+        let mut damage_cause=None;
+        let mut take_hit=|amount:f32, cause:DamageCause| {
+            if amount<=0. {return}
+            hurt+=amount;
+            damage_cause=match damage_cause {
+                None=>Some(cause),
+                Some(first) if first==cause=>Some(first),
+                Some(_)=>Some(DamageCause::Mixed),
+            };
+        };
         for e in &mut self.enemies {
             if sheltered {break}
             if e.hp<=0. {continue}
@@ -777,7 +794,7 @@ impl Game {
                     ChargePhase::Rush => {
                         let next=charge.origin.add(charge.end.sub(charge.origin),1.-charge.remaining/charge.duration);
                         if !charge.hit_player&&charge.reaches(self.player,e.p,next) {
-                            hurt+=10.;charge.hit_player=true;
+                            take_hit(10.,DamageCause::SluiceRush);charge.hit_player=true;
                         }
                         e.p=next;
                         if charge.remaining<=0. {charge.advance(ChargePhase::Recovery,0.55);}
@@ -794,7 +811,10 @@ impl Game {
                     if ring.active {
                         if ring.echo_armed {ring.begin_echo();} else {e.ring=None;}
                     } else {
-                        if ring.contains(self.player) {hurt+=if ring.echo {8.}else{10.};}
+                        if ring.contains(self.player) {
+                            let (damage,cause)=if ring.echo {(8.,DamageCause::BellEcho)}else{(10.,DamageCause::BellRing)};
+                            take_hit(damage,cause);
+                        }
                         ring.active=true;ring.duration=0.32;ring.remaining=0.32;
                     }
                 }
@@ -813,7 +833,7 @@ impl Game {
                 mark.remaining-=dt;
                 if mark.remaining<=0. {
                     if Self::in_attack_sector(self.player.sub(mark.origin),mark.aim,mark.radius,mark.half) {
-                        hurt+=if e.kind==2 {10.}else{7.};
+                        take_hit(if e.kind==2 {10.}else{7.},DamageCause::Melee);
                     }
                     e.melee=None;
                 }
@@ -883,7 +903,7 @@ impl Game {
                     self.crates[i].hp-=s.damage;
                     self.cover_hits.push(old.add(s.p.sub(old),t));
                     s.life=0.;
-                }else if hero.is_some() {hurt+=s.damage;s.life=0.;}
+                }else if hero.is_some() {take_hit(s.damage,DamageCause::Projectile);s.life=0.;}
             }else if !matches!(s.flight,BoltFlight::Normal) {
                 Self::heavy_contacts(s,old,&mut self.enemies,&mut self.crates,&mut self.hits);
             }else{
@@ -921,7 +941,7 @@ impl Game {
                 if mark.remaining<=0. {
                     if mark.active { self.arena_strike=None; }
                     else {
-                        if mark.segments.iter().any(|r|r.contains(self.player)) {hurt+=12.;}
+                        if mark.segments.iter().any(|r|r.contains(self.player)) {take_hit(12.,DamageCause::FurnaceFissure);}
                         mark.active=true;mark.duration=0.36;mark.remaining=mark.duration;
                     }
                 }
@@ -939,9 +959,12 @@ impl Game {
         self.crates.retain(|c|c.hp>0.);
         for p in destroyed {self.drop_item(0,p,1,None);}
         if let Some(trap)=self.floor_trap() {
-            if trap.phase==FloorTrapPhase::Active&&self.traps.iter().any(|t|t.sub(self.player).len()<trap.radius) {hurt+=7.;}
+            if trap.phase==FloorTrapPhase::Active&&self.traps.iter().any(|t|t.sub(self.player).len()<trap.radius) {take_hit(7.,DamageCause::FloorTrap);}
         }
-        if hurt>0.&&self.invuln<=0. {self.hp-=hurt.min(12.);self.invuln=1.0;}
+        if hurt>0.&&self.invuln<=0. {
+            self.hp-=hurt.min(12.);self.invuln=1.0;
+            if self.hp<=0. {self.defeat_cause=damage_cause;}
+        }
         if self.hp<=0. {self.hp=0.;self.finish(false);return}
         if self.enemies.is_empty()&&!self.map[self.room].cleared {
             self.map[self.room].cleared=true;
@@ -2737,5 +2760,102 @@ mod expanded_topology_audit {
         }
         assert_eq!(checked, 1179);
         println!("topology: 131 seed codes x 3 fates x 3 floors = {checked} checked; shop and boss require no key");
+    }
+}
+
+#[cfg(test)]
+mod defeat_cause_tests {
+    use super::*;
+
+    fn fresh() -> Game {
+        let mut game=Game::default();
+        game.command("start:1A");
+        game.hearth_standoff=false;
+        game.player=V::new(480.,360.);
+        game.hp=1.;
+        game.enemies.clear();
+        game.crates.clear();
+        game.traps.clear();
+        game
+    }
+    fn projectile(g:&mut Game) {
+        g.shots.push(Shot{clip:"enemy_fire",p:g.player,v:V::new(215.,0.),life:1.,damage:6.,hostile:true,
+            slow:false,knockback:0.,flight:BoltFlight::Normal});
+    }
+    fn cause(g:&Game)->serde_json::Value {
+        serde_json::to_value(crate::make_snapshot(g)).unwrap()["defeat_cause"].clone()
+    }
+
+    #[test]
+    fn actual_lethal_attacks_name_the_right_source() {
+        for kind in ["melee","projectile","sluice_rush","bell_ring","bell_echo","furnace_fissure","floor_trap","mixed"] {
+            let mut g=fresh();
+            match kind {
+                "melee" => {
+                    g.spawn(0,V::new(455.,360.));
+                    g.enemies[0].melee=Some(MeleeWindup{remaining:0.005,duration:0.34,origin:V::new(455.,360.),
+                        aim:V::new(1.,0.),radius:42.,half:0.82});
+                }
+                "projectile" => projectile(&mut g),
+                "sluice_rush" => {
+                    let p=V::new(450.,360.);
+                    g.spawn(2,p);
+                    let mut charge=SluiceCharge::new(p,V::new(1.,0.)).unwrap();
+                    charge.advance(ChargePhase::Rush,0.30);
+                    g.player=p.add(V::new(1.,0.),4.);
+                    g.enemies[0].charge=Some(charge);
+                }
+                "bell_ring" | "bell_echo" => {
+                    let p=if kind=="bell_ring" {V::new(380.,360.)}else{V::new(438.,360.)};
+                    g.spawn(2,p);
+                    let mut ring=BellRing::new(p,g.player);
+                    if kind=="bell_echo" {ring.begin_echo();}
+                    ring.remaining=0.005;
+                    g.enemies[0].ring=Some(ring);
+                }
+                "furnace_fissure" => {
+                    g.spawn(3,V::new(480.,540.));
+                    let mut strike=ArenaStrike::new(false,g.player,true);
+                    strike.remaining=0.005;
+                    assert!(strike.segments.iter().any(|r|r.contains(g.player)));
+                    g.arena_strike=Some(strike);
+                }
+                "floor_trap" | "mixed" => {
+                    g.traps.push(g.player);
+                    g.time=1.6;
+                    if kind=="mixed" {projectile(&mut g);}
+                }
+                _ => unreachable!(),
+            }
+            assert!(cause(&g).is_null());
+            g.step(0.01,0.,0.,480.,360.,false);
+            assert_eq!((g.mode.as_str(),g.hp),("dead",0.),"{kind}");
+            assert_eq!(cause(&g),kind);
+            g.step(0.01,1.,0.,480.,360.,false);
+            assert_eq!(cause(&g),kind,"death must remain stable");
+            g.command("retry");
+            assert_eq!(g.mode,"run");
+            assert!(cause(&g).is_null(),"retry must clear death cause");
+        }
+    }
+
+    #[test]
+    fn blocked_hits_and_nonlethal_hits_are_not_a_defeat() {
+        let mut g=fresh();
+        g.invuln=0.5;
+        projectile(&mut g);
+        g.step(0.01,0.,0.,480.,360.,false);
+        assert_eq!(g.hp,1.);
+        assert!(cause(&g).is_null());
+        g.invuln=0.;
+        g.hp=20.;
+        projectile(&mut g); projectile(&mut g);
+        g.traps.push(g.player);
+        g.time=1.6;
+        g.step(0.01,0.,0.,480.,360.,false);
+        assert_eq!(g.hp,8.,"same total damage, still capped at 12");
+        assert!(cause(&g).is_null());
+        g.finish(true);
+        assert!(cause(&g).is_null());
     }
 }
