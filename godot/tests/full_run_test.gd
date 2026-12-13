@@ -893,7 +893,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 								push_error("Forge must offer the exact faster interval")
 								return false
 							key(scene,KEY_G if tempo_choice else KEY_E)
-							if s.weapon.tier < 3 and s.loot+s.bank >= s.merchant_cost:
+							if s.weapon.tier < 3 and s.loot >= s.merchant_cost:
 								var remaining: float = scene.state.loot+scene.state.bank
 								var agrees: bool = is_equal_approx(float(scene.state.weapon.cooldown),float(quote.interval_tuned)) and scene.state.weapon.damage==s.weapon.damage if tempo_choice else is_equal_approx(float(scene.state.current_damage),float(quote.after))
 								if not agrees or scene.state.smith_offer.status!="done":

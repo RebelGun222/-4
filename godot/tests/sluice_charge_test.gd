@@ -35,7 +35,7 @@ func run() -> void:
 	if scene.guard_pose("gatekeeper",guard,{}).clip != "hurt":
 		return fail(scene,"Missing exposed recovery pose")
 	var title_width: float = scene.font.get_string_size("Контрудар +25%",HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
-	if title_width+157.0+10.0>scene.FINAL_BOSS_PANEL.size.x:
+	if title_width+157.0+10.0>scene.overlay.boss_panel(Rect2(0,0,960,704)).size.x:
 		return fail(scene,"Counter hint overflows boss HUD")
 	if not scene.has_method("update_sluice_audio"):
 		return fail(scene,"Missing charge audio tied to real phase transitions")

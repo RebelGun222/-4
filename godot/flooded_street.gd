@@ -41,7 +41,7 @@ static func watchhouse_light_profile() -> GradientTexture2D:
 	return watchhouse_glow
 
 static func draw_watchhouse_light(canvas: CanvasItem, view: Dictionary) -> void:
-	canvas.draw_rect(DECK_RECT,Color(0.018,0.047,0.071,0.23))
+	canvas.draw_rect(Rect2(24,38,912,550),Color(0.018,0.047,0.071,0.18))
 	canvas.draw_texture_rect(watchhouse_light_profile(),view.pool,false,Color(1,1,1,float(view.pulse)))
 
 static func behind_deck(canvas: CanvasItem, clock: float, vista: Texture2D = WATER) -> void:
@@ -131,10 +131,10 @@ static func draw_sluice_vista(canvas: CanvasItem, clock: float, lift: float) -> 
 
 static func sluice_spill(canvas: CanvasItem) -> void:
 	# One light in the backdrop, not a second active hazard on the deck.
-	canvas.draw_set_transform(Vector2(480,125),0.0,Vector2(1.0,0.55))
+	preload("res://room_view.gd").pose(canvas,Vector2(480,125),0.0,Vector2(1.0,0.55))
 	for i in 6:
 		canvas.draw_circle(Vector2.ZERO,65.0-float(i)*8.0,Color(0.79,0.49,0.25,0.018+float(i)*0.003))
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 
 static func detour_vista(role: String) -> Dictionary:
 	match role:
@@ -160,10 +160,10 @@ static func detour_spill(canvas: CanvasItem, cell: int) -> void:
 	# Subtle reflection on walkable timber, not a mark, opening or collision.
 	var origin := Vector2(306,156) if cell==0 else Vector2(667,161)
 	var tint := Color("#80a2ae") if cell==0 else Color("#c88140")
-	canvas.draw_set_transform(origin,0.0,Vector2(1.0,0.64))
+	preload("res://room_view.gd").pose(canvas,origin,0.0,Vector2(1.0,0.64))
 	for i in 8:
 		canvas.draw_circle(Vector2.ZERO,94.0-i*9.5,Color(tint,0.019+i*0.003))
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 
 static func deck_texture(role: String) -> Texture2D:
 	match role:
@@ -187,14 +187,14 @@ static func deck(canvas: CanvasItem, finish: Color, window_reflection: bool = tr
 		canvas.draw_circle(lamp,106.0-float(j)*12.0,Color(0.87,0.48,0.21,0.018+float(j)*0.003))
 
 static func rail(canvas: CanvasItem, center: Vector2, width: float, thickness: float, angle: float) -> void:
-	canvas.draw_set_transform(center,angle)
+	preload("res://room_view.gd").pose(canvas,center,angle)
 	var bed := Rect2(-width*0.5,-thickness*0.5,width,thickness)
 	canvas.draw_rect(bed,Color("#26383c"))
 	canvas.draw_line(bed.position,bed.position+Vector2(width,0),Color("#566869"),2)
 	canvas.draw_line(bed.end-Vector2(width,0),bed.end,Color("#111d21"),5)
 	canvas.draw_rect(Rect2(-4,bed.position.y+2,8,thickness-6),Color("#1a292c"))
 	canvas.draw_circle(Vector2(0,bed.position.y+6),1.5,Color("#85908a"))
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 
 static func rear(canvas: CanvasItem, scenic: bool = false) -> void:
 	if scenic:
@@ -225,10 +225,10 @@ static func forge_reflection(canvas: CanvasItem, feet: Vector2, clock: float) ->
 	var landing := Vector2(coals.x,feet.y+13)
 	var pulse := 1.0+0.10*sin(clock*3.2)+0.06*sin(clock*5.9)
 	# Flatten warm spill onto the deck; the stronger near glow belongs to the embers.
-	canvas.draw_set_transform(landing,0.0,Vector2(1.0,0.58))
+	preload("res://room_view.gd").pose(canvas,landing,0.0,Vector2(1.0,0.58))
 	for j in range(14):
 		canvas.draw_circle(Vector2.ZERO,130.0-float(j)*8.6,Color(0.94,0.42,0.135,pulse*(0.010+float(j)*0.002)))
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 	for j in range(7):
 		var y := feet.y+8.0+float(j)*10.0
 		var x := coals.x + float((j*23)%54)-29.0
@@ -277,7 +277,7 @@ static func draw_pier_bridge(canvas: CanvasItem, bridge: Dictionary) -> void:
 	# The flat lip meets the edge of the existing passage.
 	var bank := 922.0 if int(bridge.direction) == 1 else 38.0
 	var outward := 1.0 if int(bridge.direction) == 1 else -1.0
-	canvas.draw_set_transform(Vector2(bank,333),0.0,Vector2(outward,1))
+	preload("res://room_view.gd").pose(canvas,Vector2(bank,333),0.0,Vector2(outward,1))
 	var lowered: bool = bridge.lowered
 	var fold := clampf(float(bridge.get("fold",1.0 if lowered else 0.0)),0.0,1.0)
 	var stain := Color("#19292d")
@@ -318,12 +318,12 @@ static func draw_pier_bridge(canvas: CanvasItem, bridge: Dictionary) -> void:
 		canvas.draw_circle(pulley,6.0,iron)
 		canvas.draw_arc(pulley,5.0,0.0,TAU,16,rust,1.2,true)
 		canvas.draw_circle(pulley,1.6,rim)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 
 static func draw_pier_hinge(canvas: CanvasItem, bridge: Dictionary) -> void:
 	var bank := 922.0 if int(bridge.direction) == 1 else 38.0
 	var outward := 1.0 if int(bridge.direction) == 1 else -1.0
-	canvas.draw_set_transform(Vector2(bank,333),0.0,Vector2(outward,1))
+	preload("res://room_view.gd").pose(canvas,Vector2(bank,333),0.0,Vector2(outward,1))
 	var shadow := Color("#242c2d")
 	var oak := Color("#5c5448")
 	var edge := Color("#a38a66")
@@ -342,7 +342,7 @@ static func draw_pier_hinge(canvas: CanvasItem, bridge: Dictionary) -> void:
 		canvas.draw_line(Vector2(-8,-62),Vector2(-8,63),shadow,13.0,true)
 		canvas.draw_line(Vector2(-11,-60),Vector2(-11,61),oak,5.0,true)
 		canvas.draw_line(Vector2(-13,-60),Vector2(-13,61),edge,1.0,true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 
 static func draw_deck_gate(canvas: CanvasItem, gate: Dictionary) -> void:
 	# Local +Y points out to water. Dimensions reference the actual step-through lip.
@@ -350,7 +350,7 @@ static func draw_deck_gate(canvas: CanvasItem, gate: Dictionary) -> void:
 	var half_mouth := float(gate.span)*0.5
 	var length := 46.0 if outward==Vector2.UP else 29.0
 	var side := half_mouth+11.0
-	canvas.draw_set_transform(gate.lip,outward.angle()-PI*0.5)
+	preload("res://room_view.gd").pose(canvas,gate.lip,outward.angle()-PI*0.5)
 	var well := Rect2(-side,-11.0,side*2.0,length+11.0)
 	canvas.draw_rect(well,Color("#14262c"))
 	canvas.draw_rect(Rect2(-half_mouth,-9,half_mouth*2.0,length+7.0),Color("#324548"))
@@ -398,4 +398,4 @@ static func draw_deck_gate(canvas: CanvasItem, gate: Dictionary) -> void:
 			canvas.draw_arc(lock_pos-Vector2(0,3),4.5,PI,TAU,12,metal,1.55,true)
 			canvas.draw_rect(Rect2(lock_pos-Vector2(6,3),Vector2(12,9)),metal)
 			canvas.draw_circle(lock_pos+Vector2(0,0.3),1.45,deep,true,-1,true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)

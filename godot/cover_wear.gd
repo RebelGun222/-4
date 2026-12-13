@@ -44,9 +44,9 @@ static func draw(canvas: CanvasItem, feet: Vector2, hp: float, floor_number: int
 	var size := box.size
 	var at := box.position
 	var tone := Color.WHITE if wear==0 else Color.WHITE.darkened(0.10 if wear==1 else 0.23)
-	canvas.draw_set_transform(feet+Vector2(0,-6),0.0,Vector2(1,0.37))
+	preload("res://room_view.gd").pose(canvas,feet+Vector2(0,-6),0.0,Vector2(1,0.37))
 	canvas.draw_circle(Vector2.ZERO,27.0,Color(0.025,0.046,0.05,0.59),true,-1,true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 	canvas.draw_texture_rect(model.texture,box,false,tone)
 	if wear==0: return
 	var edge: Color = CHIP[material]
@@ -71,9 +71,9 @@ static func draw_broken(canvas: CanvasItem, feet: Vector2, floor_number: int) ->
 	var center := feet-Vector2(0,9)
 	var wood: Color = WOOD[material]
 	var chip: Color = CHIP[material]
-	canvas.draw_set_transform(center,0.0,Vector2(1.0,0.40))
+	preload("res://room_view.gd").pose(canvas,center,0.0,Vector2(1.0,0.40))
 	canvas.draw_circle(Vector2.ZERO,32.0,Color(0.03,0.045,0.048,0.46),true,-1,true)
-	canvas.draw_set_transform(center)
+	preload("res://room_view.gd").pose(canvas,center)
 	for i in FRAGMENTS.size():
 		var piece := PackedVector2Array(FRAGMENTS[i])
 		var shadow := piece.duplicate()
@@ -85,4 +85,4 @@ static func draw_broken(canvas: CanvasItem, feet: Vector2, floor_number: int) ->
 	for sliver in [Vector2(-28,-4),Vector2(28,-9),Vector2(-21,10)]:
 		var origin: Vector2 = sliver
 		canvas.draw_line(origin,origin+Vector2(4,2),chip.darkened(0.28),1.0,true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)

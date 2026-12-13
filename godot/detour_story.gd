@@ -25,7 +25,7 @@ static func draw_relic(canvas: CanvasItem, site: Dictionary, can_read: bool) -> 
 	var mill: bool = site.role == "canopy"
 	var center: Vector2 = site.point
 	canvas.draw_rect(Rect2(center-Vector2(24,4),Vector2(48,18)),Color(0.04,0.05,0.05,0.58))
-	canvas.draw_set_transform(center,0.18 if mill else -0.34)
+	preload("res://room_view.gd").pose(canvas,center,0.18 if mill else -0.34)
 	var wood := Color("#9c7950") if mill else Color("#6c6458")
 	var rim := Color("#d0ac7e") if mill else Color("#938775")
 	var board := PackedVector2Array([Vector2(-21,-8),Vector2(19,-8),Vector2(22,5),Vector2(16,10),Vector2(-19,8)])
@@ -40,7 +40,7 @@ static func draw_relic(canvas: CanvasItem, site: Dictionary, can_read: bool) -> 
 		for x in [-12,-5]:
 			canvas.draw_line(Vector2(x,-4),Vector2(x+2,3),Color("#352e28"),2.0,true)
 		canvas.draw_line(Vector2(5,-3),Vector2(17,4),rim,1.0,true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 	if can_read:
 		var eyelet := center+Vector2(0,-25)
 		canvas.draw_circle(eyelet,7.0,Color("#24272a"))

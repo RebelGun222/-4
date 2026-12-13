@@ -1,6 +1,6 @@
 extends RefCounted
 
-const SALT := preload("res://assets/salt_floor.webp")
+const SALT := preload("res://assets/salt_hall.webp")
 const FLOOR := Rect2(38,108,884,450)
 
 static func world_rect(span: Dictionary) -> Rect2:
@@ -59,7 +59,7 @@ static func shelter_strength(strike: Variant) -> float:
 
 static func draw_lanes(canvas: CanvasItem, lanes: Array, strike: Variant = null) -> void:
 	if lanes.is_empty(): return
-	canvas.draw_rect(FLOOR,Color(0.06,0.10,0.11,0.28))
+	canvas.draw_rect(Rect2(19,38,922,549),Color(0.06,0.10,0.11,0.13))
 	var shelter := shelter_strength(strike)
 	for span in lanes:
 		var r := world_rect(span)
@@ -67,11 +67,11 @@ static func draw_lanes(canvas: CanvasItem, lanes: Array, strike: Variant = null)
 		var cross := Vector2.RIGHT if vertical else Vector2.DOWN
 		var forward := Vector2.DOWN if vertical else Vector2.RIGHT
 		canvas.draw_rect(r.grow(2.0).intersection(FLOOR),Color("#202228"))
-		canvas.draw_texture_rect(SALT,r,false,Color("#a1aaa2"))
+		canvas.draw_texture_rect_region(SALT,r,Rect2(r.position*1.72,r.size*1.72),Color("#d3f5ff"))
 		if shelter > 0.0:
-			canvas.draw_rect(r,Color(0.58,0.73,0.69,shelter*0.22))
+			canvas.draw_rect(r,Color(0.36,0.91,0.83,shelter*0.23))
 			canvas.draw_rect(r.grow(-1.0),Color(0.81,0.91,0.84,shelter*0.60),false,2.0)
-		canvas.draw_rect(r,Color(0.70,0.76,0.70,0.56),false,1.0)
+		canvas.draw_rect(r,Color(0.58,0.91,0.87,0.62),false,1.0)
 		var length := r.size.y if vertical else r.size.x
 		var width := r.size.x if vertical else r.size.y
 		var along := r.get_center()-forward*length*0.5

@@ -132,7 +132,7 @@ func run() -> void:
 	if not check(scene.debug_hitboxes, "F2 restores debug information"):
 		return
 	key(scene, KEY_F2)
-	var tag := Vector2(480,456)
+	var tag:Vector2 = scene.world_camera()*scene.HEARTH_LABEL.get_center()
 	pointer(scene,tag,true)
 	scene._physics_process(1.0/60.0)
 	if not check(not scene.state.book_open and not scene.state.attacking and scene.state.hearth_shelter!=null, "Pressing the hearth label must not start combat or open before release"): return
@@ -143,7 +143,7 @@ func run() -> void:
 	if not check(scene.state.book_open and scene.state.name_fate=="found", "A double click must not press the popup's defer button"): return
 	key(scene,KEY_ESCAPE)
 	pointer(scene,tag,true)
-	pointer(scene,tag+Vector2(149,0),false)
+	pointer(scene,scene.world_camera()*(scene.HEARTH_LABEL.get_center()+Vector2(149,0)),false)
 	scene._physics_process(1.0/60.0)
 	if not check(not scene.state.book_open and not scene.state.attacking and scene.state.hearth_shelter!=null, "Dragging off the label cancels without an attack"): return
 	pointer(scene,tag,true)

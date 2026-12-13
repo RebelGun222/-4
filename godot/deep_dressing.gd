@@ -41,10 +41,10 @@ static func draw_piece(canvas: CanvasItem, piece: Dictionary) -> void:
 	var bounds: Rect2 = piece.bounds
 	var motif := str(piece.motif)
 	if motif in ["brine","soot"]:
-		canvas.draw_set_transform(bounds.get_center(),0.0,Vector2(bounds.size.x/142.0,bounds.size.y/64.0))
+		preload("res://room_view.gd").pose(canvas,bounds.get_center(),0.0,Vector2(bounds.size.x/142.0,bounds.size.y/64.0))
 		if motif == "brine": _brine(canvas)
 		else: _soot(canvas)
-		canvas.draw_set_transform(Vector2.ZERO)
+		preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 		return
 	var scale_factor := 0.86 if motif in ["sieve","coal"] else 1.0
 	var cell_size := Vector2(256,160)

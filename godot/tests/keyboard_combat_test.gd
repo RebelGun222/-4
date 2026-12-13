@@ -81,7 +81,7 @@ func run() -> void:
 	tap(KEY_J)
 	scene.fire_pending=true
 	var from: Vector2=scene.v(scene.state.player)
-	var mouse: Vector2=scene.get_local_mouse_position()
+	var mouse: Vector2=scene.room_mouse()
 	tick(scene,1)
 	# Mouse priority is meaningful only when the pointer is not exactly on the hero.
 	if from.distance_to(mouse)>2.0 and scene.v(scene.state.attack_aim).dot(from.direction_to(mouse))<0.999:

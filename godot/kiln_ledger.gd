@@ -32,7 +32,7 @@ static func lines(snapshot: Dictionary) -> Array[String]:
 	]
 
 static func draw_world(canvas: CanvasItem, point: Vector2, close: bool) -> void:
-	canvas.draw_set_transform(point,-0.09)
+	preload("res://room_view.gd").pose(canvas,point,-0.09)
 	var frame := Rect2(-29,-15,58,31)
 	canvas.draw_rect(frame.grow(3),Color(0.04,0.042,0.042,0.82))
 	canvas.draw_rect(frame,Color("#584c40"))
@@ -44,6 +44,6 @@ static func draw_world(canvas: CanvasItem, point: Vector2, close: bool) -> void:
 	for x in [-26.0,26.0]:
 		canvas.draw_circle(Vector2(x,-11),1.4,Color("#d3ac77"))
 		canvas.draw_circle(Vector2(x,10),1.4,Color("#d3ac77"))
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 	if close:
 		canvas.draw_arc(point+Vector2(0,-26),5.5,0,TAU,16,Color("#c8ae85"),1.25,true)

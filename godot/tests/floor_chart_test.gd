@@ -147,7 +147,7 @@ func run() -> void:
 	key(KEY_ESCAPE)
 	if scene.paused or scene.floor_chart_open or scene.fire_pending or scene.core.snapshot()!=before:
 		return fail("Esc must resume without changing run snapshot")
-	var map_point: Vector2 = scene.MINIMAP_PANEL.get_center()
+	var map_point: Vector2 = scene.minimap_panel().get_center()
 	mouse(scene,map_point,true)
 	if not scene.floor_chart_open or scene.fire_pending: return fail("Chart click fired a weapon")
 	mouse(scene,map_point,false)

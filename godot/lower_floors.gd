@@ -158,13 +158,13 @@ static func rear(canvas: CanvasItem, depth: int, chamber: bool = false) -> void:
 
 static func rail(canvas: CanvasItem, depth: int, center: Vector2, width: float, thickness: float, angle: float) -> void:
 	var salt := depth==2
-	canvas.draw_set_transform(center,angle)
+	preload("res://room_view.gd").pose(canvas,center,angle)
 	var bed := Rect2(-width*0.5,-thickness*0.5,width,thickness)
 	canvas.draw_texture_rect(SALT if salt else UNDER,bed,false,Color("#b2c2bd") if salt else Color("#d0a898"))
 	canvas.draw_line(bed.position,bed.position+Vector2(width,0),tint(depth).darkened(0.34),2)
 	canvas.draw_line(bed.end-Vector2(width,0),bed.end,Color("#27373a") if salt else Color("#261c1d"),5)
 	canvas.draw_line(Vector2(0,bed.position.y+2),Vector2(0,bed.end.y-5),tint(depth).darkened(0.39),2)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 
 static func threshold(canvas: CanvasItem, depth: int, center: Vector2, size: Vector2) -> void:
 	canvas.draw_texture_rect(SALT if depth == 2 else UNDER,Rect2(center-size*0.5,size),false,tint(depth))
@@ -183,7 +183,7 @@ static func draw_gate(canvas: CanvasItem, gate: Dictionary) -> void:
 	var old_iron := Color("#6d7774") if salt else Color("#848075")
 	var seam := Color("#182429") if salt else Color("#1f1617")
 	var material := SALT if salt else UNDER
-	canvas.draw_set_transform(lip,outward.angle()-PI*0.5)
+	preload("res://room_view.gd").pose(canvas,lip,outward.angle()-PI*0.5)
 	var frame := PackedVector2Array([
 		Vector2(-end_width,-10),Vector2(end_width,-10),
 		Vector2(end_width,depth*(0.62 if salt else 1.0)),
@@ -239,4 +239,4 @@ static func draw_gate(canvas: CanvasItem, gate: Dictionary) -> void:
 			canvas.draw_arc(Vector2(0,cross-3),4.1,PI,TAU,13,clasp,1.7,true)
 			canvas.draw_rect(Rect2(-6,cross-3,12,9),clasp)
 			canvas.draw_circle(Vector2(0,cross+1),1.55,shadow,true,-1,true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)

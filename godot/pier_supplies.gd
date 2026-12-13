@@ -20,9 +20,9 @@ static func draw_tray(canvas: CanvasItem, font: Font, tray: Dictionary) -> void:
 	var remedy: bool = tray.choice=="brew"
 	var texture := BREW_TRAY if remedy else CHARM_TRAY
 	var bounds := Rect2(feet+Vector2(-TRAY_SIZE.x*0.5,-29),TRAY_SIZE)
-	canvas.draw_set_transform(feet+Vector2(0,9),0.0,Vector2(1,0.35))
+	preload("res://room_view.gd").pose(canvas,feet+Vector2(0,9),0.0,Vector2(1,0.35))
 	canvas.draw_circle(Vector2.ZERO,50.0,Color(0.032,0.052,0.055,0.48),true,-1,true)
-	canvas.draw_set_transform(Vector2.ZERO)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO)
 	canvas.draw_texture_rect(texture,bounds,false,Color.WHITE if tray.available else Color("#b7bfbc"))
 	if not tray.available: return
 	var object := BREW if remedy else CHARM

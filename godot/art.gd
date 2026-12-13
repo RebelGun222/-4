@@ -173,9 +173,9 @@ static func region(canvas: CanvasItem, sheet: String, index: Vector2i, p: Vector
 	var cell: Vector2i = CELLS[sheet]
 	var texture: Texture2D = SHEETS[sheet]
 	var source := Rect2(Vector2(index*cell),Vector2(cell))
-	canvas.draw_set_transform(p,angle,Vector2(-1,1) if flip else Vector2.ONE)
+	preload("res://room_view.gd").pose(canvas,p,angle,Vector2(-1,1) if flip else Vector2.ONE)
 	canvas.draw_texture_rect_region(texture,Rect2(-size*0.5,size),source,tint)
-	canvas.draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+	preload("res://room_view.gd").pose(canvas,Vector2.ZERO,0.0,Vector2.ONE)
 
 static func still(canvas: CanvasItem, sheet: String, name: String, p: Vector2, size: Vector2, tint: Color = Color.WHITE) -> void:
 	var index: int = STATIC[sheet].find(name)

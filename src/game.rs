@@ -2,6 +2,9 @@ use serde::Serialize;
 use std::hash::{BuildHasher,Hasher};
 use crate::dungeon::{self,Room,Rng,TREASURE,MERCHANT,BOSS};
 use crate::weapon::Weapon;
+mod rites;
+mod market;
+pub(crate) use market::Stall;
 
 #[derive(Clone,Copy,Debug,Serialize,Default)]
 pub struct V {pub x:f32,pub y:f32}
@@ -264,7 +267,7 @@ pub struct FloorExit { p: V, radius: f32, destination: ExitDestination }
 #[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum DamageCause {
-    Melee, Projectile, SluiceRush, BellRing, BellEcho, FurnaceFissure, FloorTrap, Mixed,
+    Melee, Projectile, SluiceRush, BellRing, BellEcho, FurnaceFissure, FloorTrap, Eclipse, Mixed,
 }
 
 #[derive(Clone, Copy, Default, Serialize)]
@@ -276,6 +279,8 @@ struct FloorStats {
 
 #[derive(Serialize)]
 pub struct Game {
+    rites:rites::Rites,
+    market:market::Market,
     floor_stats: [FloorStats; 3],
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
     pub bank:i32,pub loot:i32,pub result_award:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
@@ -299,7 +304,7 @@ pub struct Game {
 }
 impl Default for Game {
     fn default()->Self {
-        Self{floor_stats:[FloorStats::default();3],mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
+        Self{market:market::Market::new(),rites:rites::Rites::default(),floor_stats:[FloorStats::default();3],mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
             bank:0,loot:0,result_award:0,rank:0,keys:0,defeat_cause:None,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],cover_hits:vec![],time:0.,
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
@@ -316,11 +321,16 @@ impl Game {
     }
     fn start(&mut self,seed:u64) {
         let bank=self.bank;let rank=self.rank;
+        let (purse,stalls)=(self.market.purse,self.market.stalls);
+        let (kit,night)=(self.rites.kit,self.rites.night);
         *self=Self::default();self.bank=bank;self.rank=rank;self.seed=seed;self.seed_text=format!("{seed:016X}");
         self.mode="run".into();self.max_hp=100.+rank.min(10) as f32*2.;self.hp=self.max_hp;
+        self.market.purse=purse;self.market.stalls=stalls;self.price_home();
+        self.init_rites(kit,night);
         self.rng=Rng(seed);self.new_floor();
     }
     fn new_floor(&mut self) {
+        self.stock_floor();
         self.map=dungeon::generate(self.seed,self.floor);self.memories=vec![None;self.map.len()];
         self.merchant_cost=6+i32::from(self.floor)*2;self.enter(0,V::new(480.,400.));
     }
@@ -360,6 +370,7 @@ impl Game {
         match self.room {1=>Some("canopy"),2=>Some("yard"),_=>None}
     }
     fn enter(&mut self,id:usize,position:V) {
+        self.rites.reset_room();
         self.room=id;self.player=position.bound();self.shots.clear();self.hits.clear();self.cover_hits.clear();self.cancel_attack();self.door_delay=0.25;
         self.enemies.clear();self.crates.clear();self.traps.clear();self.pickups.clear();
         let kind=self.map[id].kind;self.map[id].visited=true;
@@ -442,11 +453,9 @@ impl Game {
     }
     fn finish(&mut self,win:bool) {
         self.arena_strike=None;
-        let before=self.bank;
-        self.bank=self.bank.saturating_add(self.loot).min(999999);self.loot=0;
-        self.result_award=self.bank-before;
+        self.settle(win);
         self.mode=if win {"win"}else{"dead"}.into();
-        self.message=if win {"Печь больше не ходит."}else{"Перевозчик пал. Собранные осколки сохранены."}.into();
+        self.message=if win {"Печь больше не ходит."}else{"Перевозчик пал. Часть осколков утонула."}.into();
     }
     fn move_room(&mut self,dir:usize)->bool {
         if self.door_delay>0.||!self.map[self.room].cleared {return false}
@@ -600,14 +609,14 @@ impl Game {
     }
     pub fn smith_offer(&self) -> Option<SmithOffer> {
         if !self.near_smith() {return None}
-        let missing=(self.merchant_cost-self.loot-self.bank).max(0);
+        let missing=(self.merchant_cost-self.loot).max(0);
         let before=self.current_damage();
         let status=if self.map[self.room].upgraded {"done"} else if self.weapon.tier==3 {"max"} else if missing>0 {"short"} else {"ready"};
         let available=status=="ready" || status=="short";
         Some(SmithOffer{
             status, cost:self.merchant_cost, missing,
             before,
-            after:if available {self.damage_at(self.weapon.upgrade(), (self.rank+1).min(20))} else {before},
+            after:if available {self.damage_at(self.weapon.upgrade(), self.rank)} else {before},
             interval:self.weapon.cooldown,
             interval_tuned:if available {self.weapon.tune().cooldown} else {self.weapon.cooldown},
             heal:if available {(self.max_hp-self.hp).clamp(0.,12.)} else {0.},
@@ -627,8 +636,8 @@ impl Game {
             "max" => self.message="Оружие уже высшего тира. Принеси другое.".into(),
             "short" => self.message=format!("Нужно {} осколков.",offer.cost),
             _ => {
-                let spend=self.loot.min(offer.cost);self.loot-=spend;self.bank-=offer.cost-spend;
-                self.map[self.room].upgraded=true;self.rank=(self.rank+1).min(20);
+                self.loot-=offer.cost;
+                self.map[self.room].upgraded=true;
                 self.equip(if tempo {self.weapon.tune()} else {self.weapon.upgrade()},self.ammo,self.reload);
                 self.heal_player(12.);
                 self.message=if tempo {"Кузнец уменьшил интервал атак и восстановил здоровье."}
@@ -651,6 +660,7 @@ impl Game {
         if self.dash>0. {return}
         if m.len()>0.01 {self.move_aim=m.unit();}
         if self.pending_attack {self.cancel_attack();}
+        self.rites.dash(self.player);
         self.dash=1.5;self.invuln=self.invuln.max(0.25);
         self.player=self.player.add(self.move_aim,92.).bound();
     }
@@ -658,7 +668,7 @@ impl Game {
         if self.name_fate == "burn" { 1.2 } else { 1.0 }
     }
     fn damage_at(&self, weapon: Weapon, rank: i32) -> f32 {
-        weapon.damage*self.fire_multiplier()*(1.+0.045*f32::from(self.passive.min(12))+0.01*rank.min(10) as f32)*if self.boost>0. {1.20}else{1.}
+        weapon.damage*self.rites.bonus()*self.fire_multiplier()*(1.+0.045*f32::from(self.passive.min(12))+0.01*rank.min(10) as f32)*if self.boost>0. {1.20}else{1.}
     }
     pub fn current_damage(&self) -> f32 { self.damage_at(self.weapon,self.rank) }
     pub fn floor_exit(&self) -> Option<FloorExit> {
@@ -685,6 +695,11 @@ impl Game {
     }
     pub fn command(&mut self,a:&str) {
         if self.mode=="hub" {
+            if let Some(i)=a.strip_prefix("invest:").and_then(|v|v.parse::<usize>().ok()) {self.invest(i);return}
+            if let Some(kit)=a.strip_prefix("kit:").and_then(|v|v.parse::<u8>().ok()).filter(|k|*k<3) {
+                self.rites.kit=kit;return
+            }
+            if a=="night" {self.rites.night=!self.rites.night;return}
             if a=="start" {self.start(Self::random_seed());return}
             if let Some(s)=a.strip_prefix("start:") {if let Ok(seed)=u64::from_str_radix(s,16){self.start(seed);return}}
         }
@@ -711,6 +726,11 @@ impl Game {
             }
             self.book_open = false;
             return;
+        }
+        if let Some(i)=a.strip_prefix("trade:").and_then(|v|v.parse::<usize>().ok()) {self.trade(i);return}
+        if a=="lamp" {self.request_cast();return}
+        if let Some(choice)=a.strip_prefix("rite:").and_then(|v|v.parse::<usize>().ok()) {
+            self.choose_rite(choice);return
         }
         if a == "book" && self.near_name() {
             self.cancel_attack();
@@ -842,6 +862,9 @@ impl Game {
         }
         let aim=V::new(ax,ay).sub(self.player);if aim.len()>1. {self.aim=aim.unit();}
         for e in &mut self.enemies {e.hit=(e.hit-dt).max(0.);}
+        self.tick_rites(dt);
+        let primary=self.hits.len();
+        let eclipse_hit=self.night_tick(dt,sheltered);
         let w=self.weapon;
         if self.attacking {
             self.attack_phase=(1.-self.attack/w.cooldown).clamp(0.,1.);
@@ -885,6 +908,7 @@ impl Game {
                 Some(_)=>Some(DamageCause::Mixed),
             };
         };
+        if eclipse_hit {take_hit(9.,DamageCause::Eclipse);}
         for e in &mut self.enemies {
             if sheltered {break}
             if e.hp<=0. {continue}
@@ -1053,10 +1077,11 @@ impl Game {
                 }
             } else {self.arena_strike=None;}
         }
+        self.finish_contacts(primary);
         let dead:Vec<V>=self.enemies.iter().filter(|e|e.hp<=0.).map(|e|e.p).collect();
         self.enemies.retain(|e|e.hp>0.);
         for p in dead {
-            self.drop_item(0,p,2,None);
+            self.drop_item(0,p,if self.rites.night {2}else{1},None);
             let r=self.rng.index(100);
             if r<9 {self.drop_item(3,p.add(V::new(1.,0.),24.),1,None);}
             else if r<16 {self.drop_item(2,p.add(V::new(1.,0.),24.),1,None);}
@@ -1070,7 +1095,7 @@ impl Game {
         }
         if hurt>0.&&self.invuln<=0. {
             let before=self.hp;
-            self.hp-=hurt.min(12.);self.invuln=1.0;
+            self.hp-=self.rites.guard_damage(hurt.min(12.));self.invuln=1.0;
             if let Some(stats)=self.floor_stats.get_mut(floor_slot) {
                 stats.lost_hp+=(before-self.hp.max(0.)).max(0.);
             }
@@ -1079,6 +1104,7 @@ impl Game {
         if self.hp<=0. {self.hp=0.;self.finish(false);return}
         if self.enemies.is_empty()&&!self.map[self.room].cleared {
             self.map[self.room].cleared=true;
+            self.on_clear();
             if self.ember_trial==EmberTrial::Fighting && self.ember_trial_offer().is_some() {
                 self.ember_trial=EmberTrial::Done;
                 if self.ember_brew_prize && self.active<u8::MAX {
@@ -1091,7 +1117,9 @@ impl Game {
                     self.message=format!("Жаровня погасла. +{} осколков. Двери открыты.",EMBER_REWARD);
                 }
             } else {
-                self.drop_item(0,V::new(480.,335.),3,None);
+                let payout=if self.map[self.room].kind==BOSS {6} else if self.room==0 {3}
+                    else {Rng(self.seed^(self.room as u64)^(u64::from(self.floor)<<32)).index(4) as i32};
+                if payout>0 {self.drop_item(0,V::new(480.,335.),payout,None);}
                 if self.room==0 {self.drop_item(4,V::new(450.,335.),1,None);}
                 if self.map[self.room].kind==BOSS||self.rng.index(100)<30 {
                     let w=self.roll_weapon();self.drop_item(1,V::new(520.,335.),1,Some(w));
@@ -1099,6 +1127,7 @@ impl Game {
                 self.message=if self.map[self.room].kind==BOSS {"Этаж зачищен. Подойди к лестнице."}else{"Зачищено. Пройди через открытую дверь."}.into();
             }
         }
+        self.pull_loot(dt);
         let mut i=0;
         while i<self.pickups.len() {
             if self.pickups[i].kind!=1&&self.pickups[i].p.sub(self.player).len()<34. {
@@ -1266,20 +1295,20 @@ mod tests {
                 g.bank=2;g.loot=cost-3;g.hp=71.;g.boost=1.0;g.rank=7;
                 let quote=g.smith_offer().unwrap();
                 assert_eq!(quote.status,"short");
-                assert_eq!(quote.cost,cost);assert_eq!(quote.missing,1);
+                assert_eq!(quote.cost,cost);assert_eq!(quote.missing,3);
                 g.command("interact");assert_eq!(g.loot,cost-3);
-                g.loot+=1;
+                g.loot+=3;
                 let quote=g.smith_offer().unwrap();
                 assert_eq!(quote.status,"ready");
                 assert_eq!(quote.before,g.current_damage());
-                assert_eq!(g.loot,cost-2);assert_eq!(g.bank,2);
+                assert_eq!(g.loot,cost);assert_eq!(g.bank,2);
                 assert_eq!(quote.heal,12.);
                 g.command("interact");
-                assert_eq!((g.loot,g.bank),(0,0));
+                assert_eq!((g.loot,g.bank),(0,2));
                 assert_eq!(g.current_damage(),quote.after);
                 assert_eq!(g.hp,83.);
                 assert_eq!(g.smith_offer().unwrap().status,"done");
-                g.command("interact");assert_eq!(g.rank,8);
+                g.command("interact");assert_eq!(g.rank,7);
             }}}
         }
         let mut g=Game::default();g.command("start:1A");
@@ -1334,7 +1363,9 @@ mod tests {
             assert_eq!(g.loot,cost-1);
             g.bank=1;
             g.command("tune");
-            assert_eq!((g.loot,g.bank,g.rank),(0,0,1));
+            assert_eq!((g.loot,g.bank,g.rank),(cost-1,1,0));
+            g.loot+=1;g.command("tune");
+            assert_eq!((g.loot,g.bank,g.rank),(0,1,0));
             assert_eq!(g.hp,84.);
             assert_eq!(g.weapon.tier,2);
             assert_eq!(g.weapon.tempo,1);
@@ -2514,7 +2545,7 @@ mod retry_tests {
     use super::*;
     #[test]
     fn result_award_is_exact_even_at_the_reserve_cap() {
-        for (win, before, loot, expected) in [(false,31,11,11),(true,999_997,6,2),(true,70,0,0)] {
+        for (win, before, loot, expected) in [(false,31,11,5),(true,999_997,6,2),(true,70,0,0)] {
             let mut g=Game::default();
             g.start(0x1A);
             g.bank=before;
@@ -2545,30 +2576,30 @@ mod retry_tests {
         assert_eq!(g.name_fate,"return");
         assert_eq!(g.loot,13);
         g.finish(false);
-        assert_eq!(g.bank,31);
+        assert_eq!(g.bank,24);
         g.command("retry");
         assert_eq!(g.mode,"run","The defeat action must start the same seed immediately");
         assert_eq!(g.seed_text,"000000000000FC1A");
         assert_eq!(g.map,initial);
         assert_eq!(first,g.enemies.iter().map(|e|(e.kind,e.p.x,e.p.y)).collect::<Vec<_>>());
-        assert_eq!((g.bank,g.rank,g.loot,g.active),(31,2,0,0));
+        assert_eq!((g.bank,g.rank,g.loot,g.active),(24,2,0,0));
         assert_eq!((g.floor,g.room,g.name_fate,g.time),(1,0,"found",0.));
         g.command("book");
         g.command("burn");
         g.loot=11;
         g.active=1;
         g.finish(true);
-        assert_eq!((g.bank,g.result_award),(42,11));
+        assert_eq!((g.bank,g.result_award),(35,11));
         g.command("retry");
         assert_eq!(g.mode,"run","Victory must start the same seed without returning to menu");
         assert_eq!(g.seed_text,"000000000000FC1A");
         assert_eq!(g.map,initial);
         assert_eq!(first,g.enemies.iter().map(|e|(e.kind,e.p.x,e.p.y)).collect::<Vec<_>>());
-        assert_eq!((g.bank,g.rank,g.loot,g.active,g.result_award),(42,2,0,0,0));
+        assert_eq!((g.bank,g.rank,g.loot,g.active,g.result_award),(35,2,0,0,0));
         assert_eq!((g.floor,g.room,g.name_fate,g.time,g.release_id),(1,0,"found",0.,0));
         assert!(g.hearth_shelter().is_some());
         g.command("retry");
-        assert_eq!((g.bank,g.result_award),(42,0),"Repeat within a live run must do nothing");
+        assert_eq!((g.bank,g.result_award),(35,0),"Repeat within a live run must do nothing");
         g.command("book");
         g.command("return");
         assert_eq!(g.name_fate,"return");

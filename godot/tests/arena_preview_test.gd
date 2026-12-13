@@ -47,7 +47,7 @@ func run() -> void:
 				snapshot.player = {"x":pos.x,"y":pos.y}
 				if not scene.hud_note().begins_with("Соль держит."):
 					return fail("Standing on an actual salt lane must acknowledge safety")
-				if 32+scene.font.get_string_size(scene.hud_note(),HORIZONTAL_ALIGNMENT_LEFT,-1,18).x >= scene.FINAL_BOSS_PANEL.position.x:
+				if scene.screen_rect().end.y-99.0 >= scene.overlay.boss_panel(scene.screen_rect()).position.y:
 					return fail("Shelter hint overlaps the boss bar")
 			for pos in [Vector2(329,380),Vector2(689,380),Vector2(475,289),Vector2(475,483)]:
 				snapshot.player = {"x":pos.x,"y":pos.y}

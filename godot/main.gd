@@ -1,5 +1,7 @@
 extends Node2D
 
+const Rites = preload("res://rites.gd")
+var rites:=Rites.new()
 const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const DeepDressing = preload("res://deep_dressing.gd")
@@ -34,12 +36,36 @@ const RED := Color("#b9474b")
 const GREEN := Color("#7db79a")
 const INK := Color("#13181d")
 const ROOM_OFFSET_Y := 52.0
-const MINIMAP_PANEL := Rect2(775,8-ROOM_OFFSET_Y,161,111)
+const RoomView=preload("res://room_view.gd")
+const Overlay=preload("res://overlay.gd")
+var overlay:=Overlay.new()
+
+func screen_rect()->Rect2:
+	return Rect2(-position,get_viewport_rect().size)
+
+func world_camera()->Transform2D:
+	var player:=v(state.player)
+	var view:=RoomView.camera(screen_rect(),player)
+	# Keep the boss's head visible against the far wall when our own feet fit.
+	for enemy in state.enemies:
+		if int(enemy.kind)<2: continue
+		var height:=enemy_size(enemy_sheet(enemy,int(state.floor))).y
+		var top:float=(view*(v(enemy.p)-Vector2(0,height*0.88))).y
+		var space:float=screen_rect().end.y-(view*player).y-41.
+		view.origin.y+=clampf(screen_rect().position.y-top,0.,maxf(0.,space))
+	return view
+
+func room_mouse()->Vector2:
+	return world_camera().affine_inverse()*get_local_mouse_position()
+
+func minimap_panel()->Rect2:
+	var screen:=screen_rect()
+	return Rect2(screen.end.x-161,screen.position.y+9,146,101)
+
 const FLOOR_CHART_PANEL := Rect2(142,80,676,510)
 const FLOOR_CHART_GRID := Rect2(164,159,463,347)
 const FLOOR_CHART_CLOSE := Rect2(310,531,340,42)
 const FLOOR_CHART_COPY := Rect2(638,488,164,34)
-const FINAL_BOSS_PANEL := Rect2(634,580,302,48)
 const FERRYMAN_CELL_SIZE := Vector2(82,82)
 const DARYA_SPRITE: Texture2D = preload("res://assets/darya_forge.webp")
 const DARYA_HEIGHT := 66.0
@@ -61,6 +87,7 @@ const WEAPON_AXES := [-1.12,-1.06,-0.87]
 var core
 var state: Dictionary = {}
 var font := ThemeDB.fallback_font
+var last_house:=Vector2i(-1,-1)
 var last_bank := -1
 var last_rank := -1
 var save_path := "user://watch.cfg"
@@ -108,7 +135,7 @@ const DEFEAT_COPY := Rect2(465,313,171,30)
 var map_code_copied := false
 var result_pressed := ""
 const DEFEAT_RETURN := Rect2(388,350,248,48)
-const HUB_ACTION := Rect2(67,434,328,58)
+const HUB_ACTION := Rect2(67,434,402,58)
 const HUB_MAP_CODE := Rect2(67,500,222,37)
 const HUB_SETTINGS := Rect2(302,500,167,37)
 const TITLE_SETTINGS_PANEL := Rect2(300,111,360,480)
@@ -162,6 +189,8 @@ const CONTROLS_ROWS := [
 	["Q","Выпить отвар"],
 	["B / F","Прочитать лист / поговорить"],
 	["Tab","Карта текущего этажа"],
+	["ПКМ / X","Фонарь  ·  Shift показать радиус"],
+	["L / I / C","Торговля / инвентарь / дары"],
 ]
 const PAUSE_NO_BUTTON := -1
 const PAUSE_CONTROLS_BACK := -2
@@ -199,9 +228,12 @@ var display_preference_error := false
 var window_return_size := Vector2i.ZERO
 var window_return_mode := Window.MODE_WINDOWED
 
+func _exit_tree() -> void:
+	FloodedStreet.watchhouse_glow=null
+
 func _ready() -> void:
 	get_window().title = "Подпечье"
-	get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP_HEIGHT
+	get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_EXPAND
 	get_window().size_changed.connect(fit_world_width)
 	fit_world_width()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -244,6 +276,7 @@ func _ready() -> void:
 		var cfg := ConfigFile.new()
 		if cfg.load(save_path) == OK:
 			core.restore(int(cfg.get_value("meta", "bank", 0)), int(cfg.get_value("meta", "rank", 0)))
+			core.load_house(int(cfg.get_value("meta","purse",0)),int(cfg.get_value("meta","stalls",0)))
 		load_audio_preferences()
 		load_display_choice()
 	refresh()
@@ -254,6 +287,7 @@ func refresh() -> void:
 		return
 	var previous: Dictionary = state
 	state = parsed
+	rites.sync(self,previous)
 	update_pier_fold(previous)
 	update_sluice_lift(previous)
 	if state.get("mode")!="run" or previous.get("mode")!="run" or state.get("floor")!=previous.get("floor") or state.get("room")!=previous.get("room"):
@@ -287,7 +321,7 @@ func refresh() -> void:
 		title_settings_entry_pressed=false
 		map_code_copied=false
 		result_pressed=""
-	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
+	position.y = (ROOM_OFFSET_Y if state.mode=="run" else 32.0)+maxf(0.,(get_viewport_rect().size.y-704.)*0.5)
 	update_visuals(previous)
 	update_bell_audio(previous)
 	update_sluice_audio(previous)
@@ -298,18 +332,23 @@ func refresh() -> void:
 	var material := footstep_surface(v(state.player)) if state.get("mode")=="run" else ""
 	footsteps.sync(previous,state,material,paused or bool(state.get("book_open",false)))
 	update_floor_ambience()
-	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
+	var home:=Vector2i(int(state.market.purse),int(state.market.stalls))
+	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank or last_house!=home):
+		last_house=home
 		last_bank = int(state.bank)
 		last_rank = int(state.rank)
 		var cfg := ConfigFile.new()
 		cfg.set_value("meta","bank",last_bank)
 		cfg.set_value("meta","rank",last_rank)
+		cfg.set_value("meta","purse",home.x)
+		cfg.set_value("meta","stalls",home.y)
 		cfg.save(save_path)
 	queue_redraw()
 
 func fit_world_width() -> void:
 	var wide := maxf(0.0,(get_viewport_rect().size.x-WideWorld.W)*0.5)
 	position.x=wide
+	position.y=(ROOM_OFFSET_Y if state.get("mode")=="run" else 32.0)+maxf(0.,(get_viewport_rect().size.y-704.)*0.5)
 	queue_redraw()
 
 func read_display_choice() -> bool:
@@ -333,7 +372,8 @@ func load_display_choice() -> void:
 	if "--force-windowed" in OS.get_cmdline_user_args():
 		get_window().mode=Window.MODE_WINDOWED
 		return
-	if read_display_choice() and not is_fullscreen():
+	var first_launch:=OS.has_feature("standalone") and not FileAccess.file_exists(display_preferences_path)
+	if (first_launch or read_display_choice()) and not is_fullscreen():
 		window_return_size=get_window().size
 		get_window().mode=Window.MODE_FULLSCREEN
 
@@ -540,6 +580,10 @@ func open_floor_chart() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		rites.pressed=-1
+		rites.confirm=-1
+		if rites.modal!="":
+			rites.set_modal(self,"")
 		title_settings_pressed=-1
 		title_settings_entry_pressed=false
 		result_pressed=""
@@ -831,7 +875,16 @@ func _input(event: InputEvent) -> void:
 			if not event.echo: close_map_code()
 			get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseButton:
+		var point:=get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
+		if rites.handle_pointer(self,event,point):
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.physical_keycode==KEY_J:
+		if rites.modal!="":
+			clear_keyboard_attack()
+			get_viewport().set_input_as_handled()
+			return
 		if not event.pressed:
 			keyboard_attack_held=false
 		elif not event.echo and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and state.get("mode")=="run" and not paused and not state.get("book_open",false):
@@ -854,7 +907,7 @@ func _input(event: InputEvent) -> void:
 			if HUB_SETTINGS.has_point(mouse): open_title_settings()
 			get_viewport().set_input_as_handled()
 			return
-	if position.x>0.5 and (mouse.x<0.0 or mouse.x>=WideWorld.W):
+	if state.mode!="run" and position.x>0.5 and (mouse.x<0.0 or mouse.x>=WideWorld.W):
 		fire_pending=false
 		suppress_fire=event.pressed
 		hearth_press=false
@@ -866,7 +919,7 @@ func _input(event: InputEvent) -> void:
 	if state.get("book_open"):
 		suppress_fire=event.pressed
 		var action := book_action_at(mouse)
-		if event.pressed and event.double_click and book_opened_by_pointer and HEARTH_LABEL.has_point(mouse):
+		if event.pressed and event.double_click and book_opened_by_pointer and HEARTH_LABEL.has_point(world_camera().affine_inverse()*mouse):
 			# The world label overlaps the popup's postpone button.
 			book_press=""
 		elif event.pressed:
@@ -899,7 +952,7 @@ func _input(event: InputEvent) -> void:
 					book_click_rect=get_global_transform_with_canvas().affine_inverse()*old_button
 			get_viewport().set_input_as_handled()
 			return
-		var clicked_hearth := hearth_press and HEARTH_LABEL.has_point(mouse) and hearth_action_available()
+		var clicked_hearth := hearth_press and HEARTH_LABEL.has_point(world_camera().affine_inverse()*mouse) and hearth_action_available()
 		hearth_press=false
 		if clicked_hearth:
 			open_name_book(true)
@@ -925,12 +978,16 @@ func _input(event: InputEvent) -> void:
 			refresh()
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
-	elif hearth_action_available() and HEARTH_LABEL.has_point(mouse):
+	elif hearth_action_available() and HEARTH_LABEL.has_point(world_camera().affine_inverse()*mouse):
 		hearth_press=true
 		fire_pending=false
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
-	elif MINIMAP_PANEL.has_point(mouse):
+	elif overlay.can_open_inventory(self,mouse):
+		rites.set_modal(self,"pick" if not state.rites.offer.is_empty() else "book")
+		suppress_fire=true
+		get_viewport().set_input_as_handled()
+	elif minimap_panel().has_point(mouse) and not overlay.busy(self,minimap_panel()):
 		open_floor_chart()
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
@@ -938,9 +995,10 @@ func _input(event: InputEvent) -> void:
 		fire_pending=true
 
 func _physics_process(delta: float) -> void:
-	if core == null or paused or state.get("book_open"):
+	if core == null or paused or state.get("book_open") or rites.modal!="":
 		return
 	clock += delta
+	if state.mode!="run": return
 	effects = effects.filter(func(item): return clock-float(item.started)<float(item.duration))
 	corpses = corpses.filter(func(item): return clock-float(item.started)<float(item.duration))
 	damage_numbers = damage_numbers.filter(func(item): return clock-float(item.started)<0.72)
@@ -958,7 +1016,7 @@ func _physics_process(delta: float) -> void:
 	var motion := read_movement()
 	var mouse := not suppress_fire and (fire_pending or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var keyboard := keyboard_attack_held or keyboard_attack_pending
-	var aim := get_local_mouse_position()
+	var aim := room_mouse()
 	if keyboard and not mouse:
 		var facing := motion.normalized() if motion.length_squared()>0.01 else v(state.get("move_aim",{"x":1.0,"y":0.0}))
 		aim=v(state.player)+facing*2000.0
@@ -966,9 +1024,16 @@ func _physics_process(delta: float) -> void:
 	keyboard_attack_pending=false
 	core.step(delta,motion,aim,mouse or keyboard)
 	refresh()
+	rites.after_step(self,delta)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if core == null or map_code_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if not (event.ctrl_pressed or event.meta_pressed or event.alt_pressed) and rites.handle_key(self,event.physical_keycode):
+		get_viewport().set_input_as_handled()
+		return
+	if rites.modal!="":
+		get_viewport().set_input_as_handled()
 		return
 	if title_settings_open:
 		title_settings_pressed=-1
@@ -1227,24 +1292,12 @@ func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
 	var forge: Variant = flooded_forge_anchor()
 	var deck_role := upper_deck_role()
-	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
-	if uses_flooded_art():
-		var tone := Color("#d0d5d4")
-		if is_watchhouse(): tone = Color.WHITE
-		elif deck_role=="forge": tone=Color("#f1e6d1")
-		elif deck_role=="store": tone=Color("#cfd9d6")
-		var vista := detour_vista()
-		var sluice := not sluice_vista().is_empty()
-		if deck_role=="canopy": tone=Color("#9aa7b0")
-		elif deck_role=="yard": tone=Color("#b6c0bf")
-		FloodedStreet.deck(self,tone,forge == null and vista.is_empty() and not sluice,deck_role)
-		if sluice: FloodedStreet.sluice_spill(self)
-		if not vista.is_empty(): FloodedStreet.detour_spill(self,int(vista.cell))
-	else:
-		LowerFloors.floor_surface(self,floor_number)
-
+	rites.ground(self)
+	if forge!=null or deck_role=="store" or not detour_vista().is_empty():
+		draw_texture_rect(FloodedStreet.deck_texture(deck_role),Rect2(26,39,908,542),false,Color("#dee4da34"))
+	if not sluice_vista().is_empty(): FloodedStreet.sluice_spill(self)
 	# Flat floor detail is always under actors.
-	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
+
 	var hearth_light := watchhouse_light()
 	if not hearth_light.is_empty(): FloodedStreet.draw_watchhouse_light(self,hearth_light)
 	if forge != null:
@@ -1265,10 +1318,6 @@ func draw_floor() -> void:
 			if floor_number == 1: prop("floor0",center,sill,wall_tint().darkened(0.18))
 			else: LowerFloors.threshold(self,floor_number,center,sill)
 
-		for d in 4:
-			var label := route_label(d)
-			if label != "Соляной обход": continue
-			draw_salt_threshold(d)
 
 func route_label(direction: int) -> String:
 	var room := room_data()
@@ -1279,17 +1328,6 @@ func route_label(direction: int) -> String:
 	if (id == 0 and direction == 1) or (id == 3 and direction == 3):
 		return "Короткий настил" if int(room.doors[direction]) >= 0 else "Настил поднят"
 	return ""
-
-func draw_salt_threshold(direction: int) -> void:
-	var gate: Vector2 = [Vector2(480,124),Vector2(906,333),Vector2(480,546),Vector2(54,333)][direction]
-	var along: Vector2 = [Vector2.DOWN,Vector2.LEFT,Vector2.UP,Vector2.RIGHT][direction]
-	var across := Vector2(-along.y,along.x)
-	var base := Color("#4d615d")
-	var edge := Color("#8aa4a0")
-	for i in range(4):
-		var center := gate+along*(6.0+i*9.0)
-		draw_line(center-across*39,center+across*39,base.darkened(i*0.06),7.0)
-		draw_line(center-across*39-along*3,center+across*39-along*3,edge,1.0,true)
 
 func floor_visual_id() -> String:
 	if state.get("mode") != "run":
@@ -1360,67 +1398,26 @@ func door_hint() -> String:
 			"key_ready": return "Ключ есть. Войди в проём, замок откроется сам."
 	return ""
 
-func draw_passage_marks() -> void:
-	for d in 4:
-		if room_gate(d).get("status","")!="open": continue
-		var outward: Vector2 = GATE_OUT[d]
-		var side := outward.orthogonal()
-		var center: Vector2 = GATE_LIPS[d]-outward*16.0
-		var shape := PackedVector2Array([center-outward*6.0-side*12.0,
-			center+outward*3.0,center-outward*6.0+side*12.0])
-		draw_polyline(shape,Color("#243030"),5.0,true)
-		draw_polyline(shape,Color("#b2c8b7"),2.0,true)
-
 func draw_wall(direction: int) -> void:
 	var gate := room_gate(direction)
 	var exists := not gate.is_empty()
 	var physical_door := exists or route_label(direction) == "Настил поднят"
 	var status := str(gate.get("status",""))
-	var deck_gate := deck_gate_view(direction)
-	var deep_gate := lower_gate_view(direction)
-	var column := Art.wall_column(status=="open",status in ["locked","key_ready"],physical_door)
-	var depth := clampi(int(state.get("floor",1)),1,3)
-	var tint := Color("#a8b5b2") if depth == 1 else LowerFloors.tint(depth)
-	if direction==0:
-		if depth == 1:
-			FloodedStreet.rear(self,not detour_vista().is_empty() or not sluice_vista().is_empty())
-		else:
-			LowerFloors.rear(self,depth,in_furnace_hall())
-		if not deck_gate.is_empty():
-			FloodedStreet.draw_deck_gate(self,deck_gate)
-		elif not deep_gate.is_empty():
-			LowerFloors.draw_gate(self,deep_gate)
-		elif exists:
-			Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),tint)
-		return
-
-	var south := direction==2
-	var axis := Vector2.RIGHT if south else Vector2.DOWN
-	var center := Vector2(480,557) if south else Vector2(38 if direction==3 else 922,333)
-	var half_span := 456.0 if south else 214.0
-	var gate_span := 200.0 if physical_door else 0.0
-	if not deck_gate.is_empty(): gate_span=float(deck_gate.span)+24.0
-	if not deep_gate.is_empty(): gate_span=float(deep_gate.span)+26.0
-	var segment := (half_span-gate_span*0.5)/(4.0 if south else 2.0)
-	var angle := 0.0 if south else PI*0.5
-	var thickness := 27.0
-	for side in [-1,1]:
-		for i in (4 if south else 2):
-			var offset: float = side*(gate_span*0.5+(i+0.5)*segment)
-			if uses_flooded_art():
-				FloodedStreet.rail(self,center+axis*offset,segment+1,thickness,angle)
-			else:
-				LowerFloors.rail(self,depth,center+axis*offset,segment+1,thickness,angle)
-	if physical_door:
-		var bridge := pier_bridge_view()
-		if int(bridge.get("direction",-1)) == direction:
-			FloodedStreet.draw_pier_hinge(self,bridge)
-		elif not deck_gate.is_empty():
-			FloodedStreet.draw_deck_gate(self,deck_gate)
-		elif not deep_gate.is_empty():
-			LowerFloors.draw_gate(self,deep_gate)
-		else:
-			Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
+	if not physical_door: return
+	var column := Art.wall_column(status=="open",status in ["locked","key_ready"],true)
+	var at:Vector2=[Vector2(480,100),Vector2(909,333),Vector2(480,549),Vector2(51,333)][direction]
+	var row:int=[0,2,3,1][direction]
+	var tint:=Color.WHITE if int(state.floor)==1 else LowerFloors.tint(int(state.floor)).lightened(0.28)
+	var size:=Vector2(118,93) if direction==0 else (Vector2(137,66) if direction==2 else Vector2(72,134))
+	rites.soft(self,at,182,152,Color("#000411bc"))
+	Art.region(self,"doors",Vector2i(column-1,row),at,size,false,tint)
+	if status=="open":
+		var exit_dir:Vector2=[Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT][direction]
+		rites.soft(self,at-exit_dir*15,118,112,Color("#ffb24d61"))
+		for i in 2:
+			var a:=at-exit_dir*(41+8*i+sin(clock*3.0)*3.0)
+			var n:=exit_dir.orthogonal()*7.0
+			draw_polyline(PackedVector2Array([a-n,a+exit_dir*5,a+n]),Color("#ffe6aa"),2.0,true)
 
 func cover_material_view(feet: Vector2, floor_number: int) -> Dictionary:
 	return CoverWear.view(feet,floor_number)
@@ -1476,8 +1473,8 @@ func draw_exits() -> void:
 	for d in range(4):
 		var next: int = int(room.doors[d])
 		var label := route_label(d)
-		if not label.is_empty():
-			var tag_center: Vector2 = [Vector2(480,72),Vector2(831,264),Vector2(480,497),Vector2(130,264)][d]
+		if not label.is_empty() and state.enemies.is_empty() and v(state.player).distance_to(centers[d])<160.0:
+			var tag_center: Vector2 = [Vector2(480,106),Vector2(831,264),Vector2(480,497),Vector2(130,264)][d]
 			var text_width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
 			var tone := Color("#d6e9e6") if d % 2 == 0 else (Color("#b9aaa0") if next < 0 else GOLD)
 			draw_rect(Rect2(tag_center-Vector2(text_width*0.5+7,11),Vector2(text_width+14,22)),Color("#181f24"))
@@ -1603,18 +1600,6 @@ func pickup_combat_footer() -> Dictionary:
 		"comparison":("Урон сейчас %.1f → %.1f" % [float(state.current_damage),float(quoted)] if quoted!=null
 			else "Интервал %.2f с" % float(w.cooldown))}
 
-func draw_weapon_card(item: Dictionary) -> void:
-	var w: Dictionary = item.weapon
-	var old: Dictionary = state.weapon
-	txt("E · %s · T%d" % [w.name,int(w.tier)],Vector2(40,606),18,GOLD)
-	txt("Заменит: "+str(old.name),Vector2(40,637),15,PALE)
-	var quoted = state.get("pickup_damage")
-	var comparison := "Интервал %.2f → %.2f с" % [old.cooldown,w.cooldown]
-	if quoted != null:
-		comparison = "Урон сейчас %.1f → %.1f    " % [float(state.current_damage),float(quoted)] + comparison
-	txt(comparison,Vector2(389,606),15,PALE)
-	txt(weapon_detail(item),Vector2(389,637),15,GREEN)
-
 func weapon_detail(item: Dictionary) -> String:
 	var w: Dictionary = item.weapon
 	var detail := "Дальность %d" % int(w.range)
@@ -1642,9 +1627,12 @@ func draw_item_hint() -> void:
 	if int(nearest.kind)==2:
 		tip = "Оберег · +4,5% урона" if int(state.passive)<12 else "Лишний оберег · +1 осколок"
 	var p := v(nearest.p)
-	var at := Vector2(clampf(p.x-128,30,657),clampf(p.y-57,73,493))
-	draw_rect(Rect2(at,Vector2(273,24)),INK)
-	txt(tip,at+Vector2(7,17),13,GREEN)
+	if not state.enemies.is_empty(): return
+	var visible:=world_camera().affine_inverse()*screen_rect()
+	var at:=Vector2(clampf(p.x,visible.position.x+133,visible.end.x-133),p.y-66)
+	if at.y<visible.position.y+93: at.y=p.y+49
+	rites.soft(self,at,367,51,Color("#030b12ee"))
+	overlay.text(self,tip,at+Vector2(0,4),13,GREEN,true,false,266.)
 
 func ferryman_pose() -> Dictionary:
 	var sheet := "ferryman"
@@ -1699,9 +1687,12 @@ func draw_hero(p: Vector2) -> void:
 	elif state.attacking:
 		size=50.0
 	var behind := sin(angle)<-0.25
+	rites.scarf(self,center,side,pose.rotation)
 	if behind: draw_held_weapon(grip,angle,size,tint)
 	Art.anim(self,"ferryman",pose.clip,pose.frame,center,FERRYMAN_CELL_SIZE,pose.flip,tint,pose.rotation)
 	if not behind: draw_held_weapon(grip,angle,size,tint)
+	rites.flame(self,center+Vector2(-15.0*side,19).rotated(pose.rotation))
+	rites.dash_meter(self,p)
 
 func draw_held_weapon(grip: Vector2, angle: float, size: float, tint: Color) -> void:
 	var kind := int(state.weapon.kind)
@@ -1728,9 +1719,8 @@ func draw_melee_sector() -> void:
 		draw_line(origin,origin+Vector2.from_angle(angle+half)*radius,Color(0.3,1,0.5),1.5,true)
 
 func draw_ellipse_shadow(p: Vector2, radius: float) -> void:
-	draw_set_transform(p+Vector2(0,10),0.0,Vector2(1.0,0.40))
-	draw_circle(Vector2.ZERO,radius,Color(0.02,0.01,0.04,0.40))
-	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+	rites.soft(self,p+Vector2(1,8),radius*3.8,radius*1.35,Color("#000512e0"))
+	rites.soft(self,p+Vector2(0,9),radius*1.9,radius*0.68,Color("#00000be8"))
 
 # The core has already locked the vector. Only clip it to the visible floor.
 func ranged_marks(enemy: Dictionary) -> Array:
@@ -1914,6 +1904,12 @@ func draw_enemy(e: Dictionary) -> void:
 	var tint: Color = Color(0.6,0.85,1.0,1.0) if float(e.slow)>0.0 else Color.WHITE
 	if float(e.hit)>0.0:
 		tint = Color(1.0,0.35,0.32,1.0) if float(e.hit)>0.07 else Color(1.0,0.80,0.74,1.0)
+	# Keep the point of contact legible even when a tall guardian walks in front.
+	var player:=v(state.player)
+	var overlap:=p-player
+	if int(e.kind)>=2 and overlap.y>0. and overlap.y<size.y*0.8:
+		var cover:=1.0-smoothstep(size.x*0.19,size.x*0.37,absf(overlap.x))
+		tint.a=1.-0.64*cover
 	Art.anim(self,sheet,clip,frame,enemy_center(sheet,p,size),size,flip,tint)
 	if debug_hitboxes:
 		draw_circle(p,32.0 if int(e.kind)>=2 else 18.0,Color(0.3,1,0.5,0.75),false,1.0)
@@ -2114,21 +2110,11 @@ func furnace_escape_target() -> Variant:
 	return null if strike==null else FinalArena.escape_target(strike,v(state.player))
 
 func draw_run() -> void:
-	if uses_flooded_art():
-		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
-		FloodedStreet.draw_mooring(self,mooring_for_room(),clock)
-		FloodedStreet.draw_detour_vista(self,detour_vista(),clock)
-		var sluice := sluice_vista()
-		if not sluice.is_empty(): FloodedStreet.draw_sluice_vista(self,clock,float(sluice.lift))
-	else:
-		var belfry := bell_vista()
-		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)),furnace_hall_heat(),undercroft_entry_vista() if belfry.is_empty() else belfry)
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
 	FloodedStreet.draw_pier_bridge(self,pier_bridge_view())
-	draw_passage_marks()
 	var floor_exit = state.get("floor_exit")
 	if floor_exit != null: FloorExit.draw_floor(self,v(floor_exit.p),float(floor_exit.radius),str(floor_exit.destination))
 	for dressing in deep_room_dressing()+detour_floor_dressing():
@@ -2186,8 +2172,14 @@ func draw_run() -> void:
 		actors.append({"y":float(c.p.y)+10.0,"type":"corpse","data":c})
 	actors.append({"y":float(state.player.y)+10.0,"type":"hero","data":state.player})
 	# Cast shadows and floor-level effects belong beneath every standing sprite.
+	rites.stall(self)
+	rites.tell(self)
 	draw_ellipse_shadow(v(state.player),20.0)
-	for e in state.enemies: draw_ellipse_shadow(v(e.p),31.0 if int(e.kind)>=2 else 18.0)
+	for e in state.enemies:
+		if int(e.kind)>=2:
+			var hue:Color=[Color("#f68e33"),Color("#43ffdf"),Color("#ff4a17")][int(state.floor)-1]
+			rites.soft(self,v(e.p),205,133,Color(hue,0.26+sin(clock*5.)*0.05))
+		draw_ellipse_shadow(v(e.p),39.0 if int(e.kind)>=2 else 18.0)
 	for item in state.pickups: draw_ellipse_shadow(v(item.p),12.0)
 	for e in state.enemies:
 		draw_ranged_tell(e)
@@ -2250,6 +2242,7 @@ func draw_run() -> void:
 	for fx in effects:
 		if fx.clip not in ["dash","rune","heal"]: draw_effect(fx)
 	draw_wall(2)
+	rites.dust(self)
 	draw_hostile_markers()
 	# A ground-positioned UI mark still has to read when the Furnace stands over it.
 	var safe_exit = furnace_escape_target()
@@ -2300,8 +2293,8 @@ func draw_effect(fx: Dictionary) -> void:
 
 # Fit the discovered shape without anchoring it on the current room.
 func minimap_centers(map: Array, current_index: int) -> Dictionary:
-	var centers := map_centers(map,current_index,Rect2(MINIMAP_PANEL.position+Vector2(0,20),MINIMAP_PANEL.size-Vector2(0,26)),22.0)
-	if centers.size()==1: centers[current_index]=MINIMAP_PANEL.get_center()
+	var centers := map_centers(map,current_index,Rect2(minimap_panel().position+Vector2(7,29),minimap_panel().size-Vector2(14,39)),23.0)
+	if centers.size()==1: centers[current_index]=minimap_panel().get_center()
 	return centers
 
 func map_centers(map: Array, current_index: int, bounds: Rect2, max_cell: float) -> Dictionary:
@@ -2381,15 +2374,7 @@ func draw_map_room(room: Dictionary, point: Vector2, radius: float, active: bool
 func draw_minimap() -> void:
 	var current := int(state.room)
 	var centers := minimap_centers(state.map,current)
-	var layer := Color("#172126")
-	draw_rect(MINIMAP_PANEL,Color(layer,0.94))
-	draw_rect(MINIMAP_PANEL,Color("#676052"),false)
-	var label := "Этаж %d · %s" % [int(state.floor),"После боя" if state.map[current].cleared else "В бою"]
-	if state.get("hearth_shelter") != null: label = "Этаж %d · У очага" % int(state.floor)
-	var title_pos := MINIMAP_PANEL.position+Vector2(10,15)
-	txt(label,title_pos,12,Color("#e1cba5"))
-	txt("Tab",MINIMAP_PANEL.position+Vector2(134,15),12,PALE)
-	draw_line(MINIMAP_PANEL.position+Vector2(8,21),MINIMAP_PANEL.position+Vector2(MINIMAP_PANEL.size.x-8,21),Color("#474b46"),1)
+
 	var edges := minimap_edges(state.map,centers,current,int(state.keys))
 	var cell := 22.0
 	for edge in edges: cell = minf(cell,centers[edge.a].distance_to(centers[edge.b]))
@@ -2433,24 +2418,6 @@ func draw_floor_chart() -> void:
 	txt(str(state.get("seed_text","")),Vector2(648,477),14,Color("#b8c5bd"))
 	draw_code_copy(FLOOR_CHART_COPY)
 	draw_menu_button(FLOOR_CHART_CLOSE,"Вернуться в игру · Tab / Esc")
-
-func draw_final_boss_hud() -> void:
-	for enemy in state.enemies:
-		var name_in_hud := boss_name(enemy,int(state.floor))
-		if name_in_hud.is_empty(): continue
-		var p := FINAL_BOSS_PANEL.position
-		draw_rect(FINAL_BOSS_PANEL,Color(0.12,0.09,0.09,0.94))
-		draw_rect(FINAL_BOSS_PANEL,Color("#66534a"),false)
-		txt(name_in_hud,p+Vector2(14,20),16,GOLD)
-		if int(enemy.kind) == 3 and float(enemy.hp) <= float(enemy.max)*0.45:
-			txt("Двойные трещины",p+Vector2(157,19),13,Color("#e7a079"))
-		elif SluiceCharge.recovery_open(enemy.get("charge")):
-			txt("Контрудар +25%",p+Vector2(157,19),14,Color("#a0ddc2"))
-		var ring = enemy.get("ring")
-		if ring != null and (ring.get("echo",false) or ring.get("echo_armed",false)):
-			txt("Звон 2/2" if ring.echo else "Звон 1/2",p+Vector2(225,19),14,GOLD)
-		bar(p+Vector2(14,31),FINAL_BOSS_PANEL.size.x-28,float(enemy.hp)/float(enemy.max),RED,6)
-		return
 
 func hearth_shelter_note() -> String:
 	if not is_watchhouse() or state.get("hearth_shelter") == null or state.get("book_open",false) or paused:
@@ -2601,93 +2568,8 @@ func combat_hud_items(snapshot: Dictionary) -> Dictionary:
 func health_text(snapshot: Dictionary) -> String:
 	return "%d / %d" % [int(snapshot.hp),int(snapshot.max_hp)]
 
-func combat_hud_plates(snapshot: Dictionary, items: Dictionary, debug: bool = false) -> Dictionary:
-	# Window-space bounds; draw_hud offsets all plates together with existing labels.
-	var weapon: Dictionary = snapshot.weapon
-	var tall := debug or (int(weapon.get("kind",0))==2 and int(weapon.get("variant",0))==1)
-	var frost := int(weapon.get("kind",0))==1 and int(weapon.get("variant",0))==1
-	var context: bool = not items.bolts.is_empty() or frost
-	var brew_lines := int(not items.brew.is_empty()) + int(not items.boost.is_empty())
-	return {
-		"health":Rect2(24,11,239,50),
-		"weapon":Rect2(278,11,264,89 if tall else (72 if context else 50)),
-		"resources":Rect2(550,11,160 if int(snapshot.get("keys",0))>0 else 88,33),
-		"brew":Rect2(547,48,115,29 if brew_lines==1 else 48) if brew_lines>0 else Rect2(),
-		"dash":Rect2(669,48,96,41),
-	}
-
-func draw_hud_plate(layout: Rect2, top: Vector2, tone := Color("#151c22")) -> void:
-	if not layout.has_area(): return
-	var bounds := Rect2(layout.position+top,layout.size)
-	draw_rect(bounds,tone)
-	draw_line(Vector2(bounds.position.x,bounds.end.y),bounds.end,Color("#504941"),1)
-
 func draw_hud() -> void:
-	var top := Vector2(0,-ROOM_OFFSET_Y)
-	var items := combat_hud_items(state)
-	var plates := combat_hud_plates(state,items,debug_hitboxes)
-	draw_hud_plate(plates.health,top)
-	draw_hud_plate(plates.weapon,top)
-	draw_hud_plate(plates.resources,top)
-	draw_hud_plate(plates.brew,top,Color("#172322"))
-	draw_hud_plate(plates.dash,top,Color("#182126"))
-	txt("Здоровье",top+Vector2(40,34),16,PALE)
-	var display := health_text(state)
-	var health_width := font.get_string_size(display,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
-	txt(display,top+Vector2(240-health_width,34),15,PALE)
-	var health := clampf(float(state.hp)/maxf(1.0,float(state.max_hp)),0.0,1.0)
-	draw_rect(Rect2(top+Vector2(40,44),Vector2(200,8)),Color("#342a29"))
-	draw_rect(Rect2(top+Vector2(40,44),Vector2(200.0*health,8)),Color("#d07960"))
-	var weapon: Dictionary = state.weapon
-	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(307,36),38.0)
-	txt(str(weapon.name),top+Vector2(334,32),17,PALE)
-	txt("Урон  %s" % str(snappedf(float(state.current_damage),0.1)),top+Vector2(334,53),15,Color("#c5ae91"))
-	if not items.bolts.is_empty():
-		txt(items.bolts,top+Vector2(334,73),14,Color("#f3ce8d") if float(state.reload)>0.0 else PALE)
-	if debug_hitboxes:
-		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(287,92),12,PALE)
-	elif int(weapon.kind) == 1 and int(weapon.variant) == 1:
-		txt("Иней → раскол +25%",top+Vector2(334,73),13,Color("#9ed8e7"))
-	elif int(weapon.kind) == 2 and int(weapon.variant) == 1:
-		txt("Навылет · 55% второй цели",top+Vector2(334,92),13,Color("#efb581"))
-	icon("shard",top+Vector2(569,28),24)
-	txt(str(int(state.loot)),top+Vector2(585,34),16,GOLD)
-	if int(state.keys)>0:
-		icon("key",top+Vector2(651,28),22)
-		txt(str(int(state.keys)),top+Vector2(667,34),16,GOLD)
-	if not items.brew.is_empty(): txt(items.brew,top+Vector2(553,68),14,PALE)
-	if not items.boost.is_empty():
-		txt(items.boost,top+Vector2(553,88 if not items.brew.is_empty() else 68),13,GREEN)
-	var dash_ready: bool = items.dash_fill>=1.0
-	txt(items.dash,top+Vector2(674,68),13,PALE if dash_ready else Color("#c0cbd0"))
-	draw_rect(Rect2(top+Vector2(675,78),Vector2(83,4)),Color("#4c4138"))
-	if items.dash_fill>0.0:
-		draw_rect(Rect2(top+Vector2(675,78),Vector2(83.0*float(items.dash_fill),4)),Color("#d6b375") if dash_ready else Color("#90a4aa"))
-	draw_minimap()
-	draw_final_boss_hud()
-	if state.pickup_target!=null and not ember_receipt_active():
-		var mix := pickup_combat_footer()
-		if mix.is_empty():
-			draw_weapon_card(state.pickups[int(state.pickup_target)])
-		else:
-			txt(mix.note,Vector2(32,606),18,PALE)
-			txt(mix.weapon,Vector2(40,637),16,GOLD)
-			txt(mix.comparison,Vector2(389,637),15,PALE)
-		return
-	var talk := forge_dialogue_card()
-	if not talk.is_empty():
-		draw_forge_dialogue(talk)
-	else:
-		var note := hud_note()
-		if note.begins_with("Дарья:") or note.begins_with("Кузнец:"):
-			note=""
-		if not note.is_empty():
-			txt(note,Vector2(32,606),18,PALE)
-	if is_watchhouse():
-		var controls := "WASD · идти      ЛКМ / J · удар      Space · рывок      Esc · пауза"
-		if state.get("hearth_shelter")!=null and state.get("name_fate")=="found":
-			controls = "Space · рывок      Tab · карта      Esc · пауза"
-		txt(controls,Vector2(32,635),14,Color("#b2a292"))
+	overlay.paint(self)
 
 func menu_action_rect() -> Rect2:
 	match state.get("mode"):
@@ -2696,31 +2578,9 @@ func menu_action_rect() -> Rect2:
 		_: return MENU_ACTION
 
 func draw_hub() -> void:
-	FloodedStreet.title_backdrop(self,position.x)
-	draw_line(Vector2(67,154),Vector2(142,154),GOLD,2)
-	txt("ПОДПЕЧЬЕ",Vector2(62,228),70,PALE)
-	txt("Под деревней горит окно.",Vector2(67,311),24,PALE)
-	txt("Никто не помнит, чья это изба.",Vector2(67,351),18,Color("#d2bca1"))
-	var hover := HUB_ACTION.has_point(get_local_mouse_position())
-	draw_rect(HUB_ACTION,Color("#edc384") if hover else Color("#d4a366"))
-	draw_rect(HUB_ACTION.grow(4),Color("#c9995d"),false,1)
-	txt("Спуститься",Vector2(88,470),23,Color("#25191b"))
-	txt("Enter",Vector2(314,469),16,Color("#3e2723"))
-	var map_hover := HUB_MAP_CODE.has_point(get_local_mouse_position())
-	draw_rect(HUB_MAP_CODE,Color("#344a50") if map_hover else Color("#203138"))
-	draw_rect(HUB_MAP_CODE,Color("#6c817d"),false,1)
-	txt("Код карты",Vector2(86,524),17,PALE)
-	txt("T",Vector2(266,524),15,Color("#b5c2b9"))
-	draw_rect(HUB_SETTINGS,Color("#344a50") if HUB_SETTINGS.has_point(get_local_mouse_position()) else Color("#203138"))
-	draw_rect(HUB_SETTINGS,Color("#6c817d"),false,1)
-	txt("Настройки",Vector2(317,524),17,PALE)
-	txt("F10",Vector2(433,524),15,Color("#b5c2b9"))
-	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,572),17,Color("#c5ae91"))
-	draw_line(Vector2(67,592),Vector2(394,592),Color("#75583e"),1)
-	txt("WASD · идти      ЛКМ / J · удар      Space · рывок",Vector2(67,627),16,PALE)
-	txt("F11 · В окно" if is_fullscreen() else "F11 · Во весь экран",Vector2(67,653),14,PALE)
+	rites.title(self)
 	if map_code_panel.visible:
-		draw_rect(Rect2(-position.x,-32,960.0+2.0*position.x,704),Color(0.023,0.045,0.058,0.69))
+		draw_rect(screen_rect(),Color(0.023,0.045,0.058,0.69))
 		draw_rect(MAP_PANEL,Color("#14252c"))
 		draw_rect(MAP_PANEL,Color("#7a8880"),false,1)
 		draw_line(Vector2(311,208),Vector2(375,208),GOLD,2)
@@ -2761,9 +2621,14 @@ func draw_opening_hearth() -> void:
 	if hold != null:
 		var at := v(hold.center)
 		var radius := float(hold.radius)
-		for i in range(10):
-			var start := TAU*float(i)/10.0
-			draw_arc(at,radius,start,start+TAU*0.073,13,Color(0.92,0.69,0.37,0.49),1.45,true)
+		rites.soft(self,at,radius*2.7,radius*2.7,Color("#ff9a373a"))
+		draw_arc(at,radius,0,TAU,104,Color("#ffc6749c"),1.05,true)
+		for i in range(16):
+			var start := TAU*float(i)/16.0+clock*0.055
+			var a:=at+Vector2.from_angle(start)*radius
+			draw_arc(at,radius-4,start+0.07,start+TAU/16-0.07,12,Color("#fed79669"),0.85,true)
+			rites.diamond(self,a,3.8 if i%4==0 else 2.3,Color("#ffda85"))
+			rites.soft(self,a,21,21,Color("#ffb54567"))
 	var p := HEARTH_CANDLES
 	prop("candles",watchhouse_light().wick,Vector2(61,61))
 	if state.get("name_fate") == "found":
@@ -2777,16 +2642,15 @@ func draw_opening_marker() -> void:
 	var caption := opening_prompt()
 	if caption.is_empty():
 		return
-	var anchor := NAME_HEARTH+Vector2(0,48)
-	draw_arc(NAME_HEARTH+Vector2(0,7),32,0,TAU,32,Color(0.87,0.60,0.29,0.53),2.0,true)
-	draw_colored_polygon(PackedVector2Array([anchor+Vector2(0,-29),anchor+Vector2(7,-21),anchor+Vector2(0,-13),anchor+Vector2(-7,-21)]),GOLD)
-	var clickable := hearth_action_available()
-	var hovered := clickable and HEARTH_LABEL.has_point(get_local_mouse_position())
-	var fill := Color("#291f19") if hearth_press and hovered else (Color("#493623") if hovered else Color("#171214"))
-	draw_rect(HEARTH_LABEL,fill)
-	draw_rect(HEARTH_LABEL,GOLD if clickable else Color("#8e7764"),false,1)
-	var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
-	txt(caption,anchor+Vector2(-width*0.5,15),17,GOLD if hovered else PALE)
+	var at:=HEARTH_LABEL.get_center()
+	var hover:=hearth_action_available() and HEARTH_LABEL.has_point(room_mouse())
+	rites.soft(self,at,311,60,Color("#00050cfa"))
+	var tint:=Color("#fff6d8") if hover else Color("#ffda94")
+	rites.diamond(self,at+Vector2(0,-24),4.5,tint)
+	overlay.text(self,caption,at+Vector2(0,4),14,tint,true)
+	if state.hearth_shelter!=null:
+		overlay.text(self,"Выйди из круга или ударь, чтобы начать",at+Vector2(0,23),11,Color("#dfd5bc"),true)
+	if hover: rites.line(self,at+Vector2(-97,12),194,tint)
 
 func draw_hostile_markers() -> void:
 	for shot in state.shots:
@@ -2827,17 +2691,17 @@ func draw_surface(ending: Dictionary) -> void:
 		"darya":
 			# Her feet and the shadow rest on the lit doorstep, not on the water.
 			var feet := Vector2(752,390)
-			draw_set_transform(feet,0.0,Vector2(1.0,0.31))
+			RoomView.pose(self,feet,0.0,Vector2(1.0,0.31))
 			draw_circle(Vector2.ZERO,19.0,Color(0.035,0.051,0.056,0.70),true,-1.0,true)
-			draw_set_transform(Vector2.ZERO)
+			RoomView.pose(self,Vector2.ZERO)
 			var height := 53.0
 			var width := height*DARYA_SPRITE.get_width()/DARYA_SPRITE.get_height()
 			draw_texture_rect(DARYA_SPRITE,Rect2(feet-Vector2(width*0.5,height),Vector2(width,height)),false,Color(0.87,0.77,0.64))
 		"ferryman":
 			var at := Vector2(807,519)
-			draw_set_transform(at+Vector2(0,25),0.0,Vector2(1.0,0.31))
+			RoomView.pose(self,at+Vector2(0,25),0.0,Vector2(1.0,0.31))
 			draw_circle(Vector2.ZERO,17.0,Color(0.035,0.051,0.056,0.68),true,-1.0,true)
-			draw_set_transform(Vector2.ZERO)
+			RoomView.pose(self,Vector2.ZERO)
 			Art.anim(self,"ferryman","idle",0,at,Vector2(64,64),false,Color(0.69,0.78,0.81))
 			var paper := at+Vector2(14,1)
 			draw_colored_polygon(PackedVector2Array([paper,paper+Vector2(8,-1),paper+Vector2(10,8),paper+Vector2(2,10)]),Color("#d7c299"))
@@ -2876,18 +2740,19 @@ func defeat_feedback(result: Dictionary) -> Array[String]:
 		"bell_echo": return ["Второй звон Колокола", "На втором звоне центр опасен. Выйди из круга."]
 		"furnace_fissure": return ["Разлом Печи", "Пережди удар на светлой соляной полосе."]
 		"floor_trap": return ["Напольная ловушка", "Уйди за край круга, пока он только загорается."]
+		"eclipse": return ["Затмение", "Когда круг замрёт, сразу выйди за его границу."]
 		"mixed": return ["Несколько попаданий разом", "Рывком выйди из отмеченных зон до удара."]
 	return []
 
 func draw_defeat() -> void:
-	FloodedStreet.title_backdrop(self)
+	draw_texture_rect(Rites.KEY_ART,screen_rect(),false,Color("#887976"))
 	draw_rect(Rect2(0,-32,960,704),Color(0.06,0.09,0.11,0.24))
 	var panel := Rect2(58,111,604,375)
 	draw_rect(panel,Color(0.043,0.074,0.085,0.96))
 	draw_rect(panel,Color("#667574"),false,1.0)
 	draw_line(Vector2(82,155),Vector2(133,155),Color("#c67f69"),2)
 	txt("ЗАБЕГ ОКОНЧЕН",Vector2(147,160),15,Color("#d19a88"))
-	txt("Ты пал",Vector2(82,224),47,PALE)
+	rites.label(self,"Огонь погас",Vector2(82,216),43,Rites.MILK,false,true)
 	var report := run_result_lines(state)
 	var feedback := defeat_feedback(state)
 	if not feedback.is_empty():
@@ -2901,7 +2766,7 @@ func draw_defeat() -> void:
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
 	if not feedback.is_empty():
 		txt(feedback[1],Vector2(82,434),17,PALE)
-	txt("Повтор начнётся у очага. Собранные осколки останутся.",Vector2(82,460),17,Color("#b6c0b8"))
+	txt("Потеряно  %d   ·   Сума  %d%%   ·   Враги  %d   ·   Серия  ×%d"%[state.market.loss,state.market.keep,state.rites.kills,state.rites.best],Vector2(82,460),16,Rites.SILVER)
 	var frame: int = Art.progress_frame("ferryman","death",(clock-mode_started)/1.1)
 	Art.anim(self,"ferryman","death",frame,Vector2(775,389),Vector2(200,200))
 
@@ -2914,11 +2779,10 @@ func draw_menu() -> void:
 			if not ending.is_empty(): draw_epilogue(ending)
 
 func draw_title_settings() -> void:
-	draw_rect(Rect2(-position.x,-32,960.0+2.0*position.x,704),Color(0.022,0.048,0.055,0.83))
-	draw_rect(TITLE_SETTINGS_PANEL,Color("#18272d"))
-	draw_rect(TITLE_SETTINGS_PANEL,Color("#998263"),false,1.5)
+	draw_rect(screen_rect(),Color(0.022,0.048,0.055,0.83))
+	rites.panel(self,TITLE_SETTINGS_PANEL,Rites.GOLD)
 	draw_line(Vector2(340,143),Vector2(391,143),GOLD,2)
-	txt("Настройки",Vector2(340,182),29,PALE)
+	rites.label(self,"Настройки",Vector2(340,182),29,PALE,false,true)
 	for i in TITLE_OPTIONS.size():
 		draw_menu_button(TITLE_OPTIONS[i],title_option_caption(i))
 	var focus: Rect2=TITLE_OPTIONS[title_settings_selection]
@@ -2931,8 +2795,7 @@ func draw_title_settings() -> void:
 
 func draw_menu_button(rect: Rect2, caption: String) -> void:
 	var hover := rect.has_point(get_local_mouse_position())
-	draw_rect(rect,Color("#40313a") if hover else Color("#2d2530"))
-	draw_rect(rect,GOLD,false,1.5)
+	rites.panel(self,rect,Rites.GOLD,hover)
 	var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
 	txt(caption,rect.get_center()+Vector2(-width*0.5,6),18,GOLD)
 
@@ -2974,10 +2837,9 @@ func draw_book_route(panel: Rect2, card: Dictionary, accent: Color) -> void:
 	txt(card.route,chip.position+Vector2(38,34),15,PALE)
 
 func draw_name_book() -> void:
-	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.025,0.042,0.048,0.87))
-	draw_rect(BOOK_PANEL,Color("#152126"))
-	draw_rect(BOOK_PANEL,Color("#85755b"),false,1.5)
-	txt("Книга имён",Vector2(150,158),32,PALE)
+	draw_rect(screen_rect(),Color(0.025,0.042,0.048,0.87))
+	rites.panel(self,BOOK_PANEL,Rites.GOLD)
+	rites.label(self,"Книга имён",Vector2(150,158),32,PALE,false,true)
 	txt("На листе имя Дарьи, а ниже её рукой:",Vector2(150,193),17,Color("#b3c2b6"))
 	txt("«Постучи дважды. Я услышу».",Vector2(150,220),20,GOLD)
 	var burn := book_route_card("burn")
@@ -2992,16 +2854,15 @@ func draw_name_book() -> void:
 	draw_menu_button(BOOK_DEFER,"Отложить лист · Esc")
 
 func draw_pause() -> void:
-	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.03,0.02,0.04,0.78))
+	draw_rect(screen_rect(),Color(0.03,0.02,0.04,0.78))
 	if floor_chart_open:
 		draw_floor_chart()
 		return
 	if controls_open:
 		draw_controls_card()
 		return
-	draw_rect(PAUSE_PANEL,Color("#211b2a"))
-	draw_rect(PAUSE_PANEL,GOLD,false,2)
-	txt("ПАУЗА",Vector2(425,175),27,GOLD)
+	rites.panel(self,PAUSE_PANEL,Rites.GOLD)
+	rites.label(self,"ПАУЗА",Vector2(425,175),27,GOLD,false,true)
 	draw_menu_button(PAUSE_RESUME,"Продолжить · Esc")
 	draw_menu_button(PAUSE_MASTER,title_option_caption(0))
 	draw_menu_button(PAUSE_AMBIENCE,title_option_caption(1))
@@ -3020,20 +2881,20 @@ func draw_pause() -> void:
 	txt("↑ ↓ / Tab · выбрать     Enter · применить",Vector2(332,624),14,PALE)
 
 func draw_controls_card() -> void:
-	draw_rect(CONTROLS_PANEL,Color("#211b2a"))
-	draw_rect(CONTROLS_PANEL,GOLD,false,2)
-	txt("Управление",Vector2(CONTROLS_KEY_X,169),29,GOLD)
+	rites.panel(self,CONTROLS_PANEL,Rites.GOLD)
+	rites.label(self,"Управление",Vector2(CONTROLS_KEY_X,169),29,GOLD,false,true)
 	txt("Забег на паузе",Vector2(CONTROLS_KEY_X,196),16,Color("#b5a89c"))
 	draw_line(Vector2(CONTROLS_KEY_X,213),Vector2(704,213),Color("#66514a"),1)
 	for i in CONTROLS_ROWS.size():
-		var y := 241.0+float(i)*26.0
+		var y := 235.0+float(i)*22.0
 		txt(CONTROLS_ROWS[i][0],Vector2(CONTROLS_KEY_X,y),16,GOLD)
 		txt(CONTROLS_ROWS[i][1],Vector2(CONTROLS_DESC_X,y),16,PALE)
-	draw_line(Vector2(CONTROLS_KEY_X,467),Vector2(704,467),Color("#66514a"),1)
+	draw_line(Vector2(CONTROLS_KEY_X,474),Vector2(704,474),Color("#66514a"),1)
 	draw_menu_button(CONTROLS_BACK,"В меню паузы · Enter / Esc")
 
 func _process(_delta: float) -> void:
-	if paused or state.get("book_open") or state.get("mode")!="run": queue_redraw()
+	if not paused: rites.time+=_delta
+	if paused or state.get("book_open") or state.get("mode")!="run" or rites.modal!="": queue_redraw()
 
 func _draw() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,724),INK)
@@ -3041,16 +2902,23 @@ func _draw() -> void:
 		txt("Загрузка…",Vector2(350,320),22)
 		return
 	if state.mode == "run":
+		var camera:=world_camera()
+		set_meta(&"room_view",camera)
+		draw_set_transform_matrix(camera)
 		draw_run()
-		draw_hud()
-		draw_forge_offer()
-		draw_kiln_ledger_panel()
 		draw_opening_marker()
+		set_meta(&"room_view",Transform2D.IDENTITY)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+		if rites.modal=="" and not paused and not state.book_open:
+			draw_hud()
+			draw_forge_offer()
+			draw_kiln_ledger_panel()
 		if state.get("book_open"): draw_name_book()
 		if paused: draw_pause()
 	else:
 		draw_menu()
 		if title_settings_open: draw_title_settings()
-	if state.mode!="hub":
+	if state.mode=="win":
 		WideWorld.draw(self,position.x,-position.y,int(state.get("floor",1)),
 			paused or state.get("book_open",false) or map_code_panel.visible)
+	if rites.modal!="": rites.overlay(self)

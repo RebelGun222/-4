@@ -62,7 +62,7 @@ func run() -> void:
 	save_frame(title,"wide-title")
 	var offset: float=scene.position.x
 	if absf(offset-(float(requested.x)*704.0/float(requested.y)-960.0)/2.0)>1.0:
-		fail("The original 960-wide playfield must remain centered"); return
+		fail("The fixed menu anchor must remain centered"); return
 	click(scene,Vector2(-60,450))
 	if scene.state.mode!="hub": fail("Left scenery must not open a run"); return
 	click(scene,scene.menu_action_rect().get_center())
@@ -76,9 +76,14 @@ func run() -> void:
 	var unchanged: String=scene.core.snapshot()
 	for scene_x in [-offset*0.55,960.0+offset*0.55]:
 		click(scene,Vector2(scene_x,330))
-		if scene.fire_pending or scene.state.get("attacking") or scene.core.snapshot()!=unchanged:
-			fail("Decorative scenery was treated as an attack surface"); return
-	click(scene,scene.HEARTH_LABEL.get_center())
+		if not scene.fire_pending or scene.state.get("attacking") or scene.core.snapshot()!=unchanged:
+			fail("New playable edges must receive attacks"); return
+		scene.fire_pending=false
+	var cam:Transform2D=scene.world_camera()
+	var visible:Rect2=cam.affine_inverse()*scene.screen_rect()
+	if not scene.RoomView.BOUNDS.grow(0.1).encloses(visible):
+		fail("Camera leaked scenery outside the floor"); return
+	click(scene,cam*scene.HEARTH_LABEL.get_center())
 	if not scene.state.get("book_open") or scene.fire_pending:
 		fail("A centered marker must still open the Book without attacking"); return
 	var modal := await frame()
@@ -114,5 +119,5 @@ func run() -> void:
 	scene.state=initial
 	scene.queue_free()
 	await process_frame
-	print("WIDE_WORLD_OK: native %s image, centered actions, scenery click isolation, three floors, modal dimming and compact resize"%requested)
+	print("WIDE_WORLD_OK: native %s image, centered actions, edge attacks, three floors, modal dimming and compact resize"%requested)
 	quit(0)
