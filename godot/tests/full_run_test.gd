@@ -798,8 +798,27 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		scene.clock += DT
 		if trial_started and not trial_won and floor_number==3 and int(room.kind)==1:
 			trial_prev_active=int(scene.state.active)
+		var gate_before: Dictionary = scene.room_gate(expected_exit) if expected_exit>=0 else {}
+		if (capture_dir != "" and gate_before.get("status")=="key_ready" and
+			not scene.has_meta("key_door_frame") and "Ключ есть" in scene.door_hint()):
+			scene.set_meta("key_door_frame",true)
+			if not await capture(capture_dir.path_join("key-door-ready.png")): return false
 		scene.core.step(DT,motion,aim,fire)
 		scene.refresh()
+		if (not gate_before.is_empty() and scene.state.mode=="run" and
+			int(scene.state.floor)==floor_number and int(scene.state.room)==gate_before.destination):
+			var keyed: bool = gate_before.status=="key_ready"
+			if gate_before.status not in ["open","key_ready"] or int(scene.state.keys)!=int(s.keys)-(1 if keyed else 0):
+				push_error("A live transition must match the floor marker and consume at most the indicated key")
+				return false
+			if keyed:
+				if bool(scene.state.map[int(scene.state.room)].locked):
+					push_error("Key was spent but the cache remained locked")
+					return false
+				print("GATE_KEY_OK: entered the marked cache and spent exactly one key")
+			if not scene.has_meta("gate_transition_sample"):
+				scene.set_meta("gate_transition_sample",true)
+				print("GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold")
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])

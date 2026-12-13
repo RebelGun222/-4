@@ -1098,13 +1098,49 @@ func room_data() -> Dictionary:
 func wall_tint() -> Color:
 	return [Color("#bbb4a7"),Color("#c2a8ab"),Color("#a99ab9")][clampi(int(state.get("floor",1))-1,0,2)]
 
+# Direction order mirrors Rust's door check: north, east, south, west.
+const GATE_LIPS := [Vector2(480,124),Vector2(906,333),Vector2(480,546),Vector2(54,333)]
+const GATE_OUT := [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]
+
+func gate_status(source: Dictionary, target: Dictionary, keys: int) -> String:
+	if not bool(source.get("cleared",false)): return "combat"
+	if bool(target.get("locked",false)): return "key_ready" if keys>0 else "locked"
+	return "open"
+
+func room_gate(direction: int) -> Dictionary:
+	var source := room_data()
+	if source.is_empty() or direction<0 or direction>=4: return {}
+	var dest := int(source.doors[direction])
+	if dest<0 or dest>=state.map.size(): return {}
+	return {"destination":dest,"status":gate_status(source,state.map[dest],int(state.keys))}
+
+func door_hint() -> String:
+	if state.get("mode")!="run" or paused or state.get("book_open"): return ""
+	var player := v(state.player)
+	for d in 4:
+		if player.distance_squared_to(GATE_LIPS[d])>85.0*85.0: continue
+		match room_gate(d).get("status",""):
+			"locked": return "Нужен ключ, чтобы открыть кладовую."
+			"key_ready": return "Ключ есть. Войди в проём, замок откроется сам."
+	return ""
+
+func draw_passage_marks() -> void:
+	for d in 4:
+		if room_gate(d).get("status","")!="open": continue
+		var outward: Vector2 = GATE_OUT[d]
+		var side := outward.orthogonal()
+		var center: Vector2 = GATE_LIPS[d]-outward*16.0
+		var shape := PackedVector2Array([center-outward*6.0-side*12.0,
+			center+outward*3.0,center-outward*6.0+side*12.0])
+		draw_polyline(shape,Color("#243030"),5.0,true)
+		draw_polyline(shape,Color("#b2c8b7"),2.0,true)
+
 func draw_wall(direction: int) -> void:
-	var room := room_data()
-	var exists: bool = not room.is_empty() and int(room.doors[direction])>=0
+	var gate := room_gate(direction)
+	var exists := not gate.is_empty()
 	var physical_door := exists or route_label(direction) == "Настил поднят"
-	var locked: bool = exists and bool(state.map[int(room.doors[direction])].locked)
-	var open: bool = exists and bool(room.cleared)
-	var column := Art.wall_column(open,locked,physical_door)
+	var status := str(gate.get("status",""))
+	var column := Art.wall_column(status=="open",status in ["locked","key_ready"],physical_door)
 	var depth := clampi(int(state.get("floor",1)),1,3)
 	var tint := Color("#a8b5b2") if depth == 1 else LowerFloors.tint(depth)
 	if direction==0:
@@ -1195,7 +1231,9 @@ func draw_exits() -> void:
 		if next < 0: continue
 		var target: Dictionary = state.map[next]
 		var p: Vector2 = centers[d]
-		if target.locked: icon("key",p,25)
+		var status := str(room_gate(d).get("status",""))
+		if status=="locked": icon("key",p,25,Color("#96948a"))
+		elif status=="key_ready": icon("key",p,25,Color("#f1cb8b"))
 		elif int(target.kind)==3: icon("boss",p,26)
 		elif int(target.kind)==2: icon("merchant",p,26)
 		elif int(target.kind)==1: icon("chest",p,26)
@@ -1760,6 +1798,7 @@ func draw_run() -> void:
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
 	FloodedStreet.draw_pier_bridge(self,pier_bridge_view())
+	draw_passage_marks()
 	var floor_exit = state.get("floor_exit")
 	if floor_exit != null: FloorExit.draw_floor(self,v(floor_exit.p),float(floor_exit.radius),str(floor_exit.destination))
 	for dressing in deep_room_dressing()+detour_floor_dressing():
@@ -1953,9 +1992,7 @@ func minimap_edges(map: Array, centers: Dictionary, current: int, keys: int) -> 
 			var status := "known"
 			if i == current or j == current:
 				var gate: Dictionary = map[j if i == current else i]
-				if not bool(map[current].get("cleared",false)): status = "combat"
-				elif bool(gate.get("locked",false)): status = "key_ready" if keys > 0 else "locked"
-				else: status = "open"
+				status=gate_status(map[current],gate,keys)
 			edges.append({"a":i,"b":j,"status":status})
 	return edges
 
@@ -2193,6 +2230,8 @@ func hud_note() -> String:
 	if not relic.is_empty(): return relic
 	var trace := furnace_trace_note()
 	if not trace.is_empty(): return trace
+	var lock_note := door_hint()
+	if not lock_note.is_empty(): return lock_note
 	var note := str(state.get("message",""))
 	if note == "Страж этажа.":
 		return "Следи за замахом. Шагни из отмеченного сектора."

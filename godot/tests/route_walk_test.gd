@@ -11,7 +11,24 @@ func key(scene, code: int) -> void:
 	event.pressed = true
 	scene._unhandled_key_input(event)
 
+func gates_match_live_room(scene) -> bool:
+	if not scene.has_method("room_gate"): return false
+	var s: Dictionary = scene.state
+	var room: Dictionary = s.map[int(s.room)]
+	for d in 4:
+		var gate: Dictionary = scene.room_gate(d)
+		var dest := int(room.doors[d])
+		if dest < 0:
+			if not gate.is_empty(): return false
+		elif gate.get("status") != ("open" if room.cleared else "combat"):
+			# Optional key doors are covered by the dedicated floor chart case.
+			if not (room.cleared and bool(s.map[dest].locked) and gate.get("status") in ["locked","key_ready"]): return false
+	return true
+
 func bridge_matches(scene) -> bool:
+	if not gates_match_live_room(scene):
+		push_error("Live world door signs must agree with the route and combat state")
+		return false
 	if not scene.has_method("pier_bridge_view"):
 		push_error("Show the physical raised or lowered gangway at each bank")
 		return false

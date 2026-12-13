@@ -27,6 +27,45 @@ func fail(message: String) -> void:
 	push_error(message)
 	quit(1)
 
+func verify_gate_states(scene) -> bool:
+	if not scene.has_method("room_gate") or not scene.has_method("door_hint"):
+		return false
+	var original: Dictionary = scene.state
+	var fake := original.duplicate(true)
+	fake.room=0
+	fake.map.resize(2)
+	fake.map[0].doors=[-1,-1,-1,-1]
+	fake.map[0].cleared=false
+	fake.map[1].locked=true
+	fake.keys=0
+	scene.state=fake
+	var near := [Vector2(480,135),Vector2(895,333),Vector2(480,535),Vector2(65,333)]
+	var valid := true
+	for d in 4:
+		fake.map[0].doors[d]=1
+		fake.map[1].doors=[-1,-1,-1,-1]
+		fake.map[1].doors[(d+2)%4]=0
+		fake.player={"x":near[d].x,"y":near[d].y}
+		for status in ["combat","locked","key_ready","open"]:
+			fake.map[0].cleared=status!="combat"
+			fake.map[1].locked=status!="open"
+			fake.keys=1 if status=="key_ready" else 0
+			var gate: Dictionary = scene.room_gate(d)
+			var edge: Array = scene.minimap_edges(fake.map,{0:Vector2.ZERO,1:near[d]},0,fake.keys)
+			var hint: String = scene.door_hint()
+			valid = valid and gate.get("status")==status and edge.size()==1 and edge[0].status==status
+			valid = valid and not scene.room_gate((d+1)%4).size()
+			valid = valid and (not hint.is_empty())==(status in ["locked","key_ready"])
+			if status=="locked": valid = valid and "Нужен ключ" in hint
+			if status=="key_ready": valid = valid and "сам" in hint
+		fake.map[0].doors[d]=-1
+	fake.map[0].doors[0]=1
+	fake.map[1].locked=true
+	fake.player={"x":480.0,"y":300.0}
+	valid=valid and scene.door_hint().is_empty()
+	scene.state=original
+	return valid
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	scene.save_path=""
@@ -38,6 +77,8 @@ func run() -> void:
 	if scene.state.mode!="hub" or scene.paused: return fail("Tab disturbed title")
 	scene.core.command("start:1A")
 	scene.refresh()
+	if not verify_gate_states(scene):
+		return fail("Room and map must agree about combat, lock, available key and open passage")
 	key(KEY_B)
 	key(KEY_TAB)
 	if not scene.state.book_open or scene.paused: return fail("Chart stole book")

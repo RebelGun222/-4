@@ -54,6 +54,9 @@ foreach ($case in @(
     if ($trace -notmatch 'WORKROOM_OK: forge' -or $trace -notmatch 'WORKROOM_OK: store') {
         throw "Workroom textures were not selected on the ordinary route: $fate"
     }
+    if ($trace -notmatch 'GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold') {
+        throw "No real pass through an open marked doorway: $fate"
+    }
     if ($trace -notmatch 'LIVE_FOOTSTEPS_OK: ordinary movement crossed the three floor materials') {
         throw "The exported game did not emit material footfalls on the real route: $fate"
     }
@@ -88,10 +91,14 @@ foreach ($case in @(
     } finally { $ending.Dispose() }
     Write-Output "WIN_SURFACE_OK: $fate showed the lit cabin beyond the result panel"
     if ($case.Mode -eq 'trial_brew') {
+        if ($trace -notmatch 'GATE_KEY_OK: entered the marked cache and spent exactly one key') {
+            throw 'An indicated key must open the cache and spend exactly once on entry'
+        }
+        Write-Output 'WIN_GATE_KEY_OK: indicated key opened the cache and was spent once'
         if ($trace -notmatch 'EMBER_FOLEY_OK: ignite \+ paid, no replay') { throw 'Brazier needs one start and one payout stream, not a replay' }
         if ($trace -notmatch 'ASH_CACHE_ART_OK: both props at the existing anchors') { throw 'Missing live ash cache props or heat states' }
         if ($trace -notmatch 'EMBER_PRIZE_OK: brew and four shards') { throw 'The brew choice did not pay the promised prize' }
-        foreach ($tag in 'ember-trial-offer','ember-trial-fight','ember-trial-done') {
+        foreach ($tag in 'key-door-ready','ember-trial-offer','ember-trial-fight','ember-trial-done') {
             $battle=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
             try {
                 if ($battle.Width -ne 960 -or $battle.Height -ne 704) {throw "Invalid Windows scene: $tag"}
