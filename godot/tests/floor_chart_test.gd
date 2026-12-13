@@ -87,10 +87,15 @@ func run() -> void:
 	mouse(scene,map_point,false)
 	var back: Vector2 = scene.FLOOR_CHART_CLOSE.get_center()
 	mouse(scene,back,true)
-	if scene.paused or scene.floor_chart_open or scene.fire_pending or not scene.suppress_fire:
-		return fail("Chart close click leaked while held")
+	if not scene.paused or not scene.floor_chart_open or scene.fire_pending or not scene.suppress_fire:
+		return fail("Chart must stay open and block fire while Close is held")
+	mouse(scene,back+Vector2(0,90),false)
+	if not scene.paused or not scene.floor_chart_open or scene.fire_pending:
+		return fail("Dragging out of Close must cancel the pending action")
+	mouse(scene,back,true)
 	mouse(scene,back,false)
-	if scene.suppress_fire: return fail("Releasing chart click should clear fire guard")
+	if scene.paused or scene.floor_chart_open or scene.suppress_fire or scene.fire_pending:
+		return fail("Releasing chart Close must resume without a buffered attack")
 	key(KEY_TAB)
 	scene._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	if not scene.paused or scene.floor_chart_open: return fail("Focus loss must return to pause, not combat")

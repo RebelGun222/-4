@@ -63,6 +63,11 @@ public static class GameWindow {
     var b = new Input { type=1, data=new InputUnion{key=new Key{scan=scan,flags=flags|2u}} };
     Emit(a,b);
   }
+  public static void LeftButton(bool pressed) {
+    var item = new Input {type=0,data=new InputUnion{mouse=new Mouse{flags=pressed ? 2u : 4u}}};
+    if (SendInput(1,new Input[]{item},Marshal.SizeOf(typeof(Input))) != 1)
+      throw new Win32Exception(Marshal.GetLastWin32Error());
+  }
   public static void LeftClick() {
     Emit(new Input {type=0,data=new InputUnion{mouse=new Mouse{flags=2}}},
          new Input {type=0,data=new InputUnion{mouse=new Mouse{flags=4}}});
@@ -309,6 +314,14 @@ try {
     Move-Mouse 16 16
     Save-Frame '12-controls-back'
     Assert-Color '12-controls-back' 310 230 @(33,27,42)
+    Move-Mouse 480 422
+    [GameWindow]::LeftButton($true)
+    try { Move-Mouse 310 408 } finally { [GameWindow]::LeftButton($false) }
+    Move-Mouse 16 16
+    Save-Frame '12a-drag-cancel'
+    if ((Count-Changed '12-controls-back' '12a-drag-cancel' @(390,414,568,436)) -ne 0) {
+        throw 'Dragging away from effects changed the sound option'
+    }
     Send-Click 480 422
     Move-Mouse 16 16
     Save-Frame '12b-effects'
@@ -391,8 +404,13 @@ try {
     Send-Key 0x0d
     Await-Display $false
     Write-Output 'WIN_WINDOW_STAGE: display switched both ways from keyboard focus'
-    Send-Click 480 523
-    if ($proc.HasExited) { throw 'First exit click skipped confirmation' }
+    Move-Mouse 480 523
+    [GameWindow]::LeftClick()
+    Start-Sleep -Milliseconds 60
+    [GameWindow]::LeftClick()
+    Start-Sleep -Milliseconds 400
+    if ($proc.HasExited) { throw 'One double-click discarded the active run' }
+    Write-Output 'WIN_PAUSE_POINTER_OK: drag cancelled, double-click remained at confirmation'
     Save-Frame '13-confirm-exit'
     Send-Key 0x26 # Up to Controls cancels the pending exit
     Save-Frame '13-keyboard-cancel-quit'

@@ -13,14 +13,18 @@ func key(code: Key, reverse: bool=false, repeated: bool=false) -> void:
 		ev.pressed = pressed
 		root.push_input(ev,true)
 
+func pointer(scene, point: Vector2, pressed: bool, double_click: bool=false) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.double_click = double_click
+	ev.position = scene.get_global_transform_with_canvas()*point
+	ev.global_position = ev.position
+	root.push_input(ev,true)
+
 func click(scene, point: Vector2) -> void:
-	for pressed in [true,false]:
-		var ev := InputEventMouseButton.new()
-		ev.button_index = MOUSE_BUTTON_LEFT
-		ev.pressed = pressed
-		ev.position = scene.get_global_transform_with_canvas()*point
-		ev.global_position = ev.position
-		root.push_input(ev,true)
+	pointer(scene,point,true)
+	pointer(scene,point,false)
 
 func fail(message: String) -> void:
 	push_error(message)
@@ -67,12 +71,44 @@ func run() -> void:
 		return fail("First Esc returns to pause, not to the running fight")
 	click(scene,scene.PAUSE_QUIT.get_center())
 	if not scene.confirm_quit: return fail("Quit confirmation did not open")
+	pointer(scene,scene.PAUSE_QUIT.get_center(),true,true)
+	pointer(scene,scene.PAUSE_QUIT.get_center(),false)
+	if scene.quitting or not scene.confirm_quit:
+		return fail("One OS double-click must not discard the run")
+	click(scene,scene.PAUSE_QUIT.get_center())
+	if scene.quitting or not scene.confirm_quit:
+		return fail("Rapid presses must remain safe even without an OS double-click flag")
 	click(scene,scene.PAUSE_CONTROLS.get_center())
 	if not scene.controls_open or scene.confirm_quit or scene.fire_pending:
 		return fail("Clicking Controls must clear latent quit confirmation")
 	click(scene,scene.CONTROLS_BACK.get_center())
 	if not scene.paused or scene.controls_open or scene.confirm_quit or scene.fire_pending:
 		return fail("Back click must leave only the pause screen open")
+	var resume: Vector2 = scene.PAUSE_RESUME.get_center()
+	var effects: Vector2 = scene.PAUSE_EFFECTS.get_center()
+	var outside := Vector2(270,370)
+	pointer(scene,effects,true)
+	if scene.effects_level!=100 or not scene.paused:
+		return fail("Pause must not perform anything on press")
+	pointer(scene,outside,false)
+	pointer(scene,outside,true)
+	pointer(scene,effects,false)
+	pointer(scene,effects,true)
+	pointer(scene,resume,false)
+	if scene.effects_level!=100 or not scene.paused or scene.fire_pending:
+		return fail("Press and release on different surfaces must not change effects or resume")
+	pointer(scene,effects,true)
+	key(KEY_DOWN)
+	pointer(scene,effects,false)
+	if scene.effects_level!=100:
+		return fail("A keyboard action must cancel a pending pause mouse gesture")
+	pointer(scene,effects,true)
+	key(KEY_F1)
+	pointer(scene,scene.CONTROLS_BACK.get_center(),false)
+	if not scene.controls_open or scene.effects_level!=100:
+		return fail("Changing overlays while holding the mouse must not activate the newly exposed control")
+	key(KEY_ESCAPE)
+	print("PAUSE_POINTER_OK: double-click, outside release, control crossing and keyboard cancellation are safe")
 	key(KEY_ESCAPE)
 	if scene.paused or scene.controls_open or scene.fire_pending or snap!=str(scene.core.snapshot()):
 		return fail("Second Esc must resume without firing or changing the game state")

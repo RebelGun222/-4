@@ -135,6 +135,12 @@ const CONTROLS_ROWS := [
 	["B / F","Прочитать лист / поговорить"],
 	["Tab","Карта текущего этажа"],
 ]
+const PAUSE_NO_BUTTON := -1
+const PAUSE_CONTROLS_BACK := -2
+const PAUSE_CHART_CLOSE := -3
+const QUIT_MOUSE_GAP_MS := 320
+var pause_pressed := PAUSE_NO_BUTTON
+var quit_armed_at := 0
 var confirm_quit := false
 var quitting := false
 
@@ -225,6 +231,7 @@ func refresh() -> void:
 	if kiln_ledger_open and not kiln_ledger_near(): kiln_ledger_open=false
 	if state.get("mode")!="run": book_click_rect=Rect2()
 	if state.get("mode")!="run":
+		pause_pressed=PAUSE_NO_BUTTON
 		paused=false
 		controls_open=false
 		floor_chart_open=false
@@ -417,6 +424,7 @@ func read_movement() -> Vector2:
 func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
+	pause_pressed=PAUSE_NO_BUTTON
 	pause_selection=PauseAction.RESUME
 	controls_open=false
 	floor_chart_open=false
@@ -447,13 +455,16 @@ func activate_pause_action(index: int) -> void:
 		PauseAction.CONTROLS: set_controls_open(true)
 		PauseAction.QUIT:
 			if confirm_quit: quit_after_audio()
-			else: confirm_quit=true
+			else:
+				confirm_quit=true
+				quit_armed_at=Time.get_ticks_msec()
 		PauseAction.DISPLAY: toggle_display_choice()
 
 func set_controls_open(value: bool) -> void:
 	if state.get("mode")!="run" or state.get("book_open",false): return
 	if value and not paused: toggle_pause()
 	controls_open=value
+	pause_pressed=PAUSE_NO_BUTTON
 	pause_selection=PauseAction.CONTROLS
 	confirm_quit=false
 	fire_pending=false
@@ -466,6 +477,7 @@ func open_floor_chart() -> void:
 	floor_chart_open=true
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: pause_pressed=PAUSE_NO_BUTTON
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and floor_chart_open:
 		floor_chart_open=false
 		suppress_fire=true
@@ -615,9 +627,39 @@ func apply_book_action(action: String) -> void:
 	suppress_fire=suppress_fire or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	refresh()
 
+func pause_button_at(point: Vector2) -> int:
+	if floor_chart_open:
+		return PAUSE_CHART_CLOSE if FLOOR_CHART_CLOSE.has_point(point) else PAUSE_NO_BUTTON
+	if controls_open:
+		return PAUSE_CONTROLS_BACK if CONTROLS_BACK.has_point(point) else PAUSE_NO_BUTTON
+	for idx in PAUSE_BUTTONS.size():
+		if PAUSE_BUTTONS[idx].has_point(point): return idx
+	return PAUSE_NO_BUTTON
+
+func pause_pointer(event: InputEventMouseButton, point: Vector2) -> void:
+	var button := pause_button_at(point)
+	fire_pending=false
+	suppress_fire=event.pressed
+	get_viewport().set_input_as_handled()
+	if event.pressed:
+		pause_pressed=button
+		# Some desktops flag a double-click, others only send two presses.
+		if button==PauseAction.QUIT and confirm_quit and (event.double_click or Time.get_ticks_msec()-quit_armed_at<QUIT_MOUSE_GAP_MS):
+			pause_pressed=PAUSE_NO_BUTTON
+		return
+	var pressed := pause_pressed
+	pause_pressed=PAUSE_NO_BUTTON
+	if button!=pressed or button==PAUSE_NO_BUTTON: return
+	match button:
+		PAUSE_CHART_CLOSE: toggle_pause()
+		PAUSE_CONTROLS_BACK: set_controls_open(false)
+		_: activate_pause_action(button)
+	queue_redraw()
+
 func _input(event: InputEvent) -> void:
 	if core == null: return
 	if event is InputEventKey and event.physical_keycode==KEY_F11:
+		pause_pressed=PAUSE_NO_BUTTON
 		if event.pressed and not event.echo: toggle_display_choice()
 		get_viewport().set_input_as_handled()
 		return
@@ -642,6 +684,9 @@ func _input(event: InputEvent) -> void:
 		else: book_press=""
 		get_viewport().set_input_as_handled()
 		return
+	if paused:
+		pause_pointer(event,mouse)
+		return
 	if not event.pressed:
 		suppress_fire=false
 		return
@@ -651,20 +696,7 @@ func _input(event: InputEvent) -> void:
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
 		return
-	if paused:
-		if floor_chart_open:
-			if FLOOR_CHART_CLOSE.has_point(mouse): toggle_pause()
-		elif controls_open:
-			if CONTROLS_BACK.has_point(mouse): set_controls_open(false)
-		else:
-			for idx in PAUSE_BUTTONS.size():
-				if PAUSE_BUTTONS[idx].has_point(mouse):
-					activate_pause_action(idx)
-					break
-		suppress_fire=true
-		get_viewport().set_input_as_handled()
-		queue_redraw()
-	elif state.get("mode")!="run":
+	if state.get("mode")!="run":
 		if state.get("mode") == "hub" and HUB_MAP_CODE.has_point(mouse):
 			open_map_code()
 		elif state.get("mode") == "dead" and DEFEAT_RETRY.has_point(mouse):
@@ -708,6 +740,7 @@ func _physics_process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if core == null or map_code_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
+	if paused: pause_pressed=PAUSE_NO_BUTTON
 	if state.get("book_open"):
 		match event.physical_keycode:
 			KEY_ESCAPE: apply_book_action("close_book")

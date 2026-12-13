@@ -53,7 +53,10 @@ func verify_quit(window_close: bool) -> void:
 	click(scene,scene.PAUSE_QUIT.get_center())
 	if not scene.confirm_quit:
 		return fail(scene,"First quit click must not exit")
-	await create_timer(0.15).timeout
+	# Quit separates physical gestures by wall time even when a headless
+	# test's simulated SceneTree clock advances faster than that clock.
+	var ready_at := Time.get_ticks_msec()+400
+	while Time.get_ticks_msec()<ready_at: await process_frame
 	print("Pause quit confirmation reached second click")
 	create_timer(0.50).timeout.connect(func(): fail(scene,"Second quit click did not exit"))
 	click(scene,scene.PAUSE_QUIT.get_center())
