@@ -47,6 +47,10 @@ foreach ($case in @(
     if ($fate -eq 'return' -and ($trace -notmatch 'COMBAT_HUD_OK: Darya' -or $trace -notmatch 'COMBAT_HUD_OK: Q keeps')) {
         throw "Darya's reward and the consumed-brew timer were not verified in the exported game"
     }
+    if ($trace -notmatch "SMITH_REPLY_OK: $fate" -or ($fate -eq 'return' -and $trace -notmatch 'DARYA_REPLY_OK:')) {
+        throw "The exported window did not acknowledge the chosen name fate: $fate"
+    }
+    Write-Output "WIN_FORGE_DIALOGUE_OK: $fate reached the right optional reply without spending"
     if ($trace -notmatch 'WORKROOM_OK: forge' -or $trace -notmatch 'WORKROOM_OK: store') {
         throw "Workroom textures were not selected on the ordinary route: $fate"
     }

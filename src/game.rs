@@ -332,7 +332,7 @@ impl Game {
             TREASURE if self.map[id].cache_used=>"Кладовая. Припас уже взят; оружие можно заменить.",
             TREASURE=>"Кладовая. Здесь оставили два припаса. Возьми один.",
             MERCHANT if self.map[id].upgraded=>"Кузнец уже помог на этом этаже.",
-            MERCHANT if self.floor == 1 && self.name_fate == "return" => "Кузнец: Дарья дома. С тебя четыре осколка вместо восьми.",
+            MERCHANT if self.floor == 1 && self.name_fate == "return" => "Дарья вернулась. Кузнец берёт четыре осколка вместо восьми.",
             MERCHANT=>"Кузнец берёт за работу осколки.",
             BOSS if self.map[id].cleared=>"Этаж зачищен. Подойди к лестнице.",
             BOSS if final_arena=>"Печь на ногах. Светлые соляные дорожки не трескаются.",
@@ -445,13 +445,13 @@ impl Game {
         let Some(p) = self.darya_position() else {return};
         if self.player.sub(p).len() > 65. {return}
         if self.darya_gave_brew {
-            self.message = "Дарья: Я ещё разожгу печь. Иди.".into();
+            self.message = "Дарья: У переправы я стучала дважды. Отец слышал даже сквозь шум воды.".into();
         } else if self.active == u8::MAX {
-            self.message = "Дарья: Сумка полна. Отвар побудет у меня.".into();
+            self.message = "Дарья: Фляга полна. Поставлю отвар у огня, заходи за ним.".into();
         } else {
             self.darya_gave_brew = true;
             self.active += 1;
-            self.message = "Дарья: Ты вернул мне имя. Держи отвар. Q — выпить в бою.".into();
+            self.message = "Дарья: Возьми отвар, пока тёплый. Q — выпить в бою.".into();
         }
     }
     pub fn smith_position(&self) -> Option<V> {
@@ -524,9 +524,9 @@ impl Game {
             Some("darya") => self.talk_to_darya(),
             Some("smith") => {
                 self.message = match self.name_fate {
-                    "burn" => "Кузнец: Огонь остался. Дарья сюда уже не придёт.",
-                    "return" => "Кузнец: Дарья снова помнит дорогу домой.",
-                    _ => "Кузнец: Лист ещё у огня. Ты можешь вернуться.",
+                    "burn" => "Кузнец: С утра убрал одну кружку. А рука всё тянется поставить обратно.",
+                    "return" => "Кузнец: С порога позвала меня по имени. Я чуть молот не уронил.",
+                    _ => "Кузнец: Её лист ещё у огня. Если вернёшься, не решай сгоряча.",
                 }.into();
             }
             _ => {}
@@ -1503,7 +1503,7 @@ mod name_tests {
 
     #[test]
     fn first_forge_conversation_matches_the_name_and_never_spends() {
-        for (fate, line) in [("burn","не придёт"),("return","помнит дорогу"),("found","можешь вернуться")] {
+        for (fate, line) in [("burn","одну кружку"),("return","позвала меня по имени"),("found","не решай сгоряча")] {
             let mut g=Game::default();
             g.command("start:1A");
             if fate!="found" {g.command("book");g.command(fate);}
@@ -1523,9 +1523,15 @@ mod name_tests {
                 g.command("talk_forge");
                 assert!(g.message.starts_with("Кузнец:"));
                 g.player=V::new(542.,260.);
+                g.active=u8::MAX;
                 g.command("talk_forge");
+                assert!(!g.darya_gave_brew && g.message.contains("Фляга полна"));
+                g.active=0;
                 g.command("talk_forge");
-                assert!(g.message.starts_with("Дарья:"));
+                assert!(g.message.starts_with("Дарья:") && g.message.contains("Q"));
+                assert_eq!(g.active,1);
+                g.command("talk_forge");
+                assert!(g.message.starts_with("Дарья:") && g.message.contains("стучала дважды"));
                 assert_eq!(g.active,1);
             }
             g.floor=2;

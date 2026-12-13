@@ -69,6 +69,8 @@ var first_combat_tip := ""
 var first_combat_tip_until := -1.0
 var first_combat_seen := {}
 var kiln_ledger_open := false
+var forge_reply_speaker := ""
+var forge_reply_message := ""
 var furnace_cooling_started := -1.0
 var hero_action: String = ""
 var hero_started: float = 0.0
@@ -231,6 +233,9 @@ func refresh() -> void:
 	elif last_trial != null and last_trial.status=="fighting" and this_trial.status=="done":
 		ember_receipt=str(state.message)
 		ember_receipt_until=clock+2.2
+	if state.get("forge_speaker") != forge_reply_speaker or state.get("message") != forge_reply_message or state.get("floor")!=previous.get("floor") or state.get("room")!=previous.get("room"):
+		forge_reply_speaker=""
+		forge_reply_message=""
 	if not state.get("book_open"): book_press=""
 	if kiln_ledger_open and not kiln_ledger_near(): kiln_ledger_open=false
 	if state.get("mode")!="run": book_click_rect=Rect2()
@@ -834,8 +839,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F2: debug_hitboxes = not debug_hitboxes
 		KEY_ESCAPE: get_tree().quit()
 	if action != "":
+		forge_reply_speaker=""
+		forge_reply_message=""
 		core.command(action)
 		refresh()
+		if action == "talk_forge":
+			var speaker = state.get("forge_speaker")
+			var reply := str(state.get("message",""))
+			if (speaker == "darya" and reply.begins_with("Дарья: ")) or (speaker == "smith" and reply.begins_with("Кузнец: ")):
+				forge_reply_speaker=speaker
+				forge_reply_message=reply
 
 func v(obj: Dictionary) -> Vector2:
 	return Vector2(float(obj.x),float(obj.y))
@@ -2125,6 +2138,22 @@ func watchhouse_note() -> String:
 func ember_receipt_active() -> bool:
 	return clock<ember_receipt_until and not ember_receipt.is_empty()
 
+func forge_dialogue_card() -> Dictionary:
+	if forge_reply_message.is_empty() or paused or state.get("book_open"):
+		return {}
+	var name_text := "Дарья" if forge_reply_speaker == "darya" else "Кузнец"
+	return {"name":name_text,"line":forge_reply_message.trim_prefix(name_text+": ")}
+
+func draw_forge_dialogue(card: Dictionary) -> void:
+	var speaker_width := font.get_string_size(card.name,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	var line_width := font.get_string_size(card.line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+	var bounds := Rect2(26,578,clampf(line_width+speaker_width+58.0,294.0,908.0),41)
+	draw_rect(bounds,Color("#151e23"))
+	draw_line(bounds.position,bounds.position+Vector2(0,bounds.size.y),Color("#bf935c"),2.0)
+	txt(card.name,bounds.position+Vector2(12,26),16,GOLD)
+	draw_line(bounds.position+Vector2(speaker_width+22,9),bounds.position+Vector2(speaker_width+22,31),Color("#656659"),1)
+	txt(card.line,bounds.position+Vector2(speaker_width+34,26),17,PALE)
+
 func hud_note() -> String:
 	if ember_receipt_active():
 		return ember_receipt
@@ -2256,9 +2285,15 @@ func draw_hud() -> void:
 	if state.pickup_target!=null and not ember_receipt_active():
 		draw_weapon_card(state.pickups[int(state.pickup_target)])
 		return
-	var note := hud_note()
-	if not note.is_empty():
-		txt(note,Vector2(32,606),18,PALE)
+	var talk := forge_dialogue_card()
+	if not talk.is_empty():
+		draw_forge_dialogue(talk)
+	else:
+		var note := hud_note()
+		if note.begins_with("Дарья:") or note.begins_with("Кузнец:"):
+			note=""
+		if not note.is_empty():
+			txt(note,Vector2(32,606),18,PALE)
 	if is_watchhouse():
 		txt("WASD · идти      ЛКМ / J · удар      Space · рывок      Esc · пауза",Vector2(32,635),14,Color("#b2a292"))
 

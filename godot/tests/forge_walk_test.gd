@@ -77,9 +77,31 @@ func run() -> void:
 			target = scene.v(s.darya_position)
 			if p.distance_to(target) < 41:
 				var before := int(s.active)
+				if not scene.has_method("forge_dialogue_card") or not scene.forge_dialogue_card().is_empty():
+					push_error("Forge entry must be quiet until the player asks")
+					quit(1)
+					return
 				key(scene, KEY_F)
+				var gift: Dictionary = scene.forge_dialogue_card()
 				key(scene, KEY_F)
+				var talk: Dictionary = scene.forge_dialogue_card()
+				if gift.get("name")!="Дарья" or not "Q" in str(gift.get("line","")) or talk.get("name")!="Дарья" or not "стучала дважды" in str(talk.get("line","")):
+					push_error("F must show a distinct gift and optional story line")
+					quit(1)
+					return
+				if scene.font.get_string_size(talk.line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x > 870.0:
+					push_error("Dialogue should fit in the game footer")
+					quit(1)
+					return
 				if not scene.state.darya_gave_brew or int(scene.state.active) != before+1: break
+				var capture_dialogue := OS.get_cmdline_user_args().find("--capture-dialogue")
+				if capture_dialogue >= 0:
+					scene.queue_redraw()
+					await process_frame
+					await RenderingServer.frame_post_draw
+					if root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[capture_dialogue+1].path_join("darya-forge.png")) != OK:
+						quit(1)
+						return
 				if not scene.has_method("darya_sprite_rect") or not scene.has_method("darya_is_present"):
 					push_error("Darya needs an authored, grounded NPC sprite")
 					quit(1)
@@ -114,6 +136,32 @@ func run() -> void:
 					push_error("First-floor forge must retain the flooded street art and show an actual bench")
 					quit(1)
 					return
+				if not scene.forge_dialogue_card().is_empty():
+					push_error("A different gameplay action must dismiss forge dialogue")
+					quit(1)
+					return
+				key(scene, KEY_F)
+				if scene.forge_dialogue_card().is_empty():
+					push_error("F must reopen the optional dialogue nearby")
+					quit(1)
+					return
+				var talk_start: Vector2 = scene.v(scene.state.player)
+				for k in 48:
+					scene.core.step(1.0/60.0,Vector2.DOWN,Vector2.ZERO,false)
+					scene.refresh()
+				if scene.state.get("forge_speaker") != null or not scene.forge_dialogue_card().is_empty():
+					push_error("The dialogue cannot follow the player out of earshot")
+					quit(1)
+					return
+				for k in 60:
+					var back: Vector2 = scene.v(scene.state.player).direction_to(talk_start)
+					if scene.v(scene.state.player).distance_to(talk_start) < 5.0: break
+					scene.core.step(1.0/60.0,back,Vector2.ZERO,false)
+					scene.refresh()
+				if scene.state.get("forge_speaker") != "darya" or not scene.forge_dialogue_card().is_empty():
+					push_error("Returning into range without F must not replay dialogue")
+					quit(1)
+					return
 				if not verify_forge_material(scene):
 					quit(1)
 					return
@@ -125,7 +173,7 @@ func run() -> void:
 						push_error("Forge window capture failed")
 						quit(1)
 						return
-				print("Forgekeeper and Darya: grounded alpha actors, real forge walk, F twice gave one brew and Q activated it. Room ",s.room)
+				print("Forgekeeper and Darya: grounded alpha actors, real forge walk, FORGE_DIALOGUE_OK: talk is optional and does not replay on return; F gave one brew and Q activated it. Room ",s.room)
 				scene.floor_ambience.sync(0)
 				scene.queue_free()
 				await create_timer(0.18).timeout
