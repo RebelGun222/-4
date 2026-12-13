@@ -67,6 +67,13 @@ foreach ($case in @(
     if ($trace -notmatch 'SALT_ENTRY_OK' -or $trace -notmatch 'SALT_ENTRY_RESULT') {
         throw "Missing first salt fight check: $fate"
     }
+    foreach ($formation in 'assay','drying') {
+        if ($trace -notmatch "SALT_FORMATION_OK: $formation " -or
+            $trace -notmatch "SALT_FORMATION_RESULT 1A $fate $formation ") {
+            throw "Missing normal salt combat on Windows: $fate / $formation"
+        }
+    }
+    Write-Output "WIN_SALT_FORMATIONS_OK: $fate fought both new arrangements and cleared their rooms"
     if ($trace -notmatch 'ASH_ENTRY_OK' -or $trace -notmatch 'ASH_ENTRY_RESULT') {
         throw "Missing first Underfloor fight check: $fate"
     }
@@ -76,7 +83,7 @@ foreach ($case in @(
     Write-Output "WIN_SALT_ENTRY_OK: $fate cleared the new salt formation in the exported game"
     Write-Output "WIN_STEPS_OK: $fate real movement emitted all three floor materials"
     Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
-    foreach ($tag in 'ash-entry','ash-entry-cleared','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-bell-warning","1A-$fate-bell-impact","1A-$fate-victory") {
+    foreach ($tag in 'salt-formation-assay','salt-formation-drying','ash-entry','ash-entry-cleared','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-bell-warning","1A-$fate-bell-impact","1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
         try {
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}

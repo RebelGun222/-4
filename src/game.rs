@@ -19,6 +19,37 @@ const ROOM_ARRIVALS:[V;4]=[V::new(480.,485.),V::new(115.,333.),V::new(480.,185.)
 // The first Salt Cellars fight uses two shooting wings and a clear entry aisle.
 const ASH_ENTRY_FOES:[(f32,f32);5]=[(603.,232.),(325.,214.),(617.,311.),(350.,246.),(715.,227.)];
 const SALT_ENTRY_FOES:[(f32,f32);4]=[(333.,260.),(232.,236.),(613.,255.),(736.,234.)];
+
+#[derive(Clone, Copy)]
+enum SaltRoom {
+    Assay,
+    Drying,
+}
+impl SaltRoom {
+    fn for_room(floor:u8,id:usize,room:&dungeon::Room)->Option<Self> {
+        if floor!=2||id==0||room.kind!=dungeon::COMBAT {return None;}
+        Some(if (room.x+room.y).rem_euclid(2)==0 {Self::Assay}else{Self::Drying})
+    }
+    fn note(self)->&'static str {
+        match self {
+            Self::Assay=>"Мерная. Стрелки по диагонали. Выбери, с какого края зайти.",
+            Self::Drying=>"Сушильня. Оба стрелка справа. Ящики прикроют подступ.",
+        }
+    }
+    fn foe(self,i:usize)->Option<(f32,f32)> {
+        match self {
+            Self::Assay=>[(290.,210.),(176.,190.),(635.,460.),(755.,487.),(486.,322.)],
+            Self::Drying=>[(625.,224.),(769.,220.),(607.,451.),(774.,433.),(500.,322.)],
+        }.get(i).copied()
+    }
+    fn crate_at(self,i:usize,jitter:f32)->V {
+        let (x,y)=match self {
+            Self::Assay=>[(288.,289.),(650.,408.)],
+            Self::Drying=>[(576.,266.),(571.,398.)],
+        }[i];
+        V::new(x,y+(jitter-0.5)*6.)
+    }
+}
 const CACHE_SLOTS:[V;2]=[V::new(410.,350.),V::new(550.,350.)];
 const CACHE_REACH:f32=42.;
 const EMBER_POS:V=V::new(733.,224.);
@@ -324,6 +355,7 @@ impl Game {
         let kind=self.map[id].kind;self.map[id].visited=true;
         let detour = self.detour_room();
         let salt_entry = self.floor==2&&id==0&&kind==dungeon::COMBAT;
+        let salt_room = SaltRoom::for_room(self.floor,id,&self.map[id]);
         let ash_entry = self.floor==3&&id==0&&kind==dungeon::COMBAT;
         let final_arena=kind==BOSS&&self.floor==3;
         self.arena_lanes=if final_arena {ARENA_LANES.to_vec()}else{vec![]};
@@ -342,7 +374,7 @@ impl Game {
             _ if salt_entry => "Развеска. Весовщицы бьют с двух сторон. Ящики прикроют от выстрела.",
             _ if detour==Some("canopy") => "Соляной навес. Стрелки держат правый край.",
             _ if detour==Some("yard") => "Размытый двор. Враги заходят с двух сторон.",
-            _=>"Зачисти комнату. Двери откроются.",
+            _=>salt_room.map_or("Зачисти комнату. Двери откроются.",SaltRoom::note),
         }.into();
         if let Some(m)=self.memories[id].take() {
             self.enemies=m.enemies;
@@ -377,7 +409,7 @@ impl Game {
                     Some("yard")=>[(229.,239.),(480.,302.),(721.,239.)].get(usize::from(i)).copied(),
                     _ if ash_entry=>ASH_ENTRY_FOES.get(usize::from(i)).copied(),
                     _ if salt_entry=>SALT_ENTRY_FOES.get(usize::from(i)).copied(),
-                    _=>None,
+                    _=>salt_room.and_then(|layout|layout.foe(usize::from(i))),
                 };
                 let p=anchor.map_or_else(||V::new(190.+rx*580.,175.+ry*105.),|(x,y)|V::new(x+(rx-0.5)*32.,y+(ry-0.5)*16.));
                 self.spawn(i%2,p);
@@ -388,6 +420,7 @@ impl Game {
             let jitter=self.rng.float();
             let p=if salt_entry {V::new(320.+i as f32*320.,322.+(jitter-0.5)*10.)}
                   else if ash_entry {let (x,y)=[(416.,320.),(676.,385.)][i];V::new(x,y+(jitter-0.5)*8.)}
+                  else if let Some(layout)=salt_room {layout.crate_at(i,jitter)}
                   else {V::new(165.+i as f32*630.,200.+jitter*160.)};
             self.crates.push(CrateObj{p,hp:18.});
         }
@@ -1120,6 +1153,49 @@ mod tests {
             g.new_floor();
             assert_eq!(g.enemies.iter().map(|e|(e.p.x,e.p.y)).collect::<Vec<_>>(),original);
         }
+    }
+    #[test] fn ordinary_salt_rooms_split_or_stack_shooters_without_moving_doorways_or_rng() {
+        let mut seen=[0,0];
+        for seed in 0..128u64 {
+            let mut g=Game::default();
+            g.command(&format!("start:{seed:X}"));g.floor=2;g.new_floor();
+            let rooms=g.map.clone();
+            for (id,room) in rooms.iter().enumerate().skip(1).filter(|(_,r)|r.kind==dungeon::COMBAT) {
+                let diagonal=(room.x+room.y).rem_euclid(2)==0;
+                seen[usize::from(diagonal)]+=1;
+                let entry=ROOM_ARRIVALS[id%4];
+                g.enter(id,entry);
+                assert!(g.message.starts_with(if diagonal {"Мерная."}else{"Сушильня."}),"ordinary rooms need distinct tells: {seed}/{id}");
+                assert!(g.player.sub(entry).len()<0.001);
+                let count=4+id%2;
+                assert_eq!(g.enemies.len(),count);
+                assert_eq!(g.crates.len(),2);
+                let shooters=g.enemies.iter().filter(|e|e.kind==1).map(|e|e.p).collect::<Vec<_>>();
+                assert!(shooters[0].y<240.&&shooters[1].y>415.);
+                assert!(shooters[1].x>690.);
+                if diagonal { assert!(shooters[0].x<230.); }
+                else { assert!(shooters[0].x>690.); }
+                for (i,e) in g.enemies.iter().enumerate() {
+                    assert_eq!((e.kind,e.hp),((i%2) as u8,if i%2==0 {39.}else{37.}));
+                    assert!(ROOM_ARRIVALS.iter().all(|&a|e.p.sub(a).len()>105.),"foe at doorway {seed}/{id}/{i}");
+                    assert!(g.crates.iter().all(|c|e.p.sub(c.p).len()>35.),"foe overlaps crate {seed}/{id}/{i}");
+                }
+                for (i,c) in g.crates.iter().enumerate() {
+                    assert_eq!(c.hp,18.);
+                    assert!(ROOM_ARRIVALS.iter().all(|&a|c.p.sub(a).len()>100.));
+                    let lean=if diagonal {[V::new(414.,397.),V::new(520.,310.)][i]}
+                        else {[V::new(390.,310.),V::new(384.,364.)][i]};
+                    assert!(Game::segment_dist(shooters[i],lean,c.p)<18.,"there must be usable cover {seed}/{id}/{i}");
+                    assert!(g.traps.iter().all(|&t|c.p.sub(t).len()>45.));
+                }
+                assert_eq!(g.traps.len(),if id%3==2 {2}else{0});
+                let mut expected=Rng(seed^2u64.wrapping_mul(0xA0761D6478BD642F)^(id as u64).wrapping_mul(0xE7037ED1A0B428DB));
+                for _ in 0..(count*2+2) {expected.float();}
+                assert_eq!(g.rng.0,expected.0);
+                assert_eq!(g.map[id].doors,room.doors);
+            }
+        }
+        assert!(seen.into_iter().all(|n|n>100),"both profiles must occur, got {seen:?}");
     }
     #[test] fn doors_lock_in_battle_and_return_to_saved_room() {
         let mut g=Game::default();g.command("start:AB");

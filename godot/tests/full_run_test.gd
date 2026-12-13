@@ -225,6 +225,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var salt_entry_hp := -1.0
 	var salt_entry_time := 0.0
 	var salt_entry_cleared := false
+	var salt_rooms := {}
 	var ash_entry_hp := -1.0
 	var ash_entry_time := 0.0
 	var ash_entry_cleared := false
@@ -321,6 +322,22 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			visited_room = current
 			visited_floor = floor_number
 			print("%s %s F%d R%d kind=%d HP=%d loot=%d T%d" % [seed,label,floor_number,current,room.kind,s.hp,s.loot,s.weapon.tier])
+		if floor_number==2 and current>0 and int(room.kind)==0:
+			if not salt_rooms.has(current) and not room.cleared:
+				var assay := posmod(int(room.x)+int(room.y),2)==0
+				var profile := "assay" if assay else "drying"
+				var note := "Мерная." if assay else "Сушильня."
+				var shooters: Array = s.enemies.filter(func(e): return int(e.kind)==1)
+				if shooters.size()!=2 or (float(shooters[0].p.x)<480.0)!=assay or float(shooters[1].p.x)<690.0 or not scene.hud_note().begins_with(note):
+					push_error("Missing salt formation or its opening cue "+profile)
+					return false
+				salt_rooms[current] = {"profile":profile,"hp":float(s.hp),"time":float(s.time),"cleared":false}
+				print("SALT_FORMATION_OK: %s room=%d fate=%s" % [profile,current,label])
+				if capture_dir!="" and not await capture(capture_dir.path_join("salt-formation-%s.png" % profile)): return false
+			elif salt_rooms.has(current) and room.cleared and not salt_rooms[current].cleared:
+				var entry: Dictionary = salt_rooms[current]
+				salt_rooms[current].cleared=true
+				print("SALT_FORMATION_RESULT %s %s %s room=%d entry=%.1f leave=%.1f seconds=%.2f" % [seed,label,entry.profile,current,entry.hp,float(s.hp),float(s.time)-float(entry.time)])
 		if floor_number==2 and current==0:
 			if salt_entry_hp<0.0 and not room.cleared:
 				var shooters: Array = s.enemies.filter(func(e): return int(e.kind)==1)
