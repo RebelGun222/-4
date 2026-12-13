@@ -110,6 +110,14 @@ var result_pressed := ""
 const DEFEAT_RETURN := Rect2(388,350,248,48)
 const HUB_ACTION := Rect2(67,434,328,58)
 const HUB_MAP_CODE := Rect2(67,500,222,37)
+const HUB_SETTINGS := Rect2(302,500,167,37)
+const TITLE_SETTINGS_PANEL := Rect2(300,111,360,480)
+const TITLE_OPTIONS := [Rect2(340,210,280,40),Rect2(340,263,280,40),Rect2(340,316,280,40),
+	Rect2(340,369,280,40),Rect2(340,482,280,34)]
+var title_settings_open := false
+var title_settings_selection := 0
+var title_settings_pressed := -1
+var title_settings_entry_pressed := false
 const MAP_PANEL := Rect2(275,177,410,286)
 var map_code_panel: Control
 var map_code_field: LineEdit
@@ -275,6 +283,8 @@ func refresh() -> void:
 		confirm_quit=false
 		fire_pending=false
 	if previous.get("mode")!=state.get("mode"):
+		if title_settings_open: close_title_settings()
+		title_settings_entry_pressed=false
 		map_code_copied=false
 		result_pressed=""
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
@@ -530,6 +540,8 @@ func open_floor_chart() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		title_settings_pressed=-1
+		title_settings_entry_pressed=false
 		result_pressed=""
 		map_code_copied=false
 		hearth_press=false
@@ -643,7 +655,8 @@ func build_map_code_form() -> void:
 	back_button.focus_previous = back_button.get_path_to(start_button)
 
 func open_map_code() -> void:
-	if state.get("mode") != "hub": return
+	if state.get("mode") != "hub" or title_settings_open: return
+	title_settings_entry_pressed=false
 	map_code_error.hide()
 	map_code_panel.show()
 	map_code_field.grab_focus()
@@ -752,6 +765,51 @@ func pause_pointer(event: InputEventMouseButton, point: Vector2) -> void:
 		_: activate_pause_action(button)
 	queue_redraw()
 
+func open_title_settings() -> void:
+	if state.get("mode")!="hub" or map_code_panel.visible: return
+	title_settings_open=true
+	title_settings_selection=0
+	title_settings_pressed=-1
+	title_settings_entry_pressed=false
+	fire_pending=false
+	queue_redraw()
+
+func close_title_settings() -> void:
+	title_settings_open=false
+	title_settings_pressed=-1
+	title_settings_entry_pressed=false
+	queue_redraw()
+
+func title_option_caption(index: int) -> String:
+	match index:
+		0: return "Общая громкость: %d%% · V" % master_level
+		1: return "Звуки окружения: %s" % ("вкл." if ambient_enabled else "выкл.")
+		2: return "Эффекты: %d%% · M" % effects_level
+		3: return "В окно · F11" if is_fullscreen() else "Во весь экран · F11"
+	return "Назад · Esc"
+
+func activate_title_option(index: int) -> void:
+	title_settings_selection=index
+	match index:
+		0: cycle_master_preference()
+		1: toggle_ambient_preference()
+		2: cycle_effects_preference()
+		3: toggle_display_choice()
+		4: close_title_settings()
+	queue_redraw()
+
+func title_settings_pointer(event: InputEventMouseButton, point: Vector2) -> void:
+	var option := -1
+	for i in TITLE_OPTIONS.size():
+		if TITLE_OPTIONS[i].has_point(point): option=i
+	if event.pressed:
+		title_settings_pressed=option if not event.double_click else -1
+	else:
+		var pressed := title_settings_pressed
+		title_settings_pressed=-1
+		if option>=0 and option==pressed: activate_title_option(option)
+	get_viewport().set_input_as_handled()
+
 func clear_keyboard_attack() -> void:
 	keyboard_attack_held=false
 	keyboard_attack_pending=false
@@ -759,6 +817,8 @@ func clear_keyboard_attack() -> void:
 func _input(event: InputEvent) -> void:
 	if core == null: return
 	if event is InputEventKey and event.physical_keycode==KEY_F11:
+		title_settings_pressed=-1
+		title_settings_entry_pressed=false
 		result_pressed=""
 		hearth_press=false
 		clear_keyboard_attack()
@@ -781,6 +841,19 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT: return
 	var mouse := get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
+	if title_settings_open:
+		title_settings_pointer(event,mouse)
+		return
+	if state.get("mode")=="hub":
+		if event.pressed and HUB_SETTINGS.has_point(mouse):
+			title_settings_entry_pressed=not event.double_click
+			get_viewport().set_input_as_handled()
+			return
+		if not event.pressed and title_settings_entry_pressed:
+			title_settings_entry_pressed=false
+			if HUB_SETTINGS.has_point(mouse): open_title_settings()
+			get_viewport().set_input_as_handled()
+			return
 	if position.x>0.5 and (mouse.x<0.0 or mouse.x>=WideWorld.W):
 		fire_pending=false
 		suppress_fire=event.pressed
@@ -896,6 +969,23 @@ func _physics_process(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if core == null or map_code_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if title_settings_open:
+		title_settings_pressed=-1
+		match event.physical_keycode:
+			KEY_ESCAPE, KEY_F10: close_title_settings()
+			KEY_UP: title_settings_selection=posmod(title_settings_selection-1,TITLE_OPTIONS.size())
+			KEY_DOWN: title_settings_selection=posmod(title_settings_selection+1,TITLE_OPTIONS.size())
+			KEY_TAB: title_settings_selection=posmod(title_settings_selection+(-1 if event.shift_pressed else 1),TITLE_OPTIONS.size())
+			KEY_ENTER, KEY_KP_ENTER: activate_title_option(title_settings_selection)
+			KEY_V: activate_title_option(0)
+			KEY_M: activate_title_option(2)
+		queue_redraw()
+		get_viewport().set_input_as_handled()
+		return
+	if state.get("mode")=="hub" and event.physical_keycode==KEY_F10 and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed:
+		open_title_settings()
+		get_viewport().set_input_as_handled()
 		return
 	if paused: pause_pressed=PAUSE_NO_BUTTON
 	if state.get("book_open"):
@@ -2602,6 +2692,10 @@ func draw_hub() -> void:
 	draw_rect(HUB_MAP_CODE,Color("#6c817d"),false,1)
 	txt("Код карты",Vector2(86,524),17,PALE)
 	txt("T",Vector2(266,524),15,Color("#b5c2b9"))
+	draw_rect(HUB_SETTINGS,Color("#344a50") if HUB_SETTINGS.has_point(get_local_mouse_position()) else Color("#203138"))
+	draw_rect(HUB_SETTINGS,Color("#6c817d"),false,1)
+	txt("Настройки",Vector2(317,524),17,PALE)
+	txt("F10",Vector2(433,524),15,Color("#b5c2b9"))
 	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,572),17,Color("#c5ae91"))
 	draw_line(Vector2(67,592),Vector2(394,592),Color("#75583e"),1)
 	txt("WASD · идти      ЛКМ / J · удар      Space · рывок",Vector2(67,627),16,PALE)
@@ -2800,6 +2894,22 @@ func draw_menu() -> void:
 			var ending := ending_for(state)
 			if not ending.is_empty(): draw_epilogue(ending)
 
+func draw_title_settings() -> void:
+	draw_rect(Rect2(-position.x,-32,960.0+2.0*position.x,704),Color(0.022,0.048,0.055,0.83))
+	draw_rect(TITLE_SETTINGS_PANEL,Color("#18272d"))
+	draw_rect(TITLE_SETTINGS_PANEL,Color("#998263"),false,1.5)
+	draw_line(Vector2(340,143),Vector2(391,143),GOLD,2)
+	txt("Настройки",Vector2(340,182),29,PALE)
+	for i in TITLE_OPTIONS.size():
+		draw_menu_button(TITLE_OPTIONS[i],title_option_caption(i))
+	var focus: Rect2=TITLE_OPTIONS[title_settings_selection]
+	draw_rect(focus.grow(3),PAUSE_FOCUS_COLOR,false,1.5,true)
+	if audio_preference_error or display_preference_error:
+		txt("Часть настроек действует до выхода.",Vector2(340,461),14,PALE)
+	else:
+		txt("Настройки сохранятся после выхода.",Vector2(340,454),14,Color("#afbab3"))
+	txt("↑ ↓ / Tab · выбрать     Enter · применить",Vector2(340,561),14,PALE)
+
 func draw_menu_button(rect: Rect2, caption: String) -> void:
 	var hover := rect.has_point(get_local_mouse_position())
 	draw_rect(rect,Color("#40313a") if hover else Color("#2d2530"))
@@ -2874,14 +2984,14 @@ func draw_pause() -> void:
 	draw_rect(PAUSE_PANEL,GOLD,false,2)
 	txt("ПАУЗА",Vector2(425,175),27,GOLD)
 	draw_menu_button(PAUSE_RESUME,"Продолжить · Esc")
-	draw_menu_button(PAUSE_MASTER,"Общая громкость: %d%% · V" % master_level)
-	draw_menu_button(PAUSE_AMBIENCE,"Звуки окружения: %s" % ("вкл." if ambient_enabled else "выкл."))
-	draw_menu_button(PAUSE_EFFECTS,"Эффекты: %d%% · M" % effects_level)
+	draw_menu_button(PAUSE_MASTER,title_option_caption(0))
+	draw_menu_button(PAUSE_AMBIENCE,title_option_caption(1))
+	draw_menu_button(PAUSE_EFFECTS,title_option_caption(2))
 	draw_menu_button(PAUSE_CONTROLS,"Управление · F1")
 	draw_menu_button(PAUSE_QUIT,"Подтвердить выход" if confirm_quit else "Выйти из игры")
 	if confirm_quit: txt("Незавершённый забег будет потерян.",Vector2(320,520),14,PALE)
 	elif audio_preference_error: txt("Настройка действует до выхода.",Vector2(320,520),14,PALE)
-	draw_menu_button(PAUSE_DISPLAY,"В окно · F11" if is_fullscreen() else "Во весь экран · F11")
+	draw_menu_button(PAUSE_DISPLAY,title_option_caption(3))
 	if display_preference_error: txt("Режим действует до выхода.",Vector2(320,597),13,PALE)
 	var focused: Rect2 = PAUSE_BUTTONS[pause_selection]
 	var left := focused.position.x
@@ -2921,6 +3031,7 @@ func _draw() -> void:
 		if paused: draw_pause()
 	else:
 		draw_menu()
+		if title_settings_open: draw_title_settings()
 	if state.mode!="hub":
 		WideWorld.draw(self,position.x,-position.y,int(state.get("floor",1)),
 			paused or state.get("book_open",false) or map_code_panel.visible)

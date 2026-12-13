@@ -239,6 +239,43 @@ try {
     Assert-Color '01-title' 384 481 @(212,163,102) 25
     Write-Output "WIN_WINDOW_STAGE: title hwnd=$hwnd pid=$($proc.Id) client=960x704"
 
+    Send-Click 385 550
+    Save-Frame '01c-title-settings'
+    Assert-Color '01c-title-settings' 316 215 @(24,39,45)
+    Send-Click 480 262 # Master
+    Send-Key 0x28 # Ambience
+    Send-Key 0x0d
+    Send-Key 0x4D # Effects
+    $titleSound=@(Get-ChildItem -LiteralPath $profile -Recurse -File -Filter audio.cfg)
+    if ($titleSound.Count -ne 1) { throw 'Title settings must use the existing sound preference file' }
+    $titleMix=Get-Content -Raw -LiteralPath $titleSound[0].FullName
+    if ($titleMix -notmatch '(?m)^master=70\s*$' -or $titleMix -notmatch '(?m)^effects=70\s*$' -or $titleMix -notmatch '(?m)^ambient=false\s*$') {
+        throw 'Title controls did not persist the three independent sound preferences'
+    }
+    Send-Click 480 421 # Display
+    Await-Display $true
+    Send-Key 0x7A # F11 returns to the window with settings still in front
+    Await-Display $false
+    Save-Frame '01d-settings-window-restored'
+    Assert-Color '01d-settings-window-restored' 316 215 @(24,39,45)
+    foreach ($cycle in 1..3) { Send-Key 0x56; Send-Key 0x4D }
+    Send-Click 480 315 # Restore ambience for remaining smoke, not by editing the profile
+    $titleMix=Get-Content -Raw -LiteralPath $titleSound[0].FullName
+    if ($titleMix -notmatch '(?m)^master=100\s*$' -or $titleMix -notmatch '(?m)^effects=100\s*$' -or $titleMix -notmatch '(?m)^ambient=true\s*$') {
+        throw 'Restoring sound did not use the same real title controls'
+    }
+    Send-Click 480 531 # Back
+    Save-Frame '01e-settings-back'
+    Assert-Color '01e-settings-back' 384 481 @(212,163,102)
+    Send-Key 0x79 # F10
+    Save-Frame '01f-settings-key'
+    Assert-Color '01f-settings-key' 316 215 @(24,39,45)
+    Send-Key 0x1B # Esc
+    Save-Frame '01g-settings-escape'
+    Assert-Color '01g-settings-escape' 384 481 @(212,163,102)
+    Write-Output 'WIN_TITLE_SETTINGS_OK: physical mouse and keys managed audio and display before a run, then both Back paths restored the title'
+
+
     Send-Key 0x7A # F11
     Await-Display $true
     Save-Frame '01a-fullscreen-title' $true
@@ -251,6 +288,9 @@ try {
     Send-Click 180 550
     Save-Frame '02-code'
     Assert-Color '02-code' 650 233 @(20,37,44)
+    Send-Key 0x79 # F10 must not replace the focused code form
+    Save-Frame '02a-code-keeps-focus'
+    Assert-Color '02a-code-keeps-focus' 650 233 @(20,37,44)
     Send-Key 0x47 # G is not hexadecimal
     Send-Key 0x0d
     Save-Frame '03-code-rejected'
