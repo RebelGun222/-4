@@ -36,6 +36,7 @@ const MINIMAP_PANEL := Rect2(775,8-ROOM_OFFSET_Y,161,111)
 const FLOOR_CHART_PANEL := Rect2(142,80,676,510)
 const FLOOR_CHART_GRID := Rect2(164,159,463,347)
 const FLOOR_CHART_CLOSE := Rect2(310,531,340,42)
+const FLOOR_CHART_COPY := Rect2(638,488,164,34)
 const FINAL_BOSS_PANEL := Rect2(634,580,302,48)
 const FERRYMAN_CELL_SIZE := Vector2(82,82)
 const DARYA_SPRITE: Texture2D = preload("res://assets/darya_forge.webp")
@@ -95,8 +96,12 @@ var keyboard_attack_held := false
 var keyboard_attack_pending := false
 var suppress_fire := false
 const EPILOGUE_PANEL := Rect2(57,105,505,383)
+const EPILOGUE_COPY := Rect2(351,430,186,45)
 const MENU_ACTION := Rect2(82,430,250,45)
 const DEFEAT_RETRY := Rect2(82,350,290,48)
+const DEFEAT_COPY := Rect2(465,313,171,30)
+var map_code_copied := false
+var result_copy_pressed := false
 const DEFEAT_RETURN := Rect2(388,350,248,48)
 const HUB_ACTION := Rect2(67,434,328,58)
 const HUB_MAP_CODE := Rect2(67,500,222,37)
@@ -146,6 +151,7 @@ const CONTROLS_ROWS := [
 const PAUSE_NO_BUTTON := -1
 const PAUSE_CONTROLS_BACK := -2
 const PAUSE_CHART_CLOSE := -3
+const PAUSE_CHART_COPY := -4
 const QUIT_MOUSE_GAP_MS := 320
 var pause_pressed := PAUSE_NO_BUTTON
 var quit_armed_at := 0
@@ -256,6 +262,9 @@ func refresh() -> void:
 		floor_chart_open=false
 		confirm_quit=false
 		fire_pending=false
+	if previous.get("mode")!=state.get("mode"):
+		map_code_copied=false
+		result_copy_pressed=false
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
 	update_visuals(previous)
 	update_bell_audio(previous)
@@ -445,6 +454,7 @@ func read_movement() -> Vector2:
 func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
+	map_code_copied=false
 	hearth_press=false
 	clear_keyboard_attack()
 	pause_pressed=PAUSE_NO_BUTTON
@@ -503,6 +513,8 @@ func open_floor_chart() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		result_copy_pressed=false
+		map_code_copied=false
 		hearth_press=false
 		pause_pressed=PAUSE_NO_BUTTON
 		clear_keyboard_attack()
@@ -668,8 +680,28 @@ func apply_book_action(action: String) -> void:
 	suppress_fire=suppress_fire or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	refresh()
 
+func result_copy_rect() -> Rect2:
+	match state.get("mode"):
+		"dead": return DEFEAT_COPY
+		"win": return EPILOGUE_COPY
+		_: return Rect2()
+
+func copy_current_map_code() -> void:
+	if not floor_chart_open and not state.get("mode") in ["dead","win"]: return
+	var code := str(state.get("seed_text",""))
+	if code.length()!=16 or not code.is_valid_hex_number(): return
+	if DisplayServer.get_name()!="headless":
+		if not DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD): return
+		DisplayServer.clipboard_set(code)
+	map_code_copied=true
+	queue_redraw()
+
+func draw_code_copy(rect: Rect2) -> void:
+	draw_menu_button(rect,"Код скопирован" if map_code_copied else "Копировать код")
+
 func pause_button_at(point: Vector2) -> int:
 	if floor_chart_open:
+		if FLOOR_CHART_COPY.has_point(point): return PAUSE_CHART_COPY
 		return PAUSE_CHART_CLOSE if FLOOR_CHART_CLOSE.has_point(point) else PAUSE_NO_BUTTON
 	if controls_open:
 		return PAUSE_CONTROLS_BACK if CONTROLS_BACK.has_point(point) else PAUSE_NO_BUTTON
@@ -692,6 +724,7 @@ func pause_pointer(event: InputEventMouseButton, point: Vector2) -> void:
 	pause_pressed=PAUSE_NO_BUTTON
 	if button!=pressed or button==PAUSE_NO_BUTTON: return
 	match button:
+		PAUSE_CHART_COPY: copy_current_map_code()
 		PAUSE_CHART_CLOSE: toggle_pause()
 		PAUSE_CONTROLS_BACK: set_controls_open(false)
 		_: activate_pause_action(button)
@@ -704,6 +737,7 @@ func clear_keyboard_attack() -> void:
 func _input(event: InputEvent) -> void:
 	if core == null: return
 	if event is InputEventKey and event.physical_keycode==KEY_F11:
+		result_copy_pressed=false
 		hearth_press=false
 		clear_keyboard_attack()
 		pause_pressed=PAUSE_NO_BUTTON
@@ -747,6 +781,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event.pressed:
 		suppress_fire=false
+		if result_copy_pressed:
+			result_copy_pressed=false
+			if result_copy_rect().has_point(mouse): copy_current_map_code()
+			get_viewport().set_input_as_handled()
+			return
 		var clicked_hearth := hearth_press and HEARTH_LABEL.has_point(mouse) and hearth_action_available()
 		hearth_press=false
 		if clicked_hearth:
@@ -760,7 +799,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if state.get("mode")!="run":
-		if state.get("mode") == "hub" and HUB_MAP_CODE.has_point(mouse):
+		if result_copy_rect().has_point(mouse):
+			result_copy_pressed=true
+		elif state.get("mode") == "hub" and HUB_MAP_CODE.has_point(mouse):
 			open_map_code()
 		elif state.get("mode") == "dead" and DEFEAT_RETRY.has_point(mouse):
 			core.command("retry")
@@ -825,6 +866,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if not paused and event.physical_keycode==KEY_B and state.get("near_name"):
 		open_name_book(false)
+		return
+	if event.physical_keycode==KEY_C and (event.ctrl_pressed or event.meta_pressed) and (floor_chart_open or state.get("mode") in ["dead","win"]):
+		copy_current_map_code()
+		get_viewport().set_input_as_handled()
 		return
 	if floor_chart_open:
 		if event.physical_keycode in [KEY_TAB,KEY_ESCAPE]: toggle_pause()
@@ -2142,6 +2187,8 @@ func draw_floor_chart() -> void:
 		var y := 350.0+float(i)*31.0
 		draw_map_link(Vector2(646,y),Vector2(669,y),statuses[i],7.0)
 		txt(doors[i],Vector2(680,y+5),15)
+	txt(str(state.get("seed_text","")),Vector2(648,477),14,Color("#b8c5bd"))
+	draw_code_copy(FLOOR_CHART_COPY)
 	draw_menu_button(FLOOR_CHART_CLOSE,"Вернуться в игру · Tab / Esc")
 
 func draw_final_boss_hud() -> void:
@@ -2538,6 +2585,9 @@ func draw_epilogue(ending: Dictionary) -> void:
 	draw_rect(EPILOGUE_PANEL,Color(0.38,0.47,0.46,0.80),false,1.0)
 	draw_line(Vector2(80,147),Vector2(129,147),accent,2.0)
 	txt("ЭПИЛОГ · "+str(ending.decision),Vector2(145,153),15,accent)
+	var code := str(state.get("seed_text",""))
+	var code_width := font.get_string_size(code,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x
+	txt(code,Vector2(537-code_width,153),13,Color("#b8c5bd"))
 	txt(str(ending.title),Vector2(80,213),42,PALE)
 	for i in ending.lines.size():
 		txt(str(ending.lines[i]),Vector2(82,263+i*31),19,PALE)
@@ -2546,6 +2596,7 @@ func draw_epilogue(ending: Dictionary) -> void:
 	txt(report[0],Vector2(82,386),18,accent)
 	txt(report[1],Vector2(82,411),18,PALE)
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
+	draw_code_copy(EPILOGUE_COPY)
 
 func defeat_seed_line() -> String:
 	return "Код карты   %s" % str(state.get("seed_text",""))
@@ -2580,6 +2631,7 @@ func draw_defeat() -> void:
 	txt(report[1],Vector2(82,298),18,PALE)
 	draw_line(Vector2(82,308),Vector2(636,308),Color("#4c6060"),1)
 	txt(defeat_seed_line(),Vector2(82,330),18,PALE)
+	draw_code_copy(DEFEAT_COPY)
 	draw_menu_button(DEFEAT_RETRY,"Повторить карту · T")
 	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
 	if not feedback.is_empty():

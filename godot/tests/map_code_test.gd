@@ -4,24 +4,27 @@ func _initialize() -> void:
 	call_deferred("run")
 	create_timer(12.0).timeout.connect(func(): quit(1))
 
-func key(code: Key, symbol: int = 0) -> void:
+func key(code: Key, symbol: int = 0, ctrl := false) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.physical_keycode = code
 	event.unicode = symbol
+	event.ctrl_pressed = ctrl
 	event.pressed = true
 	root.push_input(event, true)
 	event.pressed = false
 	root.push_input(event, true)
 
-func click(scene, local: Vector2) -> void:
+func pointer(scene, local: Vector2, down: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.position = scene.get_global_transform_with_canvas() * local
-	event.pressed = true
+	event.pressed = down
 	root.push_input(event, true)
-	event.pressed = false
-	root.push_input(event, true)
+
+func click(scene, local: Vector2) -> void:
+	pointer(scene,local,true)
+	pointer(scene,local,false)
 
 func check(ok: bool, label: String) -> bool:
 	if not ok:
@@ -74,6 +77,27 @@ func run() -> void:
 	key(KEY_T)
 	if not check(not field.is_visible_in_tree() and scene.state.seed_text == "FFFFFFFFFFFFFFFF","T must not open form in a run"):
 		return
+	key(KEY_C,0,true)
+	if not check(not scene.get("map_code_copied"), "Copy must not work on the arena keyboard"): return
+	key(KEY_TAB)
+	if not check(scene.floor_chart_open and scene.has_method("copy_current_map_code"),"The floor chart must offer a copy action"): return
+	var button: Vector2 = scene.FLOOR_CHART_COPY.get_center()
+	var before: String = scene.core.snapshot()
+	pointer(scene,button,true)
+	if not check(not scene.map_code_copied,"Copy must wait for release"): return
+	pointer(scene,button+Vector2(-160,0),false)
+	if not check(not scene.map_code_copied and scene.floor_chart_open,"Dragging off Copy must cancel"): return
+	click(scene,button)
+	if not check(scene.map_code_copied and scene.floor_chart_open and scene.core.snapshot()==before and not scene.fire_pending,"Copy must freeze the same run with no attack"): return
+	if DisplayServer.get_name()!="headless":
+		if not check(DisplayServer.clipboard_get()=="FFFFFFFFFFFFFFFF","Real clipboard must preserve all 64 map bits"): return
+	await sample("chart-code-copied.png")
+	key(KEY_ESCAPE)
+	if not check(not scene.map_code_copied,"Closing chart must clear copy receipt"): return
+	key(KEY_TAB)
+	key(KEY_C,0,true)
+	if not check(scene.map_code_copied and scene.core.snapshot()==before,"Ctrl+C must copy without advancing the game"): return
+	key(KEY_ESCAPE)
 	scene.queue_free()
 	await process_frame
 	var fresh = load("res://main.tscn").instantiate()
@@ -81,6 +105,19 @@ func run() -> void:
 	fresh.floor_audio_enabled = false
 	await process_frame
 	key(KEY_T)
+	if DisplayServer.get_name()!="headless":
+		key(KEY_V,0,true)
+		var fresh_field := fresh.get_node("MapCode/Code") as LineEdit
+		if not check(fresh_field.text=="FFFFFFFFFFFFFFFF","Menu paste must insert exactly the recently copied seed"): return
+		key(KEY_ENTER)
+		if not check(fresh.state.seed_text=="FFFFFFFFFFFFFFFF","Pasting the copied map must start that exact map"): return
+		fresh.queue_free()
+		await process_frame
+		fresh = load("res://main.tscn").instantiate()
+		root.add_child(fresh)
+		fresh.floor_audio_enabled=false
+		await process_frame
+		key(KEY_T)
 	key(KEY_0,48)
 	key(KEY_ENTER)
 	if not check(fresh.state.mode == "run" and fresh.state.seed_text == "0000000000000000","Physical Enter must submit the typed zero code"):

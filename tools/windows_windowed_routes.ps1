@@ -47,6 +47,10 @@ foreach ($case in @(
     if ($fate -eq 'return' -and ($trace -notmatch 'COMBAT_HUD_OK: Darya' -or $trace -notmatch 'COMBAT_HUD_OK: Q keeps')) {
         throw "Darya's reward and the consumed-brew timer were not verified in the exported game"
     }
+    if ($trace -notmatch "EPILOGUE_COPY_OK: $fate kept the final result and offered exact code 000000000000001A") {
+        throw "The epilogue did not verify the actual seed clipboard: $fate"
+    }
+    Write-Output "WIN_EPILOGUE_COPY_OK: $fate confirmed exact code in the Windows clipboard"
     if ($trace -notmatch "SMITH_REPLY_OK: $fate" -or ($fate -eq 'return' -and $trace -notmatch 'DARYA_REPLY_OK:')) {
         throw "The exported window did not acknowledge the chosen name fate: $fate"
     }

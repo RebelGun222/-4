@@ -293,6 +293,12 @@ try {
     Send-Click 846 60
     Save-Frame '08b-floor-chart-mouse'
     Assert-Color '08b-floor-chart-mouse' 150 153 @(21,33,38)
+    Send-Click 720 557
+    if ((Get-Clipboard -Raw) -cne '000000000000001A') { throw 'The chart did not copy the exact 64-bit Seed 1A' }
+    Save-Frame '08bc-floor-chart-copied'
+    Assert-Color '08bc-floor-chart-copied' 150 153 @(21,33,38)
+    Write-Output 'WIN_CHART_COPY_OK: physical click copied Seed 1A and kept the chart open'
+
     Send-Click 478 600
     Save-Frame '08c-floor-chart-closed'
     Assert-Color '08c-floor-chart-closed' 35 30 @(21,28,34)
@@ -371,6 +377,11 @@ try {
     } finally { $defeatImage.Dispose() }
     if ($defeatInk -lt 24) { throw "Live defeat did not draw the damage source ($defeatInk pixels)" }
     Write-Output 'WIN_WINDOW_STAGE: real defeat drew the cause above results'
+    Set-Clipboard -Value 'defeat clipboard sentinel'
+    Send-Click 551 360
+    if ((Get-Clipboard -Raw) -cne '000000000000001A') { throw 'The defeat screen did not copy the exact Seed 1A' }
+    Write-Output 'WIN_DEFEAT_COPY_OK: physical click copied the map from the defeat screen'
+
     Send-Click 220 403 # Retry the same seed from the defeat report.
     Save-Frame '12d-defeat-retry'
     Assert-Color '12d-defeat-retry' 35 30 @(21,28,34)

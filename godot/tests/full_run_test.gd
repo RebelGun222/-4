@@ -940,6 +940,15 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if int(s.get("result_award",0))<=0 or int(s.result_award)>int(s.bank) or not "+%d" % int(s.result_award) in results[0] or not "Этаж 3" in results[1]:
 			push_error("Real victory must show credited shards, reserve and reached floor")
 			return false
+	if s.mode=="win":
+		click(scene,scene.EPILOGUE_COPY.get_center())
+		if not scene.map_code_copied or scene.state.mode!="win" or scene.state.seed_text!=s.seed_text or scene.state.bank!=s.bank:
+			push_error("Copying the epilogue map must not leave the epilogue or change the result")
+			return false
+		if DisplayServer.get_name()!="headless" and DisplayServer.clipboard_get()!=s.seed_text:
+			push_error("Epilogue did not copy the exact map code into the real clipboard")
+			return false
+		print("EPILOGUE_COPY_OK: %s kept the final result and offered exact code %s" % [label,s.seed_text])
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
 	if ok:
