@@ -70,3 +70,50 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
     Write-Output "WIN_SURFACE_OK: $fate showed the lit cabin beyond the result panel"
     Write-Output "WIN_ROUTE_OK: $fate reached the expected finale via all three labeled exits in a native window"
 }
+
+# Same live crate before any attack, after one hit, and after destruction.
+$cap=Join-Path $out 'cover'
+$profile=Join-Path $cap 'profile'
+$null=New-Item -ItemType Directory -Force -Path $profile
+$log=Join-Path $cap 'game.log'
+$start=[Diagnostics.ProcessStartInfo]::new()
+$start.FileName=Join-Path $game 'CursedWatch.exe'
+$start.WorkingDirectory=$game
+$start.UseShellExecute=$false
+$start.Environment['APPDATA']=$profile
+foreach ($arg in '--resolution','960x704','--position','20,20','--audio-driver','Dummy','--log-file',$log,
+        '--script','res://tests/cover_wear_test.gd','--',$cap) {
+    $start.ArgumentList.Add($arg)
+}
+$process=[Diagnostics.Process]::Start($start)
+try {
+    if (-not $process.WaitForExit(35000)) { throw 'Windowed cover test timed out' }
+    if ($process.ExitCode -ne 0) { throw "Windowed cover test failed ($($process.ExitCode))" }
+} finally {
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    $process.Dispose()
+}
+$trace=Get-Content -Raw -LiteralPath $log
+if ($trace -notmatch 'COVER_WEAR_OK' -or $trace -match 'SCRIPT ERROR|Parse Error') {
+    throw 'Missing live cover-hit behavior in the exported game'
+}
+$imgA=[Drawing.Bitmap]::new((Join-Path $cap '01-whole.png'))
+$imgB=[Drawing.Bitmap]::new((Join-Path $cap '02-split.png'))
+$imgC=[Drawing.Bitmap]::new((Join-Path $cap '03-broken.png'))
+try {
+    foreach ($img in $imgA,$imgB,$imgC) {
+        if ($img.Width -ne 960 -or $img.Height -ne 704) { throw 'Wrong cover capture dimensions' }
+    }
+    $wearPixels=0
+    $breakPixels=0
+    for ($y=316;$y -lt 354;$y++) {
+        for ($x=147;$x -lt 181;$x++) {
+            if ($imgA.GetPixel($x,$y).ToArgb() -ne $imgB.GetPixel($x,$y).ToArgb()) { $wearPixels++ }
+            if ($imgB.GetPixel($x,$y).ToArgb() -ne $imgC.GetPixel($x,$y).ToArgb()) { $breakPixels++ }
+        }
+    }
+    if ($wearPixels -lt 150 -or $breakPixels -lt 150) { throw "Expected clear wear and break pixels, got $wearPixels / $breakPixels" }
+    Write-Output "WIN_COVER_OK: one live crate damaged, then destroyed ($wearPixels / $breakPixels pixels)"
+} finally {
+    $imgA.Dispose(); $imgB.Dispose(); $imgC.Dispose()
+}

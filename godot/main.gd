@@ -22,6 +22,7 @@ const SluiceCharge = preload("res://sluice_charge.gd")
 const NameEpilogues = preload("res://name_epilogues.gd")
 const SURFACE_ART: Texture2D = preload("res://assets/surface_epilogue.webp")
 const DEEP_FOES := ["salt_breaker","salt_weigher","kiln_hound","ash_mourner"]
+const CoverWear = preload("res://cover_wear.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -1038,6 +1039,9 @@ func draw_wall(direction: int) -> void:
 	if physical_door:
 		Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
 
+func cover_visual_state(hp: float) -> int:
+	return CoverWear.stage(hp)
+
 func prop_at_feet(name: String, feet: Vector2, limit: Vector2, tint: Color = Color.WHITE) -> void:
 	var size: Vector2 = Art.prop_size(name,limit)
 	prop(name,feet+Vector2(0,-size.y*0.5),size,tint)
@@ -1711,7 +1715,7 @@ func draw_run() -> void:
 		match str(actor.type):
 			"hero": draw_hero(v(actor.data))
 			"crate":
-				prop_at_feet("crate",v(actor.data.p)+Vector2(0,10),Vector2(62,62))
+				CoverWear.draw(self,v(actor.data.p)+Vector2(0,10),float(actor.data.hp),int(state.floor))
 			"enemy": draw_enemy(actor.data)
 			"pickup": draw_pickup(actor.data)
 			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
