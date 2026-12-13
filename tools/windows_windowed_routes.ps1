@@ -81,6 +81,10 @@ foreach ($case in @(
         throw "The exported game did not render two staggered vent phases: $fate"
     }
     Write-Output "WIN_ASH_VENTS_OK: $fate saw both independent warnings and discharges"
+    if ($trace -notmatch "ASH_VENT_VOICE_OK: $fate heard distinct warning and release events on both sides") {
+        throw "The two vent audio cues were not triggered in the native window: $fate"
+    }
+    Write-Output "WIN_ASH_VOICE_OK: $fate fired both pairs of sound cues"
     if ($trace -notmatch 'ASH_VISTA_LIVE_OK') { throw "Missing Underfloor exterior on real entry: $fate" }
     Write-Output "WIN_ASH_VISTA_OK: $fate entered the new foundation exterior in a native window"
     Write-Output "WIN_ASH_ENTRY_OK: $fate cleared shooter cover and melee flank in the exported game"

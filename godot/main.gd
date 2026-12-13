@@ -19,6 +19,7 @@ const Footsteps = preload("res://footsteps.gd")
 const BellVoice = preload("res://bell_voice.gd")
 const SluiceAudio = preload("res://sluice_audio.gd")
 const FurnaceAudio = preload("res://furnace_audio.gd")
+const AshVentAudio = preload("res://ash_vent_audio.gd")
 const SluiceCharge = preload("res://sluice_charge.gd")
 const NameEpilogues = preload("res://name_epilogues.gd")
 const SURFACE_ART: Texture2D = preload("res://assets/surface_epilogue.webp")
@@ -157,6 +158,7 @@ var bell_warning: AudioStreamWAV
 var bell_strike: AudioStreamWAV
 var sluice_audio: SluiceAudio
 var furnace_audio: FurnaceAudio
+var ash_vent_audio: AshVentAudio
 var ember_audio: EmberAudio
 var floor_ambience: FloorAmbience
 # Headless gameplay fixtures have no audio audience. Mixer tests opt in.
@@ -194,6 +196,8 @@ func _ready() -> void:
 	add_child(sluice_audio)
 	furnace_audio=FurnaceAudio.new()
 	add_child(furnace_audio)
+	ash_vent_audio=AshVentAudio.new()
+	add_child(ash_vent_audio)
 	ember_audio=EmberAudio.new()
 	add_child(ember_audio)
 	floor_audio_enabled = DisplayServer.get_name() != "headless" or enable_floor_audio_in_headless
@@ -257,6 +261,7 @@ func refresh() -> void:
 	update_bell_audio(previous)
 	update_sluice_audio(previous)
 	update_furnace_audio(previous)
+	ash_vent_audio.sync(previous,state,paused)
 	ember_audio.sync(previous,state,paused)
 	update_hit_audio(previous)
 	var material := footstep_surface(v(state.player)) if state.get("mode")=="run" else ""
@@ -373,6 +378,7 @@ func apply_effects_gain() -> void:
 	bell_audio.volume_linear = gain
 	sluice_audio.set_effects_gain(gain)
 	furnace_audio.set_effects_gain(gain)
+	ash_vent_audio.set_effects_gain(gain)
 	ember_audio.set_effects_gain(gain)
 	hit_audio.set_mix_gain(gain)
 	footsteps.set_mix_gain(gain)
@@ -448,6 +454,7 @@ func toggle_pause() -> void:
 	bell_audio.stream_paused = paused
 	sluice_audio.stream_paused = paused
 	furnace_audio.stream_paused = paused
+	ash_vent_audio.suspend(paused)
 	ember_audio.stream_paused = paused
 	hit_audio.suspend(paused)
 	if paused: footsteps.reset()
@@ -513,6 +520,7 @@ func _notification(what: int) -> void:
 		bell_audio.stream_paused = true
 		sluice_audio.stream_paused = true
 		furnace_audio.stream_paused = true
+		ash_vent_audio.suspend(true)
 		ember_audio.stream_paused = true
 		hit_audio.suspend(true)
 		footsteps.reset()
@@ -532,6 +540,7 @@ func quit_after_audio() -> void:
 	bell_audio.stop()
 	sluice_audio.stop()
 	furnace_audio.stop()
+	ash_vent_audio.stop_all()
 	ember_audio.stop()
 	hit_audio.reset()
 	footsteps.reset()

@@ -230,6 +230,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ash_entry_time := 0.0
 	var ash_entry_cleared := false
 	var vent_phases := [{},{}]
+	var vent_sound: Array[String] = []
+	scene.ash_vent_audio.cued.connect(func(side: int, phase: String): vent_sound.append("%d:%s" % [side,phase]))
 
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
@@ -886,6 +888,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if counters > 0: print("Live Sluice counter: ordinary attacks landed in recovery, run completed")
 	if vent_phases.all(func(phases): return phases.has("active") and phases.has("warning")):
 		print("ASH_VENT_BOTH_OK: %s saw each warning and each alternating release" % label)
+		if not ["0:warning","0:active","1:warning","1:active"].all(func(cue): return vent_sound.has(cue)):
+			push_error("Both vents must have their own live audio cue: %s" % [vent_sound])
+			return false
+		print("ASH_VENT_VOICE_OK: %s heard distinct warning and release events on both sides" % label)
 	if check_traps:
 		var saw_all := trap_phases.size() == 3 and trap_phases.values().all(func(phases): return phases.size() == 3)
 		ok = ok and saw_all
@@ -942,6 +948,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		ok = scene.state.mode == "hub" and scene.state.bank == s.bank and not scene.fire_pending
 	scene.sluice_audio.stop()
 	scene.furnace_audio.stop()
+	scene.ash_vent_audio.stop_all()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(scene.save_path))
 	root.remove_child(scene)
 	scene.queue_free()
