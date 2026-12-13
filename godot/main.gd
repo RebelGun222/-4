@@ -64,6 +64,7 @@ var last_bank := -1
 var last_rank := -1
 var save_path := "user://watch.cfg"
 var clock: float = 0.0
+var sluice_lift_started := -1.0
 var mode_started: float = 0.0
 var cover_hint_until := -1.0
 var ember_receipt_until := -1.0
@@ -242,6 +243,7 @@ func refresh() -> void:
 	var previous: Dictionary = state
 	state = parsed
 	update_pier_fold(previous)
+	update_sluice_lift(previous)
 	if state.get("mode")!="run" or previous.get("mode")!="run" or state.get("floor")!=previous.get("floor") or state.get("room")!=previous.get("room"):
 		clear_keyboard_attack()
 	var last_trial = previous.get("ember_trial_offer")
@@ -1876,10 +1878,29 @@ func detour_vista() -> Dictionary:
 	if not uses_flooded_art() or state.get("mode") != "run": return {}
 	return FloodedStreet.detour_vista(detour_deck_role())
 
+func is_sluice_room(snapshot: Dictionary) -> bool:
+	if snapshot.get("mode")!="run" or int(snapshot.get("floor",0))!=1: return false
+	var rooms: Array = snapshot.get("map",[])
+	var room := int(snapshot.get("room",-1))
+	return room>=0 and room<rooms.size() and int(rooms[room].get("kind",0))==3
+
+func sluice_is_open(snapshot: Dictionary) -> bool:
+	if not is_sluice_room(snapshot): return false
+	var stairs = snapshot.get("floor_exit")
+	return bool(snapshot.map[snapshot.room].get("cleared",false)) and stairs!=null and stairs.get("destination")=="salt_cellars"
+
+func update_sluice_lift(previous: Dictionary) -> void:
+	if not sluice_is_open(state) or not is_sluice_room(previous) or previous.room!=state.room:
+		sluice_lift_started=-1.0
+	elif not sluice_is_open(previous):
+		sluice_lift_started=clock
+
 func sluice_vista() -> Dictionary:
-	if state.get("mode") != "run" or int(state.get("floor",0)) != 1 or int(room_data().get("kind",0)) != 3:
-		return {}
-	return {"bounds":FloodedStreet.SLUICE_BOUNDS,"texture":FloodedStreet.SLUICE}
+	if not is_sluice_room(state): return {}
+	var lift := 0.0
+	if sluice_is_open(state):
+		lift=1.0 if sluice_lift_started<0.0 else smoothstep(0.0,0.52,clock-sluice_lift_started)
+	return {"bounds":FloodedStreet.SLUICE_BOUNDS,"texture":FloodedStreet.SLUICE,"lift":lift}
 
 func detour_clue() -> Dictionary:
 	return DetourStory.clue(state)
@@ -1976,7 +1997,8 @@ func draw_run() -> void:
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
 		FloodedStreet.draw_mooring(self,mooring_for_room(),clock)
 		FloodedStreet.draw_detour_vista(self,detour_vista(),clock)
-		if not sluice_vista().is_empty(): FloodedStreet.draw_sluice_vista(self,clock)
+		var sluice := sluice_vista()
+		if not sluice.is_empty(): FloodedStreet.draw_sluice_vista(self,clock,float(sluice.lift))
 	else:
 		var belfry := bell_vista()
 		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)),furnace_hall_heat(),undercroft_entry_vista() if belfry.is_empty() else belfry)

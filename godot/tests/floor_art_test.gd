@@ -183,6 +183,37 @@ func run() -> void:
 			var bounds: Rect2 = vista.bounds
 			var texture: Texture2D = vista.texture
 			if not check(bounds.end.y<=108.0 and bounds.size.x>=920.0 and texture.get_size()==Vector2(1152,223),"Sluice art needs a compact wide layer behind the rail"): return
+	scene.state=initial.duplicate(true)
+	scene.state.room=boss_at
+	scene.state.map[boss_at].cleared=false
+	scene.state.floor_exit=null
+	if not check(scene.has_method("update_sluice_lift"),"Missing lift driven by the first boss and real stairs"): return
+	var closed: Dictionary = scene.state.duplicate(true)
+	if not check(scene.sluice_vista().lift==0.0,"Living boss must guard the shut sluice"): return
+	scene.state.map[boss_at].cleared=true
+	if not check(scene.sluice_vista().lift==0.0,"Cleared without an authoritative exit must stay shut"): return
+	scene.state.floor_exit={"destination":"salt_cellars","p":{"x":480,"y":310},"radius":34}
+	var opened: Dictionary = scene.state.duplicate(true)
+	scene.update_sluice_lift(closed)
+	if not check(scene.sluice_vista().lift==0.0,"On the winning frame the panel begins from its resting point"): return
+	scene.clock+=0.22
+	var halfway: float = scene.sluice_vista().lift
+	if not check(halfway>0.15 and halfway<0.8,"Lift must expose a steadily changing gap"): return
+	scene.paused=true
+	scene._physics_process(0.3)
+	if not check(scene.sluice_vista().lift==halfway,"Lift must freeze on pause"): return
+	scene.paused=false
+	scene.clock+=0.9
+	if not check(scene.sluice_vista().lift==1.0,"Gate must settle completely open"): return
+	scene.state=initial.duplicate(true)
+	scene.update_sluice_lift(opened)
+	if not check(scene.sluice_vista().is_empty(),"Leaving must drop the room effect"): return
+	scene.state=opened
+	scene.update_sluice_lift(initial)
+	if not check(scene.sluice_vista().lift==1.0,"Returning must not reopen the gate from zero"): return
+	scene.state=closed
+	scene.update_sluice_lift(initial)
+	if not check(scene.sluice_vista().lift==0.0,"Next attempt resets the gate"): return
 	if not check(state_before==scene.core.snapshot(),"Decorative layer must not touch authoritative room state"): return
 	scene.state=initial.duplicate(true)
 	print("Sluice vista: first-floor boss only, behind rail, core unchanged")

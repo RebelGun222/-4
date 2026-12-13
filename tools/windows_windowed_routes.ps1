@@ -97,6 +97,33 @@ foreach ($case in @(
         } finally { $opening.Dispose() }
     } finally { $grille.Dispose() }
     Write-Output "WIN_DECK_GATE_OK: $fate uncovered timber at the same aperture ($changed/$timber pixels)"
+    if ($trace -notmatch "SLUICE_DESCENT_OK: $fate descent available on the winning frame") {
+        throw "The Salt descent did not release immediately: $fate"
+    }
+    $closedSluice=[Drawing.Bitmap]::new((Join-Path $cap 'sluice-panel-shut.png'))
+    try {
+        $openSluice=[Drawing.Bitmap]::new((Join-Path $cap 'sluice-panel-open.png'))
+        try {
+            $left=0
+            $right=0
+            $post=0
+            for ($y=105;$y -lt 129;$y++) {
+                for ($x=410;$x -lt 550;$x++) {
+                    if (($x -ge 469 -and $x -lt 478) -or ($x -ge 486 -and $x -lt 496)) { continue }
+                    $a=$closedSluice.GetPixel($x,$y)
+                    $b=$openSluice.GetPixel($x,$y)
+                    if ([Math]::Abs($a.R-$b.R)+[Math]::Abs($a.G-$b.G)+[Math]::Abs($a.B-$b.B) -le 35) {continue}
+                    if ($x -lt 469) { $left++ }
+                    elseif ($x -ge 496) { $right++ }
+                    else { $post++ }
+                }
+            }
+            if ($left -lt 600 -or $right -lt 550 -or $post -gt 30) {
+                throw "Sluice leaves must rise around the fixed central post: $fate ($left/$right/$post pixels)"
+            }
+        } finally { $openSluice.Dispose() }
+    } finally { $closedSluice.Dispose() }
+    Write-Output "WIN_SLUICE_LIFT_OK: $fate lifted both leaves around the fixed post ($left/$right/$post pixels)"
     if ($trace -notmatch 'LIVE_FOOTSTEPS_OK: ordinary movement crossed the three floor materials') {
         throw "The exported game did not emit material footfalls on the real route: $fate"
     }

@@ -200,6 +200,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ash_tells := {}
 	var salt_tells := {}
 	var sluice_phases := {}
+	var sluice_stairs: Dictionary = {}
+	var sluice_room_seen := false
+	var sluice_settled := false
 	var heard_sluice: Array[String] = []
 	var heard_furnace: Array[String] = []
 	scene.furnace_audio.cued.connect(func(cue: String): heard_furnace.append(cue))
@@ -287,6 +290,30 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			if capture_dir!="" and not await capture(capture_dir.path_join("deck-gate-open.png")): return false
 		if (s.get("floor_exit") != null) != (room.kind == 3 and room.cleared):
 			push_error("An exit must never appear while its boss is alive or in another room")
+			return false
+		if floor_number==1 and int(room.kind)==3:
+			var lift: float = scene.sluice_vista().get("lift",-1.0)
+			if not room.cleared:
+				if lift!=0.0:
+					push_error("A live boss no longer guards a shut sluice")
+					return false
+				if not sluice_room_seen:
+					sluice_room_seen=true
+					if capture_dir!="" and not await capture(capture_dir.path_join("sluice-panel-shut.png")): return false
+			elif sluice_stairs.is_empty():
+				if not sluice_room_seen or lift<0.0 or lift>=0.15 or s.floor_exit.destination!="salt_cellars":
+					push_error("Victory must release both the gate and the original descent that frame")
+					return false
+				sluice_stairs=s.floor_exit.duplicate(true)
+				print("SLUICE_DESCENT_OK: ",label," descent available on the winning frame")
+			elif s.floor_exit!=sluice_stairs:
+				push_error("Scenery motion must not move or defer the stairs")
+				return false
+			elif lift==1.0 and not sluice_settled:
+				sluice_settled=true
+				if capture_dir!="" and not await capture(capture_dir.path_join("sluice-panel-open.png")): return false
+		elif not scene.sluice_vista().is_empty():
+			push_error("First-floor sluice leaked into a neighbouring room")
 			return false
 		for hit in s.hits:
 			if not hit.get("counter",false): continue
@@ -1018,6 +1045,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		ok = ok and trial_started and trial_won
 		if trial_won:
 			print("Optional brazier: warned, fought two enemies, paid the selected prize and continued to victory")
+	ok=ok and sluice_room_seen and not sluice_stairs.is_empty()
+	if capture_dir!="" and (check_trial or check_ledger) and not sluice_settled:
+		push_error("The windowed route crossed before capturing the open sluice")
+		return false
 	if check_ledger:
 		ok=ok and ledger_read and ledger_left
 		if ledger_left: print("Live ledger: ",label,", read only after Bell, pause and repeat checked, left to finale")

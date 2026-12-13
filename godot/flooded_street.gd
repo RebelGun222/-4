@@ -95,13 +95,38 @@ static func draw_mooring(canvas: CanvasItem, boat: Dictionary, clock: float) -> 
 	canvas.draw_polyline(PackedVector2Array([tie,slack,end]),Color("#777667"),1.2,true)
 	canvas.draw_texture_rect(art,hull,false,Color(0.88,0.95,0.98,0.98))
 
-static func draw_sluice_vista(canvas: CanvasItem, clock: float) -> void:
+static func sluice_region(canvas: CanvasItem, at: Rect2, source: Rect2, tint: Color = Color.WHITE) -> void:
+	var ratio := SLUICE.get_size()/SLUICE_BOUNDS.size
+	canvas.draw_texture_rect_region(SLUICE,at,Rect2((source.position-SLUICE_BOUNDS.position)*ratio,source.size*ratio),tint)
+
+static func draw_sluice_vista(canvas: CanvasItem, clock: float, lift: float) -> void:
 	canvas.draw_texture_rect(SLUICE,SLUICE_BOUNDS,false)
-	# Animated ripples below the floodgate are decorative and behind the rail.
+	if lift>0.0:
+		# The fixed posts and lantern stay in place. The two leaves rise under the
+		# top beam and water falls away below. Everything is behind the north rail.
+		var rise := 25.0*lift
+		var wet_fade := minf(lift*3.5,1.0)
+		var panels: Array[Rect2] = [Rect2(399,43,76,49),Rect2(488,43,77,49)]
+		for panel in panels:
+			var last := panel.end.y
+			var gap := Rect2(panel.position.x,last-rise,panel.size.x,108.0-last+rise)
+			sluice_region(canvas,gap,Rect2(313,56,panel.size.x,43),Color(0.43,0.56,0.57,wet_fade))
+			canvas.draw_rect(Rect2(gap.position,Vector2(gap.size.x,4.0)),Color("#142325",wet_fade))
+			for i in 4:
+				var y := gap.position.y+7.0+float(i)*8.0
+				if y>=106.0: break
+				var inset := float(5-i)
+				canvas.draw_line(Vector2(gap.position.x+inset,y),Vector2(gap.end.x-inset,y),Color(Color("#526b68").darkened(float(i)*0.11),wet_fade),1.0,true)
+			var h := panel.size.y-rise
+			sluice_region(canvas,Rect2(panel.position,Vector2(panel.size.x,h)),Rect2(panel.position+Vector2(0,rise),Vector2(panel.size.x,h)))
+			var lip_y := gap.position.y-1.8
+			canvas.draw_line(Vector2(panel.position.x+1.0,lip_y),Vector2(panel.end.x-1.0,lip_y),Color("#847257",wet_fade),2.0,true)
+
 	for i in 10:
 		var x := 247.0+float(i*51)+sin(clock*1.3+float(i))*4.0
 		var y := 101.5-float((i*9)%10)
 		var pulse := 0.09+0.07*sin(clock*2.1+float(i))
+		if x>=380.0 and x<=566.0: pulse *= 1.0-lift*0.88
 		canvas.draw_line(Vector2(x,y),Vector2(x+12.0+float(i%3)*4.0,y),Color(0.58,0.82,0.83,pulse),1.0,true)
 
 static func sluice_spill(canvas: CanvasItem) -> void:
