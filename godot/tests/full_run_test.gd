@@ -11,6 +11,7 @@ var check_traps := false
 var check_story := false
 var check_ledger := false
 var check_trial := false
+var check_trial_brew := false
 var check_fork := false
 var check_counter := false
 var check_bell_echo := false
@@ -211,6 +212,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ledger_left := false
 	var trial_started := false
 	var trial_won := false
+	var trial_prev_active := 0
 	var fork_warning := false
 	var fork_impact := false
 	var workroom_visits := {}
@@ -548,28 +550,45 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					goal = scene.v(trial.p)
 					if trial.near:
 						var caption: String = scene.hud_note()
-						if trial.reward != 8 or not "8 осколков" in caption or not "двери" in caption or not room.cleared or scene.font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x > 886.0:
+						if scene.EmberBrazier.label(trial)!="F / G · Жаровня" or trial.reward != 8 or trial.brew_shards != 4 or not trial.brew_available or not "8 осколков" in caption or not "4 осколка и отвар" in caption or not "Двери" in caption or not room.cleared or scene.font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x > 886.0:
 							push_error("Brazier must advertise risk and reward before activation")
 							return false
 						key(scene,KEY_ESCAPE)
 						key(scene,KEY_F)
+						key(scene,KEY_G)
 						if not scene.state.enemies.is_empty():
-							push_error("Pause must block brazier activation")
+							push_error("Pause must block both brazier options")
 							return false
 						key(scene,KEY_ESCAPE)
 						if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-offer.png")): return false
-						key(scene,KEY_F)
-						key(scene,KEY_F)
-						if scene.state.enemies.size() != 2 or scene.state.map[current].cleared or scene.state.get("ember_trial_offer",{}).status != "fighting":
-							push_error("Brazier opens exactly one fight and blocks exits")
+						key(scene,KEY_G if check_trial_brew else KEY_F)
+						key(scene,KEY_F if check_trial_brew else KEY_G)
+						var picked: Dictionary = scene.state.get("ember_trial_offer",{})
+						if scene.state.enemies.size() != 2 or scene.state.map[current].cleared or picked.status != "fighting" or picked.brew_prize != check_trial_brew or picked.reward != (4 if check_trial_brew else 8) or scene.state.active != s.active or scene.state.loot != s.loot:
+							push_error("Brazier locks one prize with no payment in advance, starts two enemies and blocks exits")
 							return false
 						trial_started = true
+						trial_prev_active = int(scene.state.active)
 						if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-fight.png")): return false
 						continue
 				elif trial.status == "done" and not trial_won:
-					if not room.cleared or not "+8" in str(s.message):
-						push_error("Trial reward and opened exits must result from the final blow")
+					var expected_prize := "+4 осколка и отвар" if check_trial_brew else "+8 осколков"
+					if not room.cleared or not expected_prize in str(s.message) or s.active != trial_prev_active+(1 if check_trial_brew else 0):
+						push_error("Trial must pay the selected prize once, only on the final blow")
 						return false
+					if not expected_prize in scene.hud_note():
+						push_error("The prize receipt must be visible even while the hero is near the cache")
+						return false
+					var shown_at: float = scene.clock
+					scene.clock=shown_at+2.3
+					var expired: bool = not scene.ember_receipt_active()
+					scene.clock=shown_at
+					if not expired: return false
+					var old_active := int(s.active)
+					var old_loot := int(s.loot)
+					key(scene,KEY_G)
+					if scene.state.active!=old_active or scene.state.loot!=old_loot or not scene.state.enemies.is_empty(): return false
+					print("EMBER_PRIZE_OK: ", "brew and four shards" if check_trial_brew else "eight shards")
 					trial_won = true
 					if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-done.png")): return false
 			if room.kind == 3 and room.cleared and not boss_kills.has(floor_number):
@@ -742,6 +761,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					goal = EDGE[expected_exit]
 			motion = p.direction_to(goal)
 		scene.clock += DT
+		if trial_started and not trial_won and floor_number==3 and int(room.kind)==1:
+			trial_prev_active=int(scene.state.active)
 		scene.core.step(DT,motion,aim,fire)
 		scene.refresh()
 	var s: Dictionary = scene.state
@@ -784,7 +805,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	if check_trial:
 		ok = ok and trial_started and trial_won
 		if trial_won:
-			print("Optional brazier: warned, fought two enemies, paid eight and continued to victory")
+			print("Optional brazier: warned, fought two enemies, paid the selected prize and continued to victory")
 	if check_ledger:
 		ok=ok and ledger_read and ledger_left
 		if ledger_left: print("Live ledger: ",label,", read only after Bell, pause and repeat checked, left to finale")
@@ -857,8 +878,9 @@ func run() -> void:
 		check_fork = true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
 		return
-	if args.size() >= 3 and args[2] == "trial":
+	if args.size() >= 3 and args[2] in ["trial","trial_brew"]:
 		check_trial = true
+		check_trial_brew = args[2]=="trial_brew"
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
 		return
 	if args.size() >= 3 and args[2] == "story":

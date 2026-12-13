@@ -62,6 +62,8 @@ var save_path := "user://watch.cfg"
 var clock: float = 0.0
 var mode_started: float = 0.0
 var cover_hint_until := -1.0
+var ember_receipt_until := -1.0
+var ember_receipt := ""
 var first_combat_tip := ""
 var first_combat_tip_until := -1.0
 var first_combat_seen := {}
@@ -126,7 +128,7 @@ const CONTROLS_ROWS := [
 	["ЛКМ","Атака в сторону курсора"],
 	["Space","Рывок"],
 	["E","Подобрать оружие / усилить удар"],
-	["G","Сократить интервал атак у кузнеца"],
+	["G","Кузница: темп · Жаровня: отвар"],
 	["R","Перезарядить арбалет"],
 	["Q","Выпить отвар"],
 	["B / F","Прочитать лист / поговорить"],
@@ -207,6 +209,14 @@ func refresh() -> void:
 		return
 	var previous: Dictionary = state
 	state = parsed
+	var last_trial = previous.get("ember_trial_offer")
+	var this_trial = state.get("ember_trial_offer")
+	if this_trial == null:
+		ember_receipt_until=-1.0
+		ember_receipt=""
+	elif last_trial != null and last_trial.status=="fighting" and this_trial.status=="done":
+		ember_receipt=str(state.message)
+		ember_receipt_until=clock+2.2
 	if not state.get("book_open"): book_press=""
 	if kiln_ledger_open and not kiln_ledger_near(): kiln_ledger_open=false
 	if state.get("mode")!="run": book_click_rect=Rect2()
@@ -1730,7 +1740,7 @@ func draw_run() -> void:
 			"ember_brazier":
 				EmberBrazier.draw_bowl(self,actor.p,str(actor.status),clock)
 				if actor.status == "waiting":
-					var tag := "F · Жаровня" if bool(state.ember_trial_offer.near) else "Жаровня"
+					var tag := EmberBrazier.label(state.ember_trial_offer)
 					var tw := font.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
 					var pos: Vector2 = actor.p+Vector2(-tw*0.5,23)
 					draw_rect(Rect2(pos+Vector2(-7,-17),Vector2(tw+14,23)),Color("#192225"))
@@ -2020,7 +2030,12 @@ func watchhouse_note() -> String:
 		return "У очага лежит лист. Прочитай его или отбейся."
 	return "ЛКМ · удар по курсору. Space · рывок из-под удара."
 
+func ember_receipt_active() -> bool:
+	return clock<ember_receipt_until and not ember_receipt.is_empty()
+
 func hud_note() -> String:
+	if ember_receipt_active():
+		return ember_receipt
 	var opening := watchhouse_note()
 	if not opening.is_empty(): return opening
 	if kiln_ledger_near():
@@ -2146,7 +2161,7 @@ func draw_hud() -> void:
 		draw_rect(Rect2(top+Vector2(675,78),Vector2(83.0*float(items.dash_fill),4)),Color("#d6b375") if dash_ready else Color("#90a4aa"))
 	draw_minimap()
 	draw_final_boss_hud()
-	if state.pickup_target!=null:
+	if state.pickup_target!=null and not ember_receipt_active():
 		draw_weapon_card(state.pickups[int(state.pickup_target)])
 		return
 	var note := hud_note()

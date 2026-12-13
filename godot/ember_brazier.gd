@@ -1,10 +1,18 @@
 extends RefCounted
 # A small iron bowl and a low glow, distinct from the red warnings in combat.
 
+static func label(offer: Dictionary) -> String:
+	if not offer.near: return "Жаровня"
+	return "F / G · Жаровня" if offer.brew_available else "F · Жаровня"
+
 static func caption(offer: Dictionary) -> String:
 	match str(offer.status):
-		"waiting": return "F · Зажечь жаровню: два врага, двери закроются. Победа: +%d осколков." % int(offer.reward)
-		"fighting": return "Жаровня горит. Одолей обоих стражей, чтобы открыть двери."
+		"waiting":
+			var prefix := "Двери закроются, выйдут двое. F · %d осколков" % int(offer.reward)
+			return prefix+("   G · %d осколка и отвар" % int(offer.brew_shards) if offer.brew_available else "   Фляга полна")
+		"fighting":
+			var prize := "%d осколка и отвар" % int(offer.reward) if offer.brew_prize else "%d осколков" % int(offer.reward)
+			return "Жаровня горит. Одолей обоих, чтобы открыть двери. Награда: "+prize+"."
 		_: return "Жаровня погасла. Испытание завершено."
 
 static func draw_bowl(canvas: CanvasItem, feet: Vector2, status: String, t: float) -> void:

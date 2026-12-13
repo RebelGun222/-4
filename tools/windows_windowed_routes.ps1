@@ -13,9 +13,14 @@ Add-Type -AssemblyName System.Drawing
 
 # The test script bundled in the export generates ordinary movement, attack,
 # interaction and menu inputs. It may not set HP, loot, cleared rooms, or exits.
-foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate='found'; Route='0'})) {
+foreach ($case in @(
+    @{Fate='burn'; Route='1'; Mode='ledger'; Folder='burn'},
+    @{Fate='return'; Route='2'; Mode='ledger'; Folder='return'},
+    @{Fate='found'; Route='0'; Mode='ledger'; Folder='found'},
+    @{Fate='return'; Route='2'; Mode='trial_brew'; Folder='brazier-brew'}
+)) {
     $fate=$case.Fate
-    $cap=Join-Path $out $fate
+    $cap=Join-Path $out $case.Folder
     $profile=Join-Path $cap 'profile'
     $null=New-Item -ItemType Directory -Force -Path $profile
     $log=Join-Path $cap 'game.log'
@@ -25,7 +30,7 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
     $start.UseShellExecute=$false
     $start.Environment['APPDATA']=$profile
     foreach ($arg in '--resolution','960x704','--position','20,20','--audio-driver','Dummy','--log-file',$log,
-            '--script','res://tests/full_run_test.gd','--','1A',$cap,'ledger',$case.Route) {
+            '--script','res://tests/full_run_test.gd','--','1A',$cap,$case.Mode,$case.Route) {
         $start.ArgumentList.Add($arg)
     }
     $process=[Diagnostics.Process]::Start($start)
@@ -78,7 +83,18 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
         if ($light -lt 140) { throw "Missing the cabin window in the new surface ending: $fate ($light pixels)" }
     } finally { $ending.Dispose() }
     Write-Output "WIN_SURFACE_OK: $fate showed the lit cabin beyond the result panel"
-    Write-Output "WIN_ROUTE_OK: $fate reached the expected finale via all three labeled exits in a native window"
+    if ($case.Mode -eq 'trial_brew') {
+        if ($trace -notmatch 'EMBER_PRIZE_OK: brew and four shards') { throw 'The brew choice did not pay the promised prize' }
+        foreach ($tag in 'ember-trial-offer','ember-trial-fight','ember-trial-done') {
+            $battle=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
+            try {
+                if ($battle.Width -ne 960 -or $battle.Height -ne 704) {throw "Invalid Windows scene: $tag"}
+            } finally { $battle.Dispose() }
+        }
+        Write-Output 'WIN_EMBER_PRIZE_OK: brew choice paid four shards and one brew, then reached the finale'
+    } else {
+        Write-Output "WIN_ROUTE_OK: $fate reached the expected finale via all three labeled exits in a native window"
+    }
 }
 
 # Same live crate before any attack, after one hit, and after destruction.

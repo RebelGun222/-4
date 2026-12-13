@@ -23,6 +23,7 @@ const CACHE_SLOTS:[V;2]=[V::new(410.,350.),V::new(550.,350.)];
 const CACHE_REACH:f32=42.;
 const EMBER_POS:V=V::new(733.,224.);
 const EMBER_REWARD:i32=8;
+const EMBER_BREW_SHARDS:i32=4;
 const NAME_HEARTH:V=V::new(480.,400.);
 const HEARTH_RADIUS:f32=100.;
 const FROST_MARK_DURATION:f32=1.25;
@@ -215,6 +216,7 @@ enum EmberTrial { Waiting, Fighting, Done }
 #[derive(Serialize)]
 pub struct EmberOffer {
     pub p:V,pub near:bool,pub status:&'static str,pub reward:i32,
+    pub brew_shards:i32,pub brew_available:bool,pub brew_prize:bool,
 }
 
 #[derive(Serialize)]
@@ -248,6 +250,7 @@ pub struct Game {
     pub arena_lanes:Vec<ArenaRect>,pub arena_strike:Option<ArenaStrike>,
     #[serde(skip)] arena_turn:u32,
     #[serde(skip)] ember_trial:EmberTrial,
+    #[serde(skip)] ember_brew_prize:bool,
     #[serde(skip)] hearth_standoff:bool,
     #[serde(skip)] pending_attack:bool,
     #[serde(skip)] seed:u64,#[serde(skip)] rng:Rng,#[serde(skip)] memories:Vec<Option<Memory>>,
@@ -261,7 +264,7 @@ impl Default for Game {
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
-            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0,ember_trial:EmberTrial::Waiting,hearth_standoff:true}
+            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0,ember_trial:EmberTrial::Waiting,ember_brew_prize:false,hearth_standoff:true}
     }
 }
 impl Game {
@@ -467,14 +470,16 @@ impl Game {
         Some(EmberOffer {
             p:EMBER_POS, near:self.player.sub(EMBER_POS).len()<=52.,
             status:match self.ember_trial {EmberTrial::Waiting=>"waiting",EmberTrial::Fighting=>"fighting",EmberTrial::Done=>"done"},
-            reward:EMBER_REWARD,
+            reward:if self.ember_brew_prize {EMBER_BREW_SHARDS}else{EMBER_REWARD},
+            brew_shards:EMBER_BREW_SHARDS,brew_available:self.active<u8::MAX,brew_prize:self.ember_brew_prize,
         })
     }
-    fn try_ember_trial(&mut self) -> bool {
+    fn try_ember_trial(&mut self, brew_prize:bool) -> bool {
         if self.ember_trial!=EmberTrial::Waiting || !self.ember_trial_offer().is_some_and(|offer|offer.near) ||
-            !self.map[self.room].cleared || !self.enemies.is_empty() {return false}
+            !self.map[self.room].cleared || !self.enemies.is_empty() || (brew_prize&&self.active==u8::MAX) {return false}
         self.cancel_attack();
         self.ember_trial=EmberTrial::Fighting;
+        self.ember_brew_prize=brew_prize;
         self.map[self.room].cleared=false;
         self.spawn(0,V::new(344.,207.));
         self.spawn(1,V::new(613.,380.));
@@ -662,12 +667,12 @@ impl Game {
             "dash"=>self.evade(V::default()),
             "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
             "talk_forge"=>{
-                if self.try_ember_trial() {return}
+                if self.try_ember_trial(false) {return}
                 if let Some(choice)=self.cache_target() {self.take_cache_reward(choice)} else {self.talk_at_forge()}
             },
             "talk_darya"=>self.talk_to_darya(),
             "interact"=>self.interact(),
-            "tune"=>{self.buy_upgrade(true);},
+            "tune"=>{if !self.try_ember_trial(true) {self.buy_upgrade(true);}},
             _=>{}
         }
     }
@@ -1004,8 +1009,15 @@ impl Game {
             self.map[self.room].cleared=true;
             if self.ember_trial==EmberTrial::Fighting && self.ember_trial_offer().is_some() {
                 self.ember_trial=EmberTrial::Done;
-                self.loot=self.loot.saturating_add(EMBER_REWARD);
-                self.message=format!("Жаровня погасла. +{} осколков. Двери открыты.",EMBER_REWARD);
+                if self.ember_brew_prize && self.active<u8::MAX {
+                    self.active+=1;
+                    self.loot=self.loot.saturating_add(EMBER_BREW_SHARDS);
+                    self.message=format!("Жаровня погасла. +{} осколка и отвар. Двери открыты.",EMBER_BREW_SHARDS);
+                } else {
+                    self.ember_brew_prize=false;
+                    self.loot=self.loot.saturating_add(EMBER_REWARD);
+                    self.message=format!("Жаровня погасла. +{} осколков. Двери открыты.",EMBER_REWARD);
+                }
             } else {
                 self.drop_item(0,V::new(480.,335.),3,None);
                 if self.room==0 {self.drop_item(4,V::new(450.,335.),1,None);}
@@ -2511,6 +2523,53 @@ mod ember_trial_tests {
         g.step(0.01,0.,0.,0.,0.,false);
         assert_eq!(g.loot,before+8);
         assert!(g.enemies.is_empty());
+    }
+
+    #[test]
+    fn brew_prize_commits_on_g_and_pays_after_survival_once() {
+        let (mut g,room)=cellar(3);
+        g.active=2;g.loot=9;
+        g.command("tune");
+        assert!(g.enemies.is_empty(),"G far from the brazier must not start anything");
+        g.player=POS;g.command("tune");
+        assert_eq!(g.enemies.len(),2,"G near the brazier must start its brew-prize challenge");
+        assert_eq!((g.loot,g.active),(9,2),"no award before combat");
+        g.command("talk_forge");g.command("tune");
+        assert_eq!(g.enemies.len(),2,"don't switch or duplicate the trial while it is running");
+        for e in &mut g.enemies {e.hp=0.;}
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!((g.loot,g.active),(13,3));
+        assert!(g.map[room].cleared);
+        g.command("tune");g.command("talk_forge");
+        g.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!((g.loot,g.active),(13,3));
+        assert!(g.enemies.is_empty());
+        let exit=g.map[room].doors.iter().position(|&door|door>=0).unwrap();
+        g.door_delay=0.;assert!(g.move_room(exit));
+        g.enter(room,POS);
+        assert_eq!(g.ember_trial_offer().unwrap().status,"done");
+        g.command("tune");
+        assert_eq!((g.loot,g.active),(13,3));
+        assert!(g.enemies.is_empty());
+    }
+
+    #[test]
+    fn a_full_bottle_blocks_brew_start_and_never_wastes_a_locked_prize() {
+        let (mut g,room)=cellar(3);
+        g.player=POS;g.active=u8::MAX;g.command("tune");
+        assert!(!g.ember_trial_offer().unwrap().brew_available);
+        assert!(g.enemies.is_empty()&&g.map[room].cleared);
+        g.command("talk_forge");
+        assert_eq!(g.enemies.len(),2,"F remains available with a full bottle");
+        let (mut midway,room)=cellar(3);
+        midway.player=POS;midway.active=u8::MAX-1;midway.command("tune");
+        assert_eq!(midway.enemies.len(),2);
+        midway.active=u8::MAX;
+        for e in &mut midway.enemies {e.hp=0.;}
+        let before=midway.loot;
+        midway.step(0.01,0.,0.,0.,0.,false);
+        assert_eq!((midway.loot,midway.active),(before+8,u8::MAX));
+        assert!(midway.map[room].cleared);
     }
 
     #[test]
