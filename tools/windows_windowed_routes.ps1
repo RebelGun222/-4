@@ -48,6 +48,10 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
     if ($trace -notmatch 'LIVE_FOOTSTEPS_OK: ordinary movement crossed the three floor materials') {
         throw "The exported game did not emit material footfalls on the real route: $fate"
     }
+    if ($trace -notmatch 'SALT_ENTRY_OK' -or $trace -notmatch 'SALT_ENTRY_RESULT') {
+        throw "Missing first salt fight check: $fate"
+    }
+    Write-Output "WIN_SALT_ENTRY_OK: $fate cleared the new salt formation in the exported game"
     Write-Output "WIN_STEPS_OK: $fate real movement emitted all three floor materials"
     Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
     foreach ($tag in 'workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {

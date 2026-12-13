@@ -214,6 +214,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var fork_warning := false
 	var fork_impact := false
 	var workroom_visits := {}
+	var salt_entry_hp := -1.0
+	var salt_entry_time := 0.0
+	var salt_entry_cleared := false
 
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
@@ -307,6 +310,22 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			visited_room = current
 			visited_floor = floor_number
 			print("%s %s F%d R%d kind=%d HP=%d loot=%d T%d" % [seed,label,floor_number,current,room.kind,s.hp,s.loot,s.weapon.tier])
+		if floor_number==2 and current==0:
+			if salt_entry_hp<0.0 and not room.cleared:
+				var shooters: Array = s.enemies.filter(func(e): return int(e.kind)==1)
+				if shooters.size()!=2 or float(shooters[0].p.x)>=280 or float(shooters[1].p.x)<=680 or s.crates.size()!=2 or float(s.crates[0].p.x)<280 or float(s.crates[1].p.x)>680:
+					push_error("First salt fight must have two firing wings and two inward cover positions")
+					return false
+				if not str(s.message).begins_with("Развеска."):
+					push_error("Missing opening cue for salt crossfire")
+					return false
+				print("SALT_ENTRY_OK: two shooting wings, two crates, clear center")
+				salt_entry_hp=float(s.hp)
+				salt_entry_time=float(s.time)
+				if capture_dir!="" and not await capture(capture_dir.path_join("salt-entry.png")): return false
+			elif salt_entry_hp>=0.0 and room.cleared and not salt_entry_cleared:
+				salt_entry_cleared=true
+				print("SALT_ENTRY_RESULT %s %s entry=%.1f leave=%.1f seconds=%.2f" % [seed,label,salt_entry_hp,float(s.hp),float(s.time)-salt_entry_time])
 		if floor_number==1 and int(room.kind) in [1,2] and not workroom_visits.has(room.kind):
 			var want: String = "store" if room.kind==1 else "forge"
 			if scene.upper_deck_role()!=want:

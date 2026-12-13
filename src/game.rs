@@ -16,6 +16,8 @@ impl V {
 }
 // Directions index the move, so the corresponding entry is at the opposite wall.
 const ROOM_ARRIVALS:[V;4]=[V::new(480.,485.),V::new(115.,333.),V::new(480.,185.),V::new(845.,333.)];
+// The first Salt Cellars fight uses two shooting wings and a clear entry aisle.
+const SALT_ENTRY_FOES:[(f32,f32);4]=[(333.,260.),(232.,236.),(613.,255.),(736.,234.)];
 const CACHE_SLOTS:[V;2]=[V::new(410.,350.),V::new(550.,350.)];
 const CACHE_REACH:f32=42.;
 const EMBER_POS:V=V::new(733.,224.);
@@ -317,6 +319,7 @@ impl Game {
         self.enemies.clear();self.crates.clear();self.traps.clear();self.pickups.clear();
         let kind=self.map[id].kind;self.map[id].visited=true;
         let detour = self.detour_room();
+        let salt_entry = self.floor==2&&id==0&&kind==dungeon::COMBAT;
         let final_arena=kind==BOSS&&self.floor==3;
         self.arena_lanes=if final_arena {ARENA_LANES.to_vec()}else{vec![]};
         self.arena_strike=None;self.arena_turn=0;
@@ -330,6 +333,7 @@ impl Game {
             BOSS if final_arena=>"Печь на ногах. Светлые соляные дорожки не трескаются.",
             BOSS=>"Страж этажа.",
             _ if self.map[id].cleared=>"Зачищено. Пройди через открытую дверь.",
+            _ if salt_entry => "Развеска. Весовщицы бьют с двух сторон. Ящики прикроют от выстрела.",
             _ if detour==Some("canopy") => "Соляной навес. Стрелки держат правый край.",
             _ if detour==Some("yard") => "Размытый двор. Враги заходят с двух сторон.",
             _=>"Зачисти комнату. Двери откроются.",
@@ -365,6 +369,7 @@ impl Game {
                 let anchor=match detour {
                     Some("canopy")=>[(301.,255.),(654.,190.),(481.,327.),(729.,252.)].get(usize::from(i)).copied(),
                     Some("yard")=>[(229.,239.),(480.,302.),(721.,239.)].get(usize::from(i)).copied(),
+                    _ if salt_entry=>SALT_ENTRY_FOES.get(usize::from(i)).copied(),
                     _=>None,
                 };
                 let p=anchor.map_or_else(||V::new(190.+rx*580.,175.+ry*105.),|(x,y)|V::new(x+(rx-0.5)*32.,y+(ry-0.5)*16.));
@@ -373,8 +378,10 @@ impl Game {
             if self.floor==1&&id==dungeon::PIER_JUNCTION {self.clear_junction_arrivals()}
         }
         for i in 0..2 {
-            let y=200.+self.rng.float()*160.;
-            self.crates.push(CrateObj{p:V::new(165.+i as f32*630.,y),hp:18.});
+            let jitter=self.rng.float();
+            let p=if salt_entry {V::new(320.+i as f32*320.,322.+(jitter-0.5)*10.)}
+                  else {V::new(165.+i as f32*630.,200.+jitter*160.)};
+            self.crates.push(CrateObj{p,hp:18.});
         }
         if !final_arena&&!(self.floor==2&&kind==BOSS)&&(id%3==2||kind==BOSS) {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
     }
@@ -1026,6 +1033,39 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn salt_entry_puts_shooters_on_two_wings_with_clear_arrivals() {
+        let entry=V::new(480.,400.);
+        for seed in 0..128u64 {
+            let mut g=Game::default();
+            g.command(&format!("start:{seed:X}"));g.floor=2;g.new_floor();
+            assert_eq!(g.room,0);assert!(g.player.sub(entry).len()<0.001);
+            assert_eq!(g.enemies.len(),4);assert_eq!(g.crates.len(),2);
+            assert_eq!(g.enemies.iter().map(|e|(e.kind,e.hp)).collect::<Vec<_>>(),
+                vec![(0,39.),(1,37.),(0,39.),(1,37.)]);
+            let wings=g.enemies.iter().filter(|e|e.kind==1).map(|e|e.p).collect::<Vec<_>>();
+            assert!(wings[0].x<280.&&wings[1].x>680.,"salt entry shooters must be split, seed {seed}");
+            for e in &g.enemies {
+                assert!(e.p.sub(entry).len()>135.);
+                assert!(ROOM_ARRIVALS.iter().all(|&p|e.p.sub(p).len()>105.));
+            }
+            for (i,c) in g.crates.iter().enumerate() {
+                let side=if i==0 {280. .. 380.}else{580. .. 680.};
+                assert!(side.contains(&c.p.x)&&c.p.y>=300.&&c.p.y<=345.&&c.hp==18.);
+                assert!(c.p.sub(entry).len()>110.);
+                assert!(ROOM_ARRIVALS.iter().all(|&p|c.p.sub(p).len()>100.));
+                let lean=V::new(400.+160.*i as f32,400.);
+                assert!(Game::segment_dist(wings[i],lean,c.p)<18.,
+                    "crate must intercept fire on its corresponding flank, seed {seed}/{i}");
+            }
+            assert!(g.traps.is_empty()&&g.pickups.is_empty());
+            let mut expected=Rng(seed^2u64.wrapping_mul(0xA0761D6478BD642F));
+            for _ in 0..10 {expected.float();}
+            assert_eq!(g.rng.0,expected.0,"changing positions must not change drop RNG");
+            let original=g.enemies.iter().map(|e|(e.p.x,e.p.y)).collect::<Vec<_>>();
+            g.new_floor();
+            assert_eq!(g.enemies.iter().map(|e|(e.p.x,e.p.y)).collect::<Vec<_>>(),original);
+        }
+    }
     #[test] fn doors_lock_in_battle_and_return_to_saved_room() {
         let mut g=Game::default();g.command("start:AB");
         let d=g.map[0].doors.iter().position(|&n|n>=0&&!g.map[n as usize].locked).unwrap();
