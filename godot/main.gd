@@ -25,6 +25,7 @@ const NameEpilogues = preload("res://name_epilogues.gd")
 const SURFACE_ART: Texture2D = preload("res://assets/surface_epilogue.webp")
 const DEEP_FOES := ["salt_breaker","salt_weigher","kiln_hound","ash_mourner"]
 const CoverWear = preload("res://cover_wear.gd")
+const PierSupplies = preload("res://pier_supplies.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
@@ -1138,7 +1139,7 @@ func draw_floor() -> void:
 	if not hearth_light.is_empty(): FloodedStreet.draw_watchhouse_light(self,hearth_light)
 	if forge != null:
 		FloodedStreet.forge_reflection(self,forge,float(state.get("time",0.0)))
-	elif floor_number==1 and detour_deck_role().is_empty():
+	elif floor_number==1 and detour_deck_role().is_empty() and deck_role!="store":
 		prop("skull",Vector2(870,497),Vector2(36,36))
 		prop("foliage",Vector2(99,179),Vector2(36,36))
 	elif floor_number==3:
@@ -1317,7 +1318,10 @@ func world_props() -> Array:
 	match int(room.kind):
 		1:
 			var offer = state.get("ember_trial_offer")
-			if offer == null:
+			if int(state.floor)==1:
+				result.clear()
+				result.append({"y":PierSupplies.SHELF_FEET.y,"type":"flooded_supply_shelf","p":PierSupplies.SHELF_FEET})
+			elif offer == null:
 				result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
 			else:
 				result.append({"y":224.0,"type":"ash_coffer","p":Vector2(480,224)})
@@ -1397,6 +1401,18 @@ func cache_reward_caption(choice: String) -> String:
 	if int(state.passive) >= 12:
 		return "Оберегов уже 12 · вместо него 1 осколок"
 	return "+4,5% к базовому урону до конца забега"
+
+func upper_cache_trays() -> Array:
+	var slots = state.get("cache_slots")
+	if state.get("mode")!="run" or int(state.get("floor",0))!=1 or slots==null:
+		return []
+	var trays: Array = []
+	var used := bool(room_data().get("cache_used",true))
+	for i in slots.size():
+		var choice := "charm" if i==0 else "brew"
+		trays.append({"p":v(slots[i]),"choice":choice,"available":not used,
+			"selected":not used and state.get("cache_target")==choice})
+	return trays
 
 func draw_cache_cloth(feet: Vector2, taken: bool) -> void:
 	var cloth := PackedVector2Array([
@@ -1981,8 +1997,12 @@ func draw_run() -> void:
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
 	var actors: Array = world_props()
+	var upper := upper_cache_trays()
+	for tray in upper:
+		var feet: Vector2 = tray.p
+		actors.append({"type":"flooded_supply_tray","y":feet.y+16.0,"tray":tray})
 	var slots = state.get("cache_slots")
-	if slots != null:
+	if slots != null and upper.is_empty():
 		var taken: bool = bool(state.map[int(state.room)].cache_used)
 		for i in slots.size():
 			var feet := v(slots[i])
@@ -2033,6 +2053,8 @@ func draw_run() -> void:
 			"pickup": draw_pickup(actor.data)
 			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
 			"cache_slot": draw_cache_slot(actor.p,actor.choice)
+			"flooded_supply_shelf": PierSupplies.draw_shelf(self,actor.p)
+			"flooded_supply_tray": PierSupplies.draw_tray(self,font,actor.tray)
 			"ash_coffer": EmberBrazier.draw_coffer(self,actor.p)
 			"ember_brazier":
 				EmberBrazier.draw_bowl(self,actor.p,str(actor.status),clock)

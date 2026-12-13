@@ -211,3 +211,51 @@ try {
 } finally {
     $imgA.Dispose(); $imgB.Dispose(); $imgC.Dispose()
 }
+
+# Play both supply choices in the exported game and exercise the separate E swap and a revisit.
+$cap=Join-Path $out 'pier-supplies'
+$profile=Join-Path $cap 'profile'
+$null=New-Item -ItemType Directory -Force -Path $profile
+$log=Join-Path $cap 'game.log'
+$start=[Diagnostics.ProcessStartInfo]::new()
+$start.FileName=Join-Path $game 'CursedWatch.exe'
+$start.WorkingDirectory=$game
+$start.UseShellExecute=$false
+$start.Environment['APPDATA']=$profile
+foreach ($arg in '--resolution','960x704','--position','20,20','--audio-driver','Dummy','--log-file',$log,
+        '--script','res://tests/cache_choice_test.gd','--',$cap) {
+    $start.ArgumentList.Add($arg)
+}
+$process=[Diagnostics.Process]::Start($start)
+try {
+    if (-not $process.WaitForExit(60000)) { throw 'Windowed supplies test timed out' }
+    if ($process.ExitCode -ne 0) { throw "Windowed supplies test failed ($($process.ExitCode))" }
+} finally {
+    if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
+    $process.Dispose()
+}
+$trace=Get-Content -Raw -LiteralPath $log
+foreach ($choice in 'charm','brew') {
+    if ($trace -notmatch "PIER_SUPPLY_OK: 1A $choice E swap and reentry kept trays empty" -or $trace -match 'SCRIPT ERROR|(?m)^ERROR:') {
+        throw "No verified choice, swap and reentry in the Windows export: $choice"
+    }
+}
+$seen=[Drawing.Bitmap]::new((Join-Path $cap 'cache-brew.png'))
+try {
+    $spent=[Drawing.Bitmap]::new((Join-Path $cap 'cache-empty.png'))
+    try {
+        if ($seen.Width -ne 960 -or $seen.Height -ne 704 -or $spent.Width -ne 960 -or $spent.Height -ne 704) {
+            throw 'Wrong supply window capture dimensions'
+        }
+        $difference=0
+        for ($y=373;$y -lt 405;$y++) {
+            for ($x=539;$x -lt 561;$x++) {
+                $old=$seen.GetPixel($x,$y)
+                $new=$spent.GetPixel($x,$y)
+                if ([Math]::Abs($old.R-$new.R)+[Math]::Abs($old.G-$new.G)+[Math]::Abs($old.B-$new.B) -gt 25) { $difference++ }
+            }
+        }
+        if ($difference -lt 170) { throw "The bottle did not disappear from the native game view ($difference pixels)" }
+    } finally { $spent.Dispose() }
+} finally { $seen.Dispose() }
+Write-Output "WIN_PIER_SUPPLY_OK: both F choices, E swap, reentry and visible item removal ($difference pixels)"
