@@ -172,6 +172,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	if capture_dir!="" and not await capture(capture_dir.path_join("deck-gate-barred.png")): return false
 	var saw_open_deck := false
 	var cover_floors := {}
+	var lower_doors := {}
+	var crossed_lower := {}
 	var boss_kills := {}
 	var guard_windups := {}
 	var cleared_rooms := {}
@@ -253,6 +255,17 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		if floor_number>=2 and current==0 and not lower_doors.has(floor_number):
+			for d in 4:
+				var frame: Dictionary=scene.lower_gate_view(d)
+				if frame.is_empty(): continue
+				var material := "salt_stone" if floor_number==2 else "charred_frame"
+				if frame.material!=material or frame.barred==bool(room.cleared):
+					push_error("Deeper threshold does not reflect the real entry room combat state")
+					return false
+				lower_doors[floor_number]=material
+				if capture_dir!="" and not await capture(capture_dir.path_join("deep-gate-"+material+".png")): return false
+				break
 		if not cover_floors.has(floor_number) and not s.crates.is_empty():
 			var point: Vector2 = scene.v(s.crates[0].p)+Vector2(0,10)
 			var model: Dictionary = scene.cover_material_view(point,floor_number)
@@ -888,6 +901,11 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if trial_started and not trial_won and floor_number==3 and int(room.kind)==1:
 			trial_prev_active=int(scene.state.active)
 		var gate_before: Dictionary = scene.room_gate(expected_exit) if expected_exit>=0 else {}
+		var lower_before: Dictionary=scene.lower_gate_view(expected_exit) if floor_number>=2 else {}
+		if gate_before.get("status")=="key_ready" and floor_number>=2 and (
+			lower_before.is_empty() or not lower_before.barred or not lower_before.has_lock or not lower_before.key_ready):
+			push_error("An available key must be visible while the slot is still physically closed")
+			return false
 		if (capture_dir != "" and gate_before.get("status")=="key_ready" and
 			not scene.has_meta("key_door_frame") and "Ключ есть" in scene.door_hint()):
 			scene.set_meta("key_door_frame",true)
@@ -900,6 +918,13 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			if gate_before.status not in ["open","key_ready"] or int(scene.state.keys)!=int(s.keys)-(1 if keyed else 0):
 				push_error("A live transition must match the floor marker and consume at most the indicated key")
 				return false
+			if floor_number>=2:
+				if lower_before.is_empty() or lower_before.barred!=keyed:
+					push_error("Lower passage looked barred while open, or disappeared before key use")
+					return false
+				if not crossed_lower.has(floor_number):
+					crossed_lower[floor_number]=true
+					print("DEEP_GATE_LIVE_OK: ",label," crossed ",lower_before.material," in floor ",floor_number)
 			if keyed:
 				if bool(scene.state.map[int(scene.state.room)].locked):
 					push_error("Key was spent but the cache remained locked")
@@ -910,6 +935,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				print("GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold")
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
+	if lower_doors.size()!=2 or crossed_lower.size()!=2:
+		push_error("Run skipped a deeper threshold check")
+		return false
 	if cover_floors.size()!=3:
 		push_error("Run missed a cover material")
 		return false

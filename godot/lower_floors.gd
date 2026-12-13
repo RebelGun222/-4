@@ -168,3 +168,75 @@ static func rail(canvas: CanvasItem, depth: int, center: Vector2, width: float, 
 
 static func threshold(canvas: CanvasItem, depth: int, center: Vector2, size: Vector2) -> void:
 	canvas.draw_texture_rect(SALT if depth == 2 else UNDER,Rect2(center-size*0.5,size),false,tint(depth))
+
+static func draw_gate(canvas: CanvasItem, gate: Dictionary) -> void:
+	var salt: bool = gate.material=="salt_stone"
+	var outward: Vector2 = gate.outward
+	var north := outward == Vector2.UP
+	var lip: Vector2 = gate.lip
+	var breadth := float(gate.span)*0.5
+	var depth := (50.0 if salt else 45.0) if north else 27.0
+	var end_width := breadth+12.0
+	var shadow := Color("#202d30") if salt else Color("#251b1a")
+	var stone := Color("#8f9c93") if salt else Color("#85624d")
+	var edge := Color("#bdc7ba") if salt else Color("#b79572")
+	var old_iron := Color("#6d7774") if salt else Color("#848075")
+	var seam := Color("#182429") if salt else Color("#1f1617")
+	var material := SALT if salt else UNDER
+	canvas.draw_set_transform(lip,outward.angle()-PI*0.5)
+	var frame := PackedVector2Array([
+		Vector2(-end_width,-10),Vector2(end_width,-10),
+		Vector2(end_width,depth*(0.62 if salt else 1.0)),
+		Vector2(end_width*0.83,depth*0.88) if salt else Vector2(end_width*0.84,depth),
+		Vector2(end_width*0.54,depth),Vector2(-end_width*0.54,depth),
+		Vector2(-end_width*0.83,depth*0.88) if salt else Vector2(-end_width*0.84,depth),
+		Vector2(-end_width,depth*(0.62 if salt else 1.0))])
+	var uvs := PackedVector2Array()
+	for pt in frame:
+		uvs.append(Vector2((pt.x+end_width)/(end_width*2.0),(pt.y+10.0)/(depth+10.0)))
+	canvas.draw_polygon(frame,PackedColorArray([stone.lightened(0.46)]),uvs,material)
+	canvas.draw_colored_polygon(frame,Color(stone,0.46))
+	var outline := frame.duplicate()
+	outline.append(frame[0])
+	canvas.draw_polyline(outline,shadow,2.2,true)
+	var throat := PackedVector2Array([
+		Vector2(-breadth,-9),Vector2(breadth,-9),Vector2(breadth,depth*0.52),
+		Vector2(breadth*(0.76 if salt else 1.0),depth-8.0),
+		Vector2(-breadth*(0.76 if salt else 1.0),depth-8.0),Vector2(-breadth,depth*0.52)])
+	canvas.draw_colored_polygon(throat,seam)
+	var paving := stone.darkened(0.35 if gate.barred else 0.12)
+	var neck := breadth*(0.63 if salt else 0.82)
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-breadth,-8),Vector2(breadth,-8),
+		Vector2(neck,depth-9.0),Vector2(-neck,depth-9.0)]),paving)
+	for i in 4:
+		var y := -7.0+float(i)*(depth-4.0)/4.0
+		var span := lerpf(breadth,neck,float(i)/4.0)
+		canvas.draw_line(Vector2(-span+1,y),Vector2(span-1,y),seam,1.2,true)
+		canvas.draw_line(Vector2(-span+2,y+1.2),Vector2(span-2,y+1.2),Color(edge,0.65),0.95,true)
+		var x := (0.25 if i%2==0 else -0.24)*span
+		canvas.draw_line(Vector2(x,y+2),Vector2(x-2,y+(depth-4.0)/4.0),Color(seam,0.65),0.9,true)
+	for side in [-1.0,1.0]:
+		var x := breadth*float(side)
+		canvas.draw_line(Vector2(x,-9),Vector2(x,depth*0.56),edge,1.5,true)
+		if salt:
+			canvas.draw_line(Vector2(x,depth*0.38),Vector2(x+float(side)*10.0,depth*0.55),shadow,1.4,true)
+			canvas.draw_line(Vector2(x*0.86,depth-6.0),Vector2(x*0.89,depth-1.0),shadow,1.5,true)
+		else:
+			var anchor := Vector2(x+float(side)*5.0,depth-9.0)
+			canvas.draw_circle(anchor,3.2,shadow,true,-1,true)
+			canvas.draw_circle(anchor+Vector2(-0.55,-0.55),1.3,edge,true,-1,true)
+	if gate.barred:
+		var cross := maxf(13.0,depth*0.52)
+		canvas.draw_colored_polygon(throat,Color(seam,0.61))
+		for i in 9:
+			var x := lerpf(-breadth+7,breadth-7,float(i)/8.0)
+			canvas.draw_line(Vector2(x,0),Vector2(x*0.88,depth-10.0),shadow,4.5,true)
+			canvas.draw_line(Vector2(x-1,1),Vector2(x*0.88-1,depth-10.0),old_iron,1.05,true)
+		canvas.draw_line(Vector2(-breadth,cross),Vector2(breadth,cross),shadow,8.0,true)
+		canvas.draw_line(Vector2(-breadth,cross-2),Vector2(breadth,cross-2),old_iron,1.5,true)
+		if gate.has_lock:
+			var clasp := Color("#e5bc79") if gate.key_ready else Color("#a4a597")
+			canvas.draw_arc(Vector2(0,cross-3),4.1,PI,TAU,13,clasp,1.7,true)
+			canvas.draw_rect(Rect2(-6,cross-3,12,9),clasp)
+			canvas.draw_circle(Vector2(0,cross+1),1.55,shadow,true,-1,true)
+	canvas.draw_set_transform(Vector2.ZERO)

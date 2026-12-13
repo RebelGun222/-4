@@ -141,6 +141,14 @@ foreach ($case in @(
         } finally { $cover.Dispose() }
     }
     Write-Output "WIN_COVER_MATERIALS_OK: $fate used wet oak, salt pine and scorched fir in the exported window"
+    foreach ($material in 'salt_stone','charred_frame') {
+        if ($trace -notmatch "DEEP_GATE_LIVE_OK: $fate crossed $material ") {throw "No native transition at $material"}
+        $threshold=[Drawing.Bitmap]::new((Join-Path $cap "deep-gate-$material.png"))
+        try {
+            if ($threshold.Width -ne 960 -or $threshold.Height -ne 704) {throw "Wrong lower gate frame dimensions: $material"}
+        } finally { $threshold.Dispose() }
+    }
+    Write-Output "WIN_DEEP_GATES_OK: $fate crossed both lower gate materials"
     $ending=[Drawing.Bitmap]::new((Join-Path $cap "1A-$fate-victory.png"))
     try {
         $light=0

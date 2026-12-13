@@ -1223,6 +1223,17 @@ func deck_gate_view(direction: int) -> Dictionary:
 	if not uses_flooded_art() or state.get("mode")!="run": return {}
 	var gate := room_gate(direction)
 	if gate.is_empty() or int(pier_bridge_view().get("direction",-1))==direction: return {}
+	return gate_surface(direction,gate)
+
+func lower_gate_view(direction: int) -> Dictionary:
+	if state.get("mode")!="run" or int(state.get("floor",0)) not in [2,3]: return {}
+	var gate := room_gate(direction)
+	if gate.is_empty(): return {}
+	var result := gate_surface(direction,gate)
+	result["material"]="salt_stone" if int(state.floor)==2 else "charred_frame"
+	return result
+
+func gate_surface(direction: int, gate: Dictionary) -> Dictionary:
 	var status := str(gate.status)
 	return {"lip":GATE_LIPS[direction],"outward":GATE_OUT[direction],
 		"span":100.0 if direction%2==0 else 96.0,
@@ -1256,6 +1267,7 @@ func draw_wall(direction: int) -> void:
 	var physical_door := exists or route_label(direction) == "Настил поднят"
 	var status := str(gate.get("status",""))
 	var deck_gate := deck_gate_view(direction)
+	var deep_gate := lower_gate_view(direction)
 	var column := Art.wall_column(status=="open",status in ["locked","key_ready"],physical_door)
 	var depth := clampi(int(state.get("floor",1)),1,3)
 	var tint := Color("#a8b5b2") if depth == 1 else LowerFloors.tint(depth)
@@ -1266,6 +1278,8 @@ func draw_wall(direction: int) -> void:
 			LowerFloors.rear(self,depth,in_furnace_hall())
 		if not deck_gate.is_empty():
 			FloodedStreet.draw_deck_gate(self,deck_gate)
+		elif not deep_gate.is_empty():
+			LowerFloors.draw_gate(self,deep_gate)
 		elif exists:
 			Art.north_wall(self,column,Vector2(480,94),Vector2(105,66),tint)
 		return
@@ -1274,7 +1288,9 @@ func draw_wall(direction: int) -> void:
 	var axis := Vector2.RIGHT if south else Vector2.DOWN
 	var center := Vector2(480,557) if south else Vector2(38 if direction==3 else 922,333)
 	var half_span := 456.0 if south else 214.0
-	var gate_span := float(deck_gate.span)+24.0 if not deck_gate.is_empty() else (200.0 if physical_door else 0.0)
+	var gate_span := 200.0 if physical_door else 0.0
+	if not deck_gate.is_empty(): gate_span=float(deck_gate.span)+24.0
+	if not deep_gate.is_empty(): gate_span=float(deep_gate.span)+26.0
 	var segment := (half_span-gate_span*0.5)/(4.0 if south else 2.0)
 	var angle := 0.0 if south else PI*0.5
 	var thickness := 27.0
@@ -1291,6 +1307,8 @@ func draw_wall(direction: int) -> void:
 			FloodedStreet.draw_pier_hinge(self,bridge)
 		elif not deck_gate.is_empty():
 			FloodedStreet.draw_deck_gate(self,deck_gate)
+		elif not deep_gate.is_empty():
+			LowerFloors.draw_gate(self,deep_gate)
 		else:
 			Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
 

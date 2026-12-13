@@ -28,7 +28,7 @@ func fail(message: String) -> void:
 	quit(1)
 
 func verify_gate_states(scene) -> bool:
-	if not scene.has_method("room_gate") or not scene.has_method("door_hint") or not scene.has_method("deck_gate_view"):
+	if not scene.has_method("room_gate") or not scene.has_method("door_hint") or not scene.has_method("deck_gate_view") or not scene.has_method("lower_gate_view"):
 		return false
 	var original: Dictionary = scene.state
 	var fake := original.duplicate(true)
@@ -64,6 +64,16 @@ func verify_gate_states(scene) -> bool:
 			valid = valid and (not hint.is_empty())==(status in ["locked","key_ready"])
 			if status=="locked": valid = valid and "Нужен ключ" in hint
 			if status=="key_ready": valid = valid and "сам" in hint
+			for depth in [2,3]:
+				fake.floor=depth
+				var lower: Dictionary = scene.lower_gate_view(d)
+				valid=valid and not lower.is_empty() and scene.deck_gate_view(d).is_empty()
+				for field in ["lip","outward","span","barred","has_lock","key_ready"]:
+					valid=valid and lower.get(field)==deck.get(field)
+				valid=valid and lower.get("material")==("salt_stone" if depth==2 else "charred_frame")
+				valid=valid and scene.lower_gate_view((d+1)%4).is_empty()
+			fake.floor=1
+			valid=valid and scene.lower_gate_view(d).is_empty()
 		fake.map[1].doors[d]=-1
 		valid = valid and scene.deck_gate_view(d).is_empty()
 	fake.map[1].doors[0]=2
