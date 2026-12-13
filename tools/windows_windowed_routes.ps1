@@ -45,6 +45,10 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
     if ($trace -notmatch 'WORKROOM_OK: forge' -or $trace -notmatch 'WORKROOM_OK: store') {
         throw "Workroom textures were not selected on the ordinary route: $fate"
     }
+    if ($trace -notmatch 'LIVE_FOOTSTEPS_OK: ordinary movement crossed the three floor materials') {
+        throw "The exported game did not emit material footfalls on the real route: $fate"
+    }
+    Write-Output "WIN_STEPS_OK: $fate real movement emitted all three floor materials"
     Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
     foreach ($tag in 'workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))

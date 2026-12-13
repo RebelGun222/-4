@@ -171,6 +171,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var saw_impact := false
 	var heard_bell: Array[String] = []
 	scene.bell_cue.connect(func(cue: String): heard_bell.append(cue))
+	var step_types := {}
+	scene.footsteps.cued.connect(func(kind: String): step_types[kind]=int(step_types.get(kind,0))+1)
 	var ash_first_frame := false
 	var ash_tells := {}
 	var salt_tells := {}
@@ -741,6 +743,11 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if traces_left.size() == 2:
 			print("Furnace traces read and left on both floors in an ordinary full run")
 	print("  bell audio cues=%s; sluice phases=%s; salt enemy tells=%s; undercroft enemy tells=%s" % [heard_bell,sluice_phases.keys(),salt_tells.keys(),ash_tells.keys()])
+	for material in ["timber","salt","ash"]:
+		if int(step_types.get(material,0))<3:
+			push_error("Not enough real footfalls on "+material)
+			return false
+	print("LIVE_FOOTSTEPS_OK: ordinary movement crossed the three floor materials")
 	var ending: Dictionary = scene.ending_for(s)
 	print("  epilogue=%s expected=%s" % [ending.get("id",""),label])
 	if ending.get("id") != label:

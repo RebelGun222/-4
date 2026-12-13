@@ -14,6 +14,7 @@ const KilnLedger = preload("res://kiln_ledger.gd")
 const BellRing = preload("res://bell_ring.gd")
 const FloorAmbience = preload("res://floor_ambience.gd")
 const HitAudio = preload("res://hit_audio.gd")
+const Footsteps = preload("res://footsteps.gd")
 const BellVoice = preload("res://bell_voice.gd")
 const SluiceAudio = preload("res://sluice_audio.gd")
 const FurnaceAudio = preload("res://furnace_audio.gd")
@@ -146,6 +147,7 @@ var floor_audio_enabled := true
 var enable_hit_audio_in_headless := false
 var hit_audio_enabled := true
 var hit_audio: HitAudio
+var footsteps: Footsteps
 var ambient_enabled := true
 var effects_level := 100
 var master_level := 100
@@ -180,6 +182,9 @@ func _ready() -> void:
 	hit_audio_enabled = DisplayServer.get_name() != "headless" or enable_hit_audio_in_headless
 	hit_audio = HitAudio.new()
 	add_child(hit_audio)
+	footsteps=Footsteps.new()
+	footsteps.allow_playback=DisplayServer.get_name()!="headless"
+	add_child(footsteps)
 	bell_warning = BellVoice.sample(false)
 	bell_strike = BellVoice.sample(true)
 	get_tree().auto_accept_quit = false
@@ -216,6 +221,8 @@ func refresh() -> void:
 	update_sluice_audio(previous)
 	update_furnace_audio(previous)
 	update_hit_audio(previous)
+	var material := footstep_surface(v(state.player)) if state.get("mode")=="run" else ""
+	footsteps.sync(previous,state,material,paused or bool(state.get("book_open",false)))
 	update_floor_ambience()
 	if smoke_ticks < 0 and (int(state.bank) != last_bank or int(state.rank) != last_rank):
 		last_bank = int(state.bank)
@@ -329,9 +336,20 @@ func apply_effects_gain() -> void:
 	sluice_audio.set_effects_gain(gain)
 	furnace_audio.set_effects_gain(gain)
 	hit_audio.set_mix_gain(gain)
+	footsteps.set_mix_gain(gain)
 
 func apply_ambient_pause() -> void:
 	floor_ambience.suspend(paused or not ambient_enabled)
+
+func footstep_surface(at: Vector2) -> String:
+	match int(state.get("floor",0)):
+		1:
+			# This inset is the paving depicted in forge_oak_deck.webp.
+			if upper_deck_role()=="forge" and Rect2(38,108,381,294).has_point(at): return "stone"
+			return "timber"
+		2: return "salt"
+		3: return "ash"
+	return ""
 
 func update_hit_audio(previous: Dictionary) -> void:
 	if hit_audio_enabled: hit_audio.sync(previous,state,paused)
@@ -389,6 +407,7 @@ func toggle_pause() -> void:
 	sluice_audio.stream_paused = paused
 	furnace_audio.stream_paused = paused
 	hit_audio.suspend(paused)
+	if paused: footsteps.reset()
 	apply_ambient_pause()
 	confirm_quit=false
 	fire_pending=false
@@ -444,6 +463,7 @@ func _notification(what: int) -> void:
 		sluice_audio.stream_paused = true
 		furnace_audio.stream_paused = true
 		hit_audio.suspend(true)
+		footsteps.reset()
 		apply_ambient_pause()
 		confirm_quit=false
 		fire_pending=false
@@ -461,6 +481,7 @@ func quit_after_audio() -> void:
 	sluice_audio.stop()
 	furnace_audio.stop()
 	hit_audio.reset()
+	footsteps.reset()
 	# Let the mixer release the last playback before the engine closes.
 	await get_tree().create_timer(0.16).timeout
 	get_tree().quit()
