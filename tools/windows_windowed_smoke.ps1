@@ -165,6 +165,26 @@ function Assert-Color([string]$Frame,[int]$X,[int]$Y,[int[]]$Rgb,[int]$Seconds=4
     } while ($true)
     throw "$Frame did not show its expected UI at $X,$Y (got $($p.R),$($p.G),$($p.B))"
 }
+function Assert-HearthLight([string]$Frame) {
+    $image=[Drawing.Bitmap]::new((Join-Path $out "$Frame.png"))
+    $warm=0
+    $cool=0
+    try {
+        for ($y=414;$y -lt 436;$y++) {
+            for ($x=550;$x -lt 579;$x++) {
+                $a=$image.GetPixel($x,$y)
+                $b=$image.GetPixel($x-355,$y)
+                $warm+=[int]$a.R-[int]$a.B
+                $cool+=[int]$b.R-[int]$b.B
+            }
+        }
+    } finally { $image.Dispose() }
+    $count=22*29
+    if ($warm/$count -lt 34 -or $cool/$count -gt -10) {
+        throw "$Frame lost the warm candle pool or cold deck (warm=$warm cool=$cool)"
+    }
+}
+
 function Count-Cue([string]$Frame,[bool]$Ring) {
     $im=[Drawing.Bitmap]::new((Join-Path $out "$Frame.png"))
     $hits=0
@@ -247,6 +267,7 @@ try {
     Assert-Color '05-hearth' 35 30 @(21,28,34)
     Start-Sleep -Seconds 3
     Save-Frame '06-wait'
+    Assert-HearthLight '06-wait'
     Assert-Color '06-wait' 236 47 @(208,121,96)
     $mooringImage=[Drawing.Bitmap]::new((Join-Path $out '06-wait.png'))
     $deckWood=0
@@ -307,6 +328,8 @@ try {
     Write-Output 'WIN_WINDOW_STAGE: floor chart via Tab and mouse; Escape and click closed without firing'
     Send-Click 500 250
     Save-Frame '09-combat'
+    Assert-HearthLight '09-combat'
+    Write-Output 'WIN_HEARTH_LIGHT_OK: warm pool and cool deck remain visible after the protection ring goes out'
     $cleared=Count-Cue '09-combat' $true
     if ($cleared -ge $ring/2) { throw "Mouse attack did not extinguish the hearth shelter ($ring -> $cleared pixels)" }
     Write-Output "WIN_WINDOW_STAGE: code, book, safe wait and mouse attack ($ring -> $cleared)"

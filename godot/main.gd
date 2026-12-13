@@ -111,6 +111,7 @@ var map_code_panel: Control
 var map_code_field: LineEdit
 var map_code_error: Label
 const NAME_HEARTH := Vector2(480,400)
+const HEARTH_CANDLES := NAME_HEARTH+Vector2(48,5)
 const HEARTH_LABEL := Rect2(365,440,230,33)
 var hearth_press := false
 var book_opened_by_pointer := false
@@ -1130,6 +1131,8 @@ func draw_floor() -> void:
 
 	# Flat floor detail is always under actors.
 	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
+	var hearth_light := watchhouse_light()
+	if not hearth_light.is_empty(): FloodedStreet.draw_watchhouse_light(self,hearth_light)
 	if forge != null:
 		FloodedStreet.forge_reflection(self,forge,float(state.get("time",0.0)))
 	elif floor_number==1 and detour_deck_role().is_empty():
@@ -1504,7 +1507,7 @@ func draw_hero(p: Vector2) -> void:
 	var hand: Vector2 = FERRYMAN_GRIPS[pose.clip][pose.frame]
 	var center: Vector2 = p+Vector2(0,10)+Vector2(0,-36).rotated(pose.rotation)+pose.travel
 	var grip := center+Vector2(hand.x*side,hand.y).rotated(pose.rotation)
-	var tint := Color.WHITE
+	var tint := watchhouse_hero_tint(p)
 	if float(state.invuln)>0.0 and int(clock*24.0)%2==0:
 		tint = Color(1.0,0.75,0.76,0.82)
 	var angle := direction.angle()
@@ -2512,20 +2515,31 @@ func opening_prompt() -> String:
 		return "Лист у очага"
 	return ""
 
+func watchhouse_light() -> Dictionary:
+	if not is_watchhouse(): return {}
+	var wick := HEARTH_CANDLES+Vector2(0,-12)
+	var size := Vector2(390,156)
+	var flicker := 0.99+sin(clock*7.3)*0.024+sin(clock*12.7+0.2)*0.016
+	return {"wick":wick,"pool":Rect2(wick-size*0.5,size),"pulse":flicker}
+
+func watchhouse_hero_tint(feet: Vector2) -> Color:
+	var light := watchhouse_light()
+	if light.is_empty(): return Color.WHITE
+	var pool: Rect2 = light.pool
+	var radius := (feet-pool.get_center())/(pool.size*0.5)
+	var exposure := (1.0-smoothstep(0.05,1.0,radius.length()))*float(light.pulse)
+	return Color.WHITE.lerp(Color(1.0,0.89,0.75),clampf(exposure,0.0,1.0))
+
 func draw_opening_hearth() -> void:
 	var hold = state.get("hearth_shelter")
 	if hold != null:
 		var at := v(hold.center)
 		var radius := float(hold.radius)
-		for i in range(6):
-			draw_circle(at,radius-float(i)*12.0,Color(0.97,0.55,0.25,0.026))
 		for i in range(10):
 			var start := TAU*float(i)/10.0
 			draw_arc(at,radius,start,start+TAU*0.073,13,Color(0.92,0.69,0.37,0.49),1.45,true)
-	var p := NAME_HEARTH+Vector2(48,5)
-	for j in range(8):
-		draw_circle(p,104.0-float(j)*11.0,Color(0.82,0.40,0.12,0.022+float(j)*0.004))
-	prop("candles",p+Vector2(0,-12),Vector2(61,61))
+	var p := HEARTH_CANDLES
+	prop("candles",watchhouse_light().wick,Vector2(61,61))
 	if state.get("name_fate") == "found":
 		var paper := p+Vector2(24,7)
 		draw_rect(Rect2(paper-Vector2(12,9),Vector2(26,18)),Color("#34221e"))

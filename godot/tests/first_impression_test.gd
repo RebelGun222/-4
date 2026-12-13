@@ -71,12 +71,28 @@ func run() -> void:
 	if not check(scene.has_method("mooring_for_room"), "The ferryman's mooring layer is missing"): return
 	if not check(scene.mooring_for_room().is_empty(), "The front mooring belongs to the run, not the title"): return
 	if not check(backdrop(scene) == WATER_PATH, "Unchanged title backdrop selection"): return
+	if not check(scene.has_method("watchhouse_light"),"Missing a persistent, room-bound light pool"): return
+	if not check(scene.watchhouse_light().is_empty(),"No game-world light on the title"): return
 	if not check(await sample("new-hub.png"), "Failed to capture hub"):
 		return
 	key(scene, KEY_ENTER)
 	if not check(scene.state.mode == "run" and scene.is_watchhouse() and scene.uses_flooded_art() and scene.opening_prompt().begins_with("B") and "У очага" in scene.hud_note(), "The first room shows the watchhouse and B before combat"):
 		return
 	if not check(backdrop(scene) == WATCH_PATH, "First hearth must have a distinct watchtower silhouette"): return
+	var torch: Dictionary = scene.watchhouse_light()
+	var pool: Rect2 = torch.pool
+	if not check(scene.FloodedStreet.DECK_RECT.encloses(pool) and pool.get_center()==torch.wick and pool.size.x>=240.0 and pool.size.y<=160.0,
+			"Soft light must be centered at the wick, foreshortened and bounded by the deck"): return
+	if not check(scene.watchhouse_hero_tint(torch.wick).b<0.8 and scene.watchhouse_hero_tint(Vector2(100,250))==Color.WHITE,
+			"Warm bounce should affect the hero only within the pool"): return
+	var image: Image = scene.FloodedStreet.watchhouse_light_profile().get_image()
+	if not check(image.get_pixel(64,64).a>0.42 and image.get_pixel(88,64).a<0.29 and image.get_pixel(0,64).a<0.01,
+			"Light needs a strong center with a soft falloff, not a solid decal"): return
+	var age: float = scene.clock
+	scene.clock=age+0.19
+	var pulse: float = scene.watchhouse_light().pulse
+	if not check(pulse>=0.90 and pulse<=1.08 and pulse!=float(torch.pulse),"Light motion must be a subtle flicker"): return
+	scene.clock=age
 	var plate: Texture2D = scene.pier_backdrop_for_room()
 	if not check(plate.get_size() == Vector2(960,160), "Watchtower must be a ready-to-render panorama, not full-screen art"): return
 	var boat: Dictionary = scene.mooring_for_room()
@@ -89,6 +105,7 @@ func run() -> void:
 			"Boat must have a fine transparent sprite, not a new floor"): return
 	scene.state.room=1
 	if not check(scene.mooring_for_room().is_empty(), "Boat leaked from hearth to salt detour"): return
+	if not check(scene.watchhouse_light().is_empty(),"Opening light leaked into a different room"): return
 	if not check(backdrop(scene) == WATER_PATH, "Must not replace the detour vista"): return
 	scene.state.room=3
 	if not check(backdrop(scene) == JUNCTION_PATH, "Must not replace the junction vista"): return
@@ -134,6 +151,11 @@ func run() -> void:
 	pointer(scene,tag,false)
 	key(scene,KEY_ESCAPE)
 	if not check(not scene.paused and not scene.state.book_open and scene.state.hearth_shelter!=null, "Pause cancels pending world action"): return
+	key(scene, KEY_ESCAPE)
+	var still: Dictionary=scene.watchhouse_light()
+	scene._physics_process(0.05)
+	if not check(scene.paused and scene.watchhouse_light()==still,"Pause must freeze the pool without extinguishing it"): return
+	key(scene, KEY_ESCAPE)
 	if not check("WASD" in scene.hearth_shelter_note() and "J" in scene.hearth_shelter_note(), "New players need to see movement and the keyboard attack before combat"): return
 
 	key(scene, KEY_B)
@@ -150,6 +172,9 @@ func run() -> void:
 	scene._physics_process(1.0/60.0)
 	if not check(scene.hearth_shelter_note().is_empty() and scene.state.attacking, "Ordinary mouse attack leaves the standoff and attacks"): return
 	if not check(backdrop(scene) == WATCH_PATH, "Must retain landmark after the fight starts"): return
+	if not check(scene.state.hearth_shelter==null and scene.watchhouse_light().wick==torch.wick,
+			"Starting the fight ends protection, not the visual light"): return
+	print("HEARTH_LIGHT_OK: wick, falloff, room, pause and no safety after the fight starts")
 	if not check(await sample("new-combat.png"), "Failed to capture active first battle"): return
 	scene.queue_free()
 	await process_frame

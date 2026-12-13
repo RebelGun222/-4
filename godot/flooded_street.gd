@@ -23,6 +23,27 @@ const DECK_RECT := Rect2(38,108,884,450)
 const BENCH_SIZE := Vector2(280,93)
 const COAL_OFFSET := Vector2(83,46)
 
+static var watchhouse_glow: GradientTexture2D
+
+static func watchhouse_light_profile() -> GradientTexture2D:
+	if watchhouse_glow==null:
+		var gradient := Gradient.new()
+		gradient.offsets=PackedFloat32Array([0.0,0.24,0.51,0.76,1.0])
+		gradient.colors=PackedColorArray([Color(1.0,0.68,0.33,0.66),Color(0.99,0.56,0.25,0.41),
+			Color(0.91,0.43,0.16,0.18),Color(0.76,0.28,0.10,0.045),Color(0.65,0.25,0.09,0.0)])
+		watchhouse_glow=GradientTexture2D.new()
+		watchhouse_glow.width=128
+		watchhouse_glow.height=128
+		watchhouse_glow.fill=GradientTexture2D.FILL_RADIAL
+		watchhouse_glow.fill_from=Vector2(0.5,0.5)
+		watchhouse_glow.fill_to=Vector2(1.0,0.5)
+		watchhouse_glow.gradient=gradient
+	return watchhouse_glow
+
+static func draw_watchhouse_light(canvas: CanvasItem, view: Dictionary) -> void:
+	canvas.draw_rect(DECK_RECT,Color(0.018,0.047,0.071,0.23))
+	canvas.draw_texture_rect(watchhouse_light_profile(),view.pool,false,Color(1,1,1,float(view.pulse)))
+
 static func behind_deck(canvas: CanvasItem, clock: float, vista: Texture2D = WATER) -> void:
 	# Shoreline and village are beyond the collision borders. No FX inside danger lanes.
 	canvas.draw_texture_rect(WATER,Rect2(0,-52,960,704),false)
