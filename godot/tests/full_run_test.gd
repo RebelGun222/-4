@@ -146,6 +146,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	scene.core.command("start:"+seed)
 	scene.refresh()
 	var initial_map: Array = scene.state.map.duplicate(true)
+	var initial_hp := float(scene.state.hp)
 	if route != 0:
 		key(scene,KEY_B)
 		key(scene,KEY_1 if route == 1 else KEY_2)
@@ -155,8 +156,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		return false
 	key(scene,KEY_ESCAPE)
 	var frozen: float = scene.state.time
+	var frozen_floors := str(scene.state.get("floor_stats"))
 	scene._physics_process(DT)
-	if not scene.paused or scene.state.time != frozen:
+	if not scene.paused or scene.state.time != frozen or str(scene.state.get("floor_stats")) != frozen_floors:
 		push_error("Pause failed to freeze the run")
 		return false
 	click(scene,scene.PAUSE_RESUME.get_center())
@@ -869,6 +871,30 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				print("GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold")
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
+	var floors: Array = s.get("floor_stats",[])
+	if floors.size()!=3:
+		push_error("Missing three floor measurements")
+		return false
+	var total_time := 0.0
+	var measured_hp := initial_hp
+	for i in floors.size():
+		var row: Dictionary = floors[i]
+		var seconds := float(row.get("seconds",-1))
+		var lost := float(row.get("lost_hp",-1))
+		var healed := float(row.get("healed_hp",-1))
+		if seconds<0.0 or lost<0.0 or healed<0.0 or (i<int(s.floor) and seconds<=0.0):
+			push_error("Invalid floor measurements")
+			return false
+		if i>=int(s.floor) and (seconds!=0.0 or lost!=0.0 or healed!=0.0):
+			push_error("Unvisited floor recorded activity")
+			return false
+		total_time+=seconds
+		measured_hp+=healed-lost
+	# The original game clock is f32; allow normal accumulated clock rounding.
+	if absf(total_time-float(s.time))>maxf(0.08,total_time*0.0007) or absf(measured_hp-float(s.hp))>0.01:
+		push_error("Floor time/health does not reconcile with the attempt")
+		return false
+	print("FLOOR_BALANCE "+JSON.stringify({"seed":seed,"fate":label,"mode":s.mode,"floors":floors}))
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
 	if check_trial and (heard_ember != ["ignite","paid"] or scene.ember_audio.playing):
 		push_error("Brazier cues repeated or leaked outside the trial room")
@@ -980,6 +1006,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			return false
 		if next.floor!=1 or next.room!=0 or next.name_fate!="found" or next.result_award!=0 or next.loot!=0 or next.active!=0 or next.hearth_shelter==null or scene.fire_pending or next.attacking:
 			push_error("Replay did not reset the attempt without a phantom attack")
+			return false
+		var reset: Array = next.get("floor_stats",[])
+		if reset.size()!=3 or reset.any(func(row): return row.seconds!=0.0 or row.lost_hp!=0.0 or row.healed_hp!=0.0):
+			push_error("Same-map replay carried floor measurements")
 			return false
 		key(scene,KEY_B)
 		key(scene,KEY_1 if route==2 else KEY_2)

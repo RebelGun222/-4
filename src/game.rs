@@ -267,8 +267,16 @@ enum DamageCause {
     Melee, Projectile, SluiceRush, BellRing, BellEcho, FurnaceFissure, FloorTrap, Mixed,
 }
 
+#[derive(Clone, Copy, Default, Serialize)]
+struct FloorStats {
+    seconds: f64,
+    lost_hp: f32,
+    healed_hp: f32,
+}
+
 #[derive(Serialize)]
 pub struct Game {
+    floor_stats: [FloorStats; 3],
     pub mode:String,pub floor:u8,pub room:usize,pub map:Vec<Room>,pub player:V,pub hp:f32,pub max_hp:f32,
     pub bank:i32,pub loot:i32,pub result_award:i32,pub rank:i32,pub keys:u8,pub weapon:Weapon,pub passive:u8,pub active:u8,
     defeat_cause:Option<DamageCause>,
@@ -291,7 +299,7 @@ pub struct Game {
 }
 impl Default for Game {
     fn default()->Self {
-        Self{mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
+        Self{floor_stats:[FloorStats::default();3],mode:"hub".into(),floor:1,room:0,map:vec![],player:V::new(480.,320.),hp:100.,max_hp:100.,
             bank:0,loot:0,result_award:0,rank:0,keys:0,defeat_cause:None,weapon:Weapon::new(0,0,1),passive:0,active:0,ammo:0,reload:0.,attack:0.,invuln:0.,
             enemies:vec![],shots:vec![],crates:vec![],traps:vec![],pickups:vec![],hits:vec![],cover_hits:vec![],time:0.,
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
@@ -605,6 +613,13 @@ impl Game {
             heal:if available {(self.max_hp-self.hp).clamp(0.,12.)} else {0.},
         })
     }
+    fn heal_player(&mut self,amount:f32) {
+        let before=self.hp;
+        self.hp=(self.hp+amount).min(self.max_hp);
+        if let Some(stats)=self.floor_stats.get_mut(usize::from(self.floor.saturating_sub(1))) {
+            stats.healed_hp+=(self.hp-before).max(0.);
+        }
+    }
     fn buy_upgrade(&mut self,tempo:bool)->bool {
         let Some(offer)=self.smith_offer() else {return false};
         match offer.status {
@@ -615,7 +630,7 @@ impl Game {
                 let spend=self.loot.min(offer.cost);self.loot-=spend;self.bank-=offer.cost-spend;
                 self.map[self.room].upgraded=true;self.rank=(self.rank+1).min(20);
                 self.equip(if tempo {self.weapon.tune()} else {self.weapon.upgrade()},self.ammo,self.reload);
-                self.hp=(self.hp+12.).min(self.max_hp);
+                self.heal_player(12.);
                 self.message=if tempo {"Кузнец уменьшил интервал атак и восстановил здоровье."}
                     else {"Кузнец улучшил оружие и восстановил здоровье."}.into();
             }
@@ -713,7 +728,7 @@ impl Game {
         match a {
             "reload"=>if !self.pending_attack&&self.weapon.magazine>0&&self.ammo<self.weapon.magazine&&self.reload<=0. {self.reload=self.weapon.reload_time;},
             "dash"=>self.evade(V::default()),
-            "active"=>if self.active>0 {self.active-=1;self.hp=(self.hp+20.).min(self.max_hp);self.boost=4.;},
+            "active"=>if self.active>0 {self.active-=1;self.heal_player(20.);self.boost=4.;},
             "talk_forge"=>{
                 if self.try_ember_trial(false) {return}
                 if let Some(choice)=self.cache_target() {self.take_cache_reward(choice)} else {self.talk_at_forge()}
@@ -800,6 +815,10 @@ impl Game {
     pub fn step(&mut self,dt:f32,mx:f32,my:f32,ax:f32,ay:f32,fire:bool) {
         if self.mode!="run" {return}
         if self.book_open {return}
+        let floor_slot=usize::from(self.floor.saturating_sub(1));
+        if let Some(stats)=self.floor_stats.get_mut(floor_slot) {
+            stats.seconds+=f64::from(dt);
+        }
         self.hits.clear();self.cover_hits.clear();self.time+=dt;
         self.attack=(self.attack-dt).max(0.);self.invuln=(self.invuln-dt).max(0.);
         self.swing=(self.swing-dt).max(0.);self.boost=(self.boost-dt).max(0.);self.dash=(self.dash-dt).max(0.);
@@ -1050,7 +1069,11 @@ impl Game {
             take_hit(7.,DamageCause::FloorTrap);
         }
         if hurt>0.&&self.invuln<=0. {
+            let before=self.hp;
             self.hp-=hurt.min(12.);self.invuln=1.0;
+            if let Some(stats)=self.floor_stats.get_mut(floor_slot) {
+                stats.lost_hp+=(before-self.hp.max(0.)).max(0.);
+            }
             if self.hp<=0. {self.defeat_cause=damage_cause;}
         }
         if self.hp<=0. {self.hp=0.;self.finish(false);return}
@@ -1525,6 +1548,56 @@ mod tests {
     fn fire_at_cover(g:&mut Game) {
         g.shots.push(cover_test_shot());
         g.step(0.05,0.,0.,0.,0.,false);
+    }
+
+    #[test] fn floor_accounting_records_actual_health_changes_not_attempts() {
+        let mut g=cover_game();
+        g.player=NAME_HEARTH;
+        g.command("book");
+        assert!(g.book_open);
+        g.step(0.05,0.,0.,0.,0.,false);
+        assert_eq!(g.floor_stats[0].seconds,0.);
+        g.command("close_book");
+        g.player=V::new(500.,400.);
+        g.crates.push(CrateObj{p:V::new(438.,400.),hp:18.});
+        fire_at_cover(&mut g);
+        assert_eq!(g.floor_stats[0].lost_hp,0.);
+        g.crates.clear();
+        fire_at_cover(&mut g);
+        fire_at_cover(&mut g);
+        assert_eq!(g.floor_stats[0].lost_hp,6.);
+        assert_eq!(g.hp,94.);
+        g.active=1;
+        g.command("active");
+        assert_eq!(g.floor_stats[0].healed_hp,6.);
+        assert_eq!(g.hp,100.);
+        g.hp=4.;
+        g.invuln=0.;
+        fire_at_cover(&mut g);
+        assert_eq!(g.mode,"dead");
+        assert_eq!(g.floor_stats[0].lost_hp,10.);
+        assert!((g.floor_stats[0].seconds-0.2).abs()<1e-6);
+        g.step(0.05,0.,0.,0.,0.,false);
+        assert!((g.floor_stats[0].seconds-0.2).abs()<1e-6);
+        g.command("retry");
+        assert!(g.floor_stats.iter().all(|f|f.seconds==0.&&f.lost_hp==0.&&f.healed_hp==0.));
+    }
+
+    #[test] fn stair_tick_is_counted_on_departure_floor_and_victory_freezes_it() {
+        let mut g=cover_game();
+        for floor in 1_usize..=3 {
+            let boss=g.map.iter().position(|r|r.kind==BOSS).unwrap();
+            g.enter(boss,V::new(480.,215.));
+            g.enemies.clear();g.map[boss].cleared=true;g.door_delay=0.;
+            g.step(0.05,0.,0.,0.,0.,false);
+            assert!((g.floor_stats[floor-1].seconds-0.05).abs()<1e-6);
+            assert!(g.floor_stats[floor..].iter().all(|f|f.seconds==0.));
+        }
+        assert_eq!(g.mode,"win");
+        g.step(0.05,0.,0.,0.,0.,false);
+        assert!(g.floor_stats.iter().all(|f|(f.seconds-0.05).abs()<1e-6));
+        g.command("retry");
+        assert!(g.floor_stats.iter().all(|f|f.seconds==0.));
     }
 
     #[test] fn first_projectile_of_a_volley_can_break_cover_for_the_next() {
