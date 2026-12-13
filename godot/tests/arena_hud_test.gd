@@ -79,6 +79,41 @@ func test_items(scene) -> bool:
 func text_fits(scene, line: String, size: int, width: float) -> bool:
 	return scene.font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x<=width
 
+func test_plates(scene) -> bool:
+	if not scene.has_method("combat_hud_plates") or not scene.has_method("floor_chart_title") or not scene.has_method("health_text"):
+		push_error("HUD must use distinct backing plates instead of one full-width screen tint")
+		return false
+	var sample := {"hp":91,"max_hp":115,"floor":1,"loot":123,"keys":0,"weapon":{"name":"Походный топор","kind":0,"variant":0,"magazine":0}}
+	var idle: Dictionary = scene.combat_hud_plates(sample,scene.combat_hud_items(sample))
+	if not Rect2(24,8,245,55).encloses(idle.health) or not Rect2(274,8,270,61).encloses(idle.weapon):
+		return false
+	if idle.brew.has_area() or idle.health.end.y>63.0: return false
+	if idle.weapon.end.y>=75.0 or idle.resources.end.x>666.0 or idle.dash.position.x<669.0: return false
+	if scene.health_text(sample)!="91 / 115": return false
+	for floor in [1,2,3]:
+		sample.floor=floor
+		if not String(scene.floor_chart_title(floor)).ends_with(["Настилы","Соляные кладовые","Подклеть"][floor-1]): return false
+		if not text_fits(scene,scene.floor_chart_title(floor),28,618.0): return false
+	for name in ["Походный топор","Секира дозора","Лесной топор","Ивовый посох","Морозный жезл","Посох углей","Самострел","Тяжёлый арбалет","Скорострел"]:
+		if not text_fits(scene,name,17,195.0): return false
+	sample.weapon={"name":"Тяжёлый арбалет","kind":2,"variant":1,"magazine":4}
+	sample.ammo=3
+	sample["reload"]=0.65
+	sample.keys=2
+	sample.active=2
+	sample.boost=2.5
+	var loaded: Dictionary = scene.combat_hud_plates(sample,scene.combat_hud_items(sample))
+	if not loaded.brew.has_area() or loaded.weapon.end.y < 98.0 or loaded.resources.end.x < 673.0: return false
+	for key in loaded:
+		if not Rect2(0,0,768,105).encloses(loaded[key]): return false
+		for other in loaded:
+			if other!=key and loaded[key].intersects(loaded[other]): return false
+	if not text_fits(scene,"Навылет · 55% второй цели",13,195.0): return false
+	sample.loot=65535
+	sample.keys=255
+	if not text_fits(scene,str(sample.loot),16,51.0) or not text_fits(scene,str(sample.keys),16,34.0): return false
+	return not loaded.resources.intersects(loaded.dash) and loaded.dash==idle.dash
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	if not scene.has_method("minimap_centers") or not scene.has_method("minimap_edges") or not scene.has_method("draw_final_boss_hud"):
@@ -87,7 +122,7 @@ func run() -> void:
 		quit(1)
 		return
 	var footer: Rect2 = scene.FINAL_BOSS_PANEL
-	var ok := test_items(scene) and test_layout(scene,Vector2i(0,1)) and test_layout(scene,Vector2i(1,0)) and test_edges(scene)
+	var ok := test_plates(scene) and test_items(scene) and test_layout(scene,Vector2i(0,1)) and test_layout(scene,Vector2i(1,0)) and test_edges(scene)
 	ok = ok and Rect2(620,570,340,70).encloses(footer)
 	var warning := "Пол трещит. Выйди из полосы или встань на светлую соль."
 	ok = ok and 32+scene.font.get_string_size(warning,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x < footer.position.x

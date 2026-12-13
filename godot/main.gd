@@ -1892,11 +1892,15 @@ func draw_minimap() -> void:
 	for edge in edges: draw_map_link(centers[edge.a],centers[edge.b],edge.status,radius)
 	for i in centers: draw_map_room(state.map[i],centers[i],radius,i==current)
 
+func floor_chart_title(floor_index: int) -> String:
+	var zone := ["Настилы","Соляные кладовые","Подклеть"][clampi(floor_index-1,0,2)] as String
+	return "Карта · %s" % zone
+
 func draw_floor_chart() -> void:
 	draw_rect(FLOOR_CHART_PANEL,Color("#152126"))
 	draw_rect(FLOOR_CHART_PANEL,Color("#796d54"),false,1.5)
-	txt("Карта · Этаж %d" % int(state.floor),Vector2(164,119),28,PALE)
-	txt("Забег на паузе",Vector2(164,143),14,Color("#a4b5ad"))
+	txt(floor_chart_title(int(state.floor)),Vector2(164,119),28,PALE)
+	txt("Этаж %d · Забег на паузе" % int(state.floor),Vector2(164,143),14,Color("#a4b5ad"))
 	draw_rect(FLOOR_CHART_GRID,Color("#111a1d"))
 	draw_rect(FLOOR_CHART_GRID,Color("#43534e"),false)
 	var current := int(state.room)
@@ -2063,45 +2067,67 @@ func combat_hud_items(snapshot: Dictionary) -> Dictionary:
 		"bolts":bolts,
 	}
 
+func health_text(snapshot: Dictionary) -> String:
+	return "%d / %d" % [int(snapshot.hp),int(snapshot.max_hp)]
+
+func combat_hud_plates(snapshot: Dictionary, items: Dictionary, debug: bool = false) -> Dictionary:
+	# Window-space bounds; draw_hud offsets all plates together with existing labels.
+	var weapon: Dictionary = snapshot.weapon
+	var tall := debug or (int(weapon.get("kind",0))==2 and int(weapon.get("variant",0))==1)
+	var frost := int(weapon.get("kind",0))==1 and int(weapon.get("variant",0))==1
+	var context: bool = not items.bolts.is_empty() or frost
+	var brew_lines := int(not items.brew.is_empty()) + int(not items.boost.is_empty())
+	return {
+		"health":Rect2(24,11,239,50),
+		"weapon":Rect2(278,11,264,89 if tall else (72 if context else 50)),
+		"resources":Rect2(550,11,160 if int(snapshot.get("keys",0))>0 else 88,33),
+		"brew":Rect2(547,48,115,29 if brew_lines==1 else 48) if brew_lines>0 else Rect2(),
+		"dash":Rect2(669,48,96,41),
+	}
+
+func draw_hud_plate(layout: Rect2, top: Vector2, tone := Color("#151c22")) -> void:
+	if not layout.has_area(): return
+	var bounds := Rect2(layout.position+top,layout.size)
+	draw_rect(bounds,tone)
+	draw_line(Vector2(bounds.position.x,bounds.end.y),bounds.end,Color("#504941"),1)
+
 func draw_hud() -> void:
 	var top := Vector2(0,-ROOM_OFFSET_Y)
-	if uses_flooded_art():
-		draw_rect(Rect2(0,top.y,960,56),Color(0.027,0.067,0.078,0.80))
-	draw_rect(Rect2(24,top.y+11,239,77),Color("#151c22"))
-	draw_line(top+Vector2(24,89),top+Vector2(263,89),Color("#4a4941"),1)
+	var items := combat_hud_items(state)
+	var plates := combat_hud_plates(state,items,debug_hitboxes)
+	draw_hud_plate(plates.health,top)
+	draw_hud_plate(plates.weapon,top)
+	draw_hud_plate(plates.resources,top)
+	draw_hud_plate(plates.brew,top,Color("#172322"))
+	draw_hud_plate(plates.dash,top,Color("#182126"))
 	txt("Здоровье",top+Vector2(40,34),16,PALE)
+	var display := health_text(state)
+	var health_width := font.get_string_size(display,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+	txt(display,top+Vector2(240-health_width,34),15,PALE)
 	var health := clampf(float(state.hp)/maxf(1.0,float(state.max_hp)),0.0,1.0)
 	draw_rect(Rect2(top+Vector2(40,44),Vector2(200,8)),Color("#342a29"))
 	draw_rect(Rect2(top+Vector2(40,44),Vector2(200.0*health,8)),Color("#d07960"))
-	txt("%d / %d" % [int(state.hp),int(state.max_hp)],top+Vector2(40,73),15,PALE)
-	var floor_names := ["Настилы","Соляные кладовые","Подклеть"]
-	var floor_name: String = floor_names[clampi(int(state.floor)-1,0,2)]
-	txt(floor_name,top+Vector2(124,73),14,Color("#b2a292"))
 	var weapon: Dictionary = state.weapon
-	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(309,49),47.0)
-	txt(str(weapon.name),top+Vector2(339,35),17,PALE)
-	var items := combat_hud_items(state)
-	txt("Урон  %s" % str(snappedf(float(state.current_damage),0.1)),top+Vector2(339,56),15,Color("#c5ae91"))
+	Art.weapon_sprite(self,int(weapon.kind),top+Vector2(307,36),38.0)
+	txt(str(weapon.name),top+Vector2(334,32),17,PALE)
+	txt("Урон  %s" % str(snappedf(float(state.current_damage),0.1)),top+Vector2(334,53),15,Color("#c5ae91"))
 	if not items.bolts.is_empty():
-		txt(items.bolts,top+Vector2(339,75),14,Color("#f3ce8d") if float(state.reload)>0.0 else PALE)
+		txt(items.bolts,top+Vector2(334,73),14,Color("#f3ce8d") if float(state.reload)>0.0 else PALE)
 	if debug_hitboxes:
-		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(294,93),13,PALE)
+		txt("SID %s  ·  T%d  ·  %.2f с  ·  %d дальн." % [str(state.seed_text),int(weapon.tier),float(weapon.cooldown),int(weapon.range)],top+Vector2(287,92),12,PALE)
 	elif int(weapon.kind) == 1 and int(weapon.variant) == 1:
-		txt("Иней → раскол +25%",top+Vector2(339,78),13,Color("#9ed8e7"))
+		txt("Иней → раскол +25%",top+Vector2(334,73),13,Color("#9ed8e7"))
 	elif int(weapon.kind) == 2 and int(weapon.variant) == 1:
-		txt("Навылет · 55% второй цели",top+Vector2(339,93),13,Color("#efb581"))
-	icon("shard",top+Vector2(575,29),26)
-	txt(str(int(state.loot)),top+Vector2(594,35),16,GOLD)
+		txt("Навылет · 55% второй цели",top+Vector2(334,92),13,Color("#efb581"))
+	icon("shard",top+Vector2(569,28),24)
+	txt(str(int(state.loot)),top+Vector2(585,34),16,GOLD)
 	if int(state.keys)>0:
-		icon("key",top+Vector2(639,29),25)
-		txt(str(int(state.keys)),top+Vector2(657,35),16,GOLD)
-	if not items.brew.is_empty() or not items.boost.is_empty():
-		draw_rect(Rect2(top+Vector2(547,48),Vector2(115,52)),Color("#172322"))
-		if not items.brew.is_empty(): txt(items.brew,top+Vector2(553,68),14,PALE)
-		if not items.boost.is_empty():
-			txt(items.boost,top+Vector2(553,88 if not items.brew.is_empty() else 72),13,GREEN)
+		icon("key",top+Vector2(651,28),22)
+		txt(str(int(state.keys)),top+Vector2(667,34),16,GOLD)
+	if not items.brew.is_empty(): txt(items.brew,top+Vector2(553,68),14,PALE)
+	if not items.boost.is_empty():
+		txt(items.boost,top+Vector2(553,88 if not items.brew.is_empty() else 68),13,GREEN)
 	var dash_ready: bool = items.dash_fill>=1.0
-	draw_rect(Rect2(top+Vector2(669,48),Vector2(96,41)),Color("#182126"))
 	txt(items.dash,top+Vector2(674,68),13,PALE if dash_ready else Color("#c0cbd0"))
 	draw_rect(Rect2(top+Vector2(675,78),Vector2(83,4)),Color("#4c4138"))
 	if items.dash_fill>0.0:
