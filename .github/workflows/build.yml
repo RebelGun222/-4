@@ -159,6 +159,7 @@ jobs:
             desktop-routes/*/hud-*.png
             desktop-routes/*/workroom-*.png
             desktop-routes/*/salt-entry.png
+            desktop-routes/*/ash-entry.png
             desktop-routes/cover/*.png
             desktop-routes/*/game.log
           if-no-files-found: warn

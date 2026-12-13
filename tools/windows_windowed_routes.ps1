@@ -51,10 +51,14 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
     if ($trace -notmatch 'SALT_ENTRY_OK' -or $trace -notmatch 'SALT_ENTRY_RESULT') {
         throw "Missing first salt fight check: $fate"
     }
+    if ($trace -notmatch 'ASH_ENTRY_OK' -or $trace -notmatch 'ASH_ENTRY_RESULT') {
+        throw "Missing first Underfloor fight check: $fate"
+    }
+    Write-Output "WIN_ASH_ENTRY_OK: $fate cleared shooter cover and melee flank in the exported game"
     Write-Output "WIN_SALT_ENTRY_OK: $fate cleared the new salt formation in the exported game"
     Write-Output "WIN_STEPS_OK: $fate real movement emitted all three floor materials"
     Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
-    foreach ($tag in 'workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
+    foreach ($tag in 'ash-entry','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
         try {
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}

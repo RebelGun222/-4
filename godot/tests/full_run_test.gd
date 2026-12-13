@@ -217,6 +217,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var salt_entry_hp := -1.0
 	var salt_entry_time := 0.0
 	var salt_entry_cleared := false
+	var ash_entry_hp := -1.0
+	var ash_entry_time := 0.0
+	var ash_entry_cleared := false
 
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
@@ -326,6 +329,28 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			elif salt_entry_hp>=0.0 and room.cleared and not salt_entry_cleared:
 				salt_entry_cleared=true
 				print("SALT_ENTRY_RESULT %s %s entry=%.1f leave=%.1f seconds=%.2f" % [seed,label,salt_entry_hp,float(s.hp),float(s.time)-salt_entry_time])
+		if floor_number==3 and current==0:
+			if ash_entry_hp<0.0 and not room.cleared:
+				var shooters: Array = s.enemies.filter(func(e): return int(e.kind)==1)
+				var melee: Array = s.enemies.filter(func(e): return int(e.kind)==0)
+				if shooters.size()!=2 or not shooters.all(func(e): return float(e.p.x)<375) or melee.size()!=3 or not melee.all(func(e): return float(e.p.x)>520) or s.crates.size()!=2:
+					push_error("Underfloor entry must separate left shooters and right melee")
+					return false
+				var cover: Vector2 = scene.v(s.crates[0].p)
+				for shooter in shooters:
+					if Geometry2D.get_closest_point_to_segment(cover,scene.v(shooter.p),p).distance_to(cover)>=20.0:
+						push_error("Shared entry cover is not in the firing line")
+						return false
+				if not scene.hud_note().begins_with("Печной лаз."):
+					push_error("Missing Underfloor entry cue")
+					return false
+				print("ASH_ENTRY_OK: left shooters share cover, melee press the right")
+				ash_entry_hp=float(s.hp)
+				ash_entry_time=float(s.time)
+				if capture_dir!="" and not await capture(capture_dir.path_join("ash-entry.png")): return false
+			elif ash_entry_hp>=0.0 and room.cleared and not ash_entry_cleared:
+				ash_entry_cleared=true
+				print("ASH_ENTRY_RESULT %s %s entry=%.1f leave=%.1f seconds=%.2f" % [seed,label,ash_entry_hp,float(s.hp),float(s.time)-ash_entry_time])
 		if floor_number==1 and int(room.kind) in [1,2] and not workroom_visits.has(room.kind):
 			var want: String = "store" if room.kind==1 else "forge"
 			if scene.upper_deck_role()!=want:
