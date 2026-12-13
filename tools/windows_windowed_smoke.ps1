@@ -260,6 +260,9 @@ try {
     Send-Key 0x42 # B
     Save-Frame '07-name-book'
     Assert-Color '07-name-book' 806 228 @(21,33,38)
+    Assert-Color '07-name-book' 608 306 @(23,35,39)
+    Assert-Color '07-name-book' 608 379 @(23,35,39)
+    Write-Output 'WIN_NAME_ROUTE_PREVIEW_OK: both live Book choices show the route preview'
     Send-Key 0x1b
     Save-Frame '08-book-closed'
     Assert-Color '08-book-closed' 35 30 @(21,28,34)

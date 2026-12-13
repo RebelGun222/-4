@@ -40,6 +40,20 @@ func run() -> void:
 	key(KEY_B)
 	if not scene.state.book_open: return fail("B must open the first book")
 	if not ("BOOK_BURN" in scene): return fail("Book offers no pointer choices")
+	if not scene.has_method("book_route_card"): return fail("Both Book choices need a visible route preview")
+	var unchanged: String = scene.core.snapshot()
+	for action in ["burn","return"]:
+		var card: Dictionary = scene.book_route_card(action)
+		var expected := Vector2.UP if action=="burn" else Vector2.RIGHT
+		var caption := "Соляной обход" if action=="burn" else "Короткий настил"
+		if card.direction!=expected or card.route!=caption or card.when!="После боя":
+			return fail("Book preview must describe the real exit from the hearth after combat")
+		var box: Rect2 = scene.BOOK_BURN if action=="burn" else scene.BOOK_RETURN
+		var split_at: float = box.size.x-210.0
+		for line in card.lines:
+			if 54.0+scene.font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x >= split_at:
+				return fail("Reward copy overlaps the direction preview")
+	if unchanged!=scene.core.snapshot(): return fail("Preview changed the actual choice or opened a gate")
 	var burn: Vector2 = scene.BOOK_BURN.get_center()
 	var restore: Vector2 = scene.BOOK_RETURN.get_center()
 	var defer: Vector2 = scene.BOOK_DEFER.get_center()
@@ -59,6 +73,7 @@ func run() -> void:
 	mouse(scene,defer,false)
 	if scene.state.book_open or scene.state.name_fate!="found" or scene.fire_pending:
 		return fail("Mouse defer must leave fate undecided without triggering attack")
+	if "B" not in scene.hud_note(): return fail("Deferring must keep the prompt to revisit the book")
 	key(KEY_B)
 	mouse(scene,burn,true)
 	key(KEY_ESCAPE)
@@ -76,8 +91,11 @@ func run() -> void:
 	scene._physics_process(0.033)
 	if scene.state.book_open or scene.state.name_fate!="burn" or scene.state.release_id!=before or scene.state.attacking:
 		return fail("Burn click/optional second click must not fire, and must pick burn")
+	if "+20%" not in scene.hearth_shelter_note() or "обход" not in scene.hearth_shelter_note():
+		return fail("Burn must be confirmed at the hearth with its reward and exit")
 	if not is_equal_approx(float(scene.state.current_damage),damage*1.2) or scene.state.map[0].doors[1]!=old_exit:
 		return fail("Mouse burn must keep detour and apply exactly the original damage bonus")
+	if not args.is_empty() and not await capture(args[0].get_base_dir().path_join("hearth-burn.png")): return fail("Hearth confirmation capture failed")
 	scene.queue_free()
 	await process_frame
 	scene=load("res://main.tscn").instantiate()
@@ -93,10 +111,18 @@ func run() -> void:
 	mouse(scene,restore,false)
 	if scene.state.book_open or scene.state.name_fate!="return" or scene.fire_pending:
 		return fail("Return click must choose return without triggering attack")
+	if "справа" not in scene.hearth_shelter_note() or "настил" not in scene.hearth_shelter_note():
+		return fail("Return must confirm the shortcut at the hearth")
 	if scene.state.map[0].doors[1]!=3 or not is_equal_approx(float(scene.state.current_damage),damage):
 		return fail("Mouse return must lower the existing shortcut and apply no combat bonus")
+	if not args.is_empty() and not await capture(args[0].get_base_dir().path_join("hearth-return.png")): return fail("Hearth confirmation capture failed")
 	key(KEY_B)
 	if scene.state.book_open: return fail("Committed choice must not reopen")
+	mouse(scene,Vector2(480,225),true)
+	mouse(scene,Vector2(480,225),false)
+	scene._physics_process(0.033)
+	if not scene.hearth_shelter_note().is_empty(): return fail("Confirmation must not cover combat tips")
+	print("NAME_ROUTE_PREVIEW_OK: directions and pre-fight consequences")
 	print("Name choice: mouse burn, return and defer; drag, shortcuts and double-click cannot leak")
 	scene.queue_free()
 	await process_frame

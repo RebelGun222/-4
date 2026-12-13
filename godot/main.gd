@@ -1959,9 +1959,10 @@ func draw_final_boss_hud() -> void:
 func hearth_shelter_note() -> String:
 	if not is_watchhouse() or state.get("hearth_shelter") == null or state.get("book_open",false) or paused:
 		return ""
-	if state.get("name_fate") == "found":
-		return "У очага тихо. Выйди из света или ударь, чтобы начать бой."
-	return "Выйди из света или ударь, когда будешь готов к бою."
+	match str(state.get("name_fate","found")):
+		"burn": return "Имя сожжено: +20% урона. После боя — соляной обход сверху."
+		"return": return "Имя возвращено. После боя — короткий настил справа."
+	return "У очага тихо. B · прочитать лист. Выйди из света или ударь, когда будешь готов."
 
 func update_first_combat_tip() -> void:
 	if not is_watchhouse() or paused or state.get("book_open",false) or state.get("hearth_shelter")!=null or bool(room_data().get("cleared",true)) or clock<cover_hint_until:
@@ -2372,6 +2373,29 @@ func draw_book_option(panel: Rect2, key: String, label: String, lines: Array[Str
 	for i in lines.size():
 		txt(lines[i],p+Vector2(0,24+i*21),16,PALE)
 
+func book_route_card(action: String) -> Dictionary:
+	if action == "burn":
+		return {"direction":Vector2.UP,"route":"Соляной обход","when":"После боя",
+			"lines":["+20% урона до конца забега."]}
+	if action == "return":
+		return {"direction":Vector2.RIGHT,"route":"Короткий настил","when":"После боя",
+			"lines":["У кузнеца: отвар от Дарьи.","Улучшение на 4 осколка дешевле."]}
+	return {}
+
+func draw_book_route(panel: Rect2, card: Dictionary, accent: Color) -> void:
+	var chip := Rect2(panel.position+Vector2(450,8),Vector2(195,panel.size.y-16))
+	draw_rect(chip,Color("#172327"))
+	draw_line(Vector2(chip.position.x,chip.position.y),Vector2(chip.position.x,chip.end.y),Color("#526366"),1.0)
+	var o := chip.position+Vector2(20,23)
+	var direction: Vector2 = card.direction
+	var point := o+direction*8.0
+	var base := point-direction*6.0
+	var side := direction.orthogonal()*4.0
+	draw_line(o-direction*6.0,point,accent,2.0,true)
+	draw_polyline(PackedVector2Array([base+side,point,base-side]),accent,2.0,true)
+	txt(card.when,chip.position+Vector2(38,16),12,Color("#afbbb2"))
+	txt(card.route,chip.position+Vector2(38,34),15,PALE)
+
 func draw_name_book() -> void:
 	draw_rect(Rect2(0,-ROOM_OFFSET_Y,960,704),Color(0.025,0.042,0.048,0.87))
 	draw_rect(BOOK_PANEL,Color("#152126"))
@@ -2379,8 +2403,15 @@ func draw_name_book() -> void:
 	txt("Книга имён",Vector2(150,158),32,PALE)
 	txt("На листе имя Дарьи, а ниже её рукой:",Vector2(150,193),17,Color("#b3c2b6"))
 	txt("«Постучи дважды. Я услышу».",Vector2(150,220),20,GOLD)
-	draw_book_option(BOOK_BURN,"1","Сжечь имя",["+20% урона до конца забега."],Color("#efb585"),"burn")
-	draw_book_option(BOOK_RETURN,"2","Вернуть имя",["Откроется короткий настил. У кузнеца Дарья даст отвар,","а улучшение будет стоить на 4 осколка меньше."],Color("#b0d1bf"),"return")
+	var burn := book_route_card("burn")
+	var restore := book_route_card("return")
+	draw_book_option(BOOK_BURN,"1","Сжечь имя",Array(burn.lines,TYPE_STRING,"",null),Color("#efb585"),"burn")
+	draw_book_option(BOOK_RETURN,"2","Вернуть имя",Array(restore.lines,TYPE_STRING,"",null),Color("#b0d1bf"),"return")
+	draw_book_route(BOOK_BURN,burn,Color("#efb585"))
+	draw_book_route(BOOK_RETURN,restore,Color("#b0d1bf"))
+	var defer_note := "Если отложить лист, выбор останется."
+	var note_w := font.get_string_size(defer_note,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+	txt(defer_note,Vector2(480-note_w*0.5,418),14,Color("#b3c2b6"))
 	draw_menu_button(BOOK_DEFER,"Отложить лист · Esc")
 
 func draw_pause() -> void:
