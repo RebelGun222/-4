@@ -165,6 +165,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	if scene.paused or scene.fire_pending:
 		push_error("Resume click failed or fired the weapon")
 		return false
+	var closed_gate: Dictionary = scene.deck_gate_view(0)
+	if closed_gate.is_empty() or not closed_gate.barred or closed_gate.has_lock:
+		push_error("First room must visibly bar the northern bypass during the fight")
+		return false
+	if capture_dir!="" and not await capture(capture_dir.path_join("deck-gate-barred.png")): return false
+	var saw_open_deck := false
 	var boss_kills := {}
 	var guard_windups := {}
 	var cleared_rooms := {}
@@ -246,6 +252,14 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		if floor_number==1 and current==0 and room.cleared and not saw_open_deck:
+			var open_gate: Dictionary = scene.deck_gate_view(0)
+			if open_gate.is_empty() or open_gate.barred or open_gate.lip!=closed_gate.lip:
+				push_error("Clearing the first room must expose the same threshold without its grille")
+				return false
+			saw_open_deck=true
+			print("DECK_GATE_LIVE_OK: ",label," removed the grille after combat")
+			if capture_dir!="" and not await capture(capture_dir.path_join("deck-gate-open.png")): return false
 		if (s.get("floor_exit") != null) != (room.kind == 3 and room.cleared):
 			push_error("An exit must never appear while its boss is alive or in another room")
 			return false
@@ -884,6 +898,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				print("GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold")
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
+	if not saw_open_deck:
+		push_error("Run skipped the visible opening of the bypass")
+		return false
 	var floors: Array = s.get("floor_stats",[])
 	if floors.size()!=3:
 		push_error("Missing three floor measurements")

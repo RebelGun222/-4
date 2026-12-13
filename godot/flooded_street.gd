@@ -301,3 +301,59 @@ static func draw_pier_hinge(canvas: CanvasItem, bridge: Dictionary) -> void:
 		canvas.draw_line(Vector2(-11,-60),Vector2(-11,61),oak,5.0,true)
 		canvas.draw_line(Vector2(-13,-60),Vector2(-13,61),edge,1.0,true)
 	canvas.draw_set_transform(Vector2.ZERO)
+
+static func draw_deck_gate(canvas: CanvasItem, gate: Dictionary) -> void:
+	# Local +Y points out to water. Dimensions reference the actual step-through lip.
+	var outward: Vector2 = gate.outward
+	var half_mouth := float(gate.span)*0.5
+	var length := 46.0 if outward==Vector2.UP else 29.0
+	var side := half_mouth+11.0
+	canvas.draw_set_transform(gate.lip,outward.angle()-PI*0.5)
+	var well := Rect2(-side,-11.0,side*2.0,length+11.0)
+	canvas.draw_rect(well,Color("#14262c"))
+	canvas.draw_rect(Rect2(-half_mouth,-9,half_mouth*2.0,length+7.0),Color("#324548"))
+	# Six timber treads cross the recess; the edge of the deck remains visible.
+	for i in 6:
+		var y := -9.0+float(i)*(length+6.0)/6.0
+		var depth := (length+6.0)/6.0-1.1
+		var timber := Color("#665d4d") if not gate.barred else Color("#43504e")
+		timber=timber.darkened(float(i)*0.031+float((i*7)%3)*0.040)
+		canvas.draw_rect(Rect2(-half_mouth+1.0,y,half_mouth*2.0-2.0,depth),timber)
+		canvas.draw_line(Vector2(-half_mouth+2.0,y),Vector2(half_mouth-2.0,y),Color(timber.lightened(0.31),0.65),1.0,true)
+		var seam := -half_mouth+float(posmod(i*19+29,int(half_mouth*1.65)))
+		canvas.draw_line(Vector2(seam,y+1.0),Vector2(seam,y+depth),timber.darkened(0.41),1.15)
+		for j in 3:
+			var grain := -half_mouth+6.0+float(posmod(i*31+j*37,75))
+			var run := float(9+posmod(i*13+j*5,11))
+			var shade := timber.lightened(0.18) if j%2==0 else timber.darkened(0.23)
+			canvas.draw_line(Vector2(grain,y+depth*(0.32+float(j)*0.24)),
+				Vector2(minf(half_mouth-3.0,grain+run),y+depth*(0.38+float(j)*0.24)),
+				Color(shade,0.70),0.8,true)
+	for sign_x in [-1.0,1.0]:
+		var edge := half_mouth*float(sign_x)
+		var post := edge+float(sign_x)*4.0
+		canvas.draw_line(Vector2(edge,-9),Vector2(edge,length-2.0),Color("#233639"),8.0)
+		canvas.draw_line(Vector2(edge,-7),Vector2(edge,length-3.0),Color("#71847b"),1.35,true)
+		for anchor in [1.0,length-8.0]:
+			var bolt := Vector2(post,anchor)
+			canvas.draw_rect(Rect2(bolt-Vector2(5,5),Vector2(10,10)),Color("#273937"))
+			canvas.draw_circle(bolt,2.2,Color("#141f21"),true,-1,true)
+			canvas.draw_circle(bolt+Vector2(-0.6,-0.6),1.0,Color("#a49274"),true,-1,true)
+	if gate.barred:
+		var iron := Color("#796d61") if not gate.has_lock else Color("#787566")
+		var deep := Color("#24292b")
+		var crossbar := maxf(13.0,length*0.64)
+		canvas.draw_rect(Rect2(-half_mouth,5,half_mouth*2.0,length-8.0),Color(0.045,0.065,0.075,0.44))
+		for i in 9:
+			var x := lerpf(-half_mouth+6.0,half_mouth-6.0,float(i)/8.0)
+			canvas.draw_line(Vector2(x,5),Vector2(x,length-4.0),deep,5.0,true)
+			canvas.draw_line(Vector2(x-1.0,6),Vector2(x-1.0,length-5.0),iron,1.1,true)
+		canvas.draw_line(Vector2(-half_mouth-3,crossbar),Vector2(half_mouth+3,crossbar),deep,9.0,true)
+		canvas.draw_line(Vector2(-half_mouth-3,crossbar-2.0),Vector2(half_mouth+3,crossbar-2.0),iron,1.4,true)
+		if gate.has_lock:
+			var lock_pos := Vector2(0,crossbar)
+			var metal := Color("#d6aa69") if gate.key_ready else Color("#a1977d")
+			canvas.draw_arc(lock_pos-Vector2(0,3),4.5,PI,TAU,12,metal,1.55,true)
+			canvas.draw_rect(Rect2(lock_pos-Vector2(6,3),Vector2(12,9)),metal)
+			canvas.draw_circle(lock_pos+Vector2(0,0.3),1.45,deep,true,-1,true)
+	canvas.draw_set_transform(Vector2.ZERO)

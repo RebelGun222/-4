@@ -76,6 +76,27 @@ foreach ($case in @(
     if ($trace -notmatch 'GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold') {
         throw "No real pass through an open marked doorway: $fate"
     }
+    if ($trace -notmatch "DECK_GATE_LIVE_OK: $fate removed the grille after combat") {
+        throw "The first room did not open the physical grille after combat: $fate"
+    }
+    $grille=[Drawing.Bitmap]::new((Join-Path $cap 'deck-gate-barred.png'))
+    try {
+        $opening=[Drawing.Bitmap]::new((Join-Path $cap 'deck-gate-open.png'))
+        try {
+            $timber=0
+            $changed=0
+            for ($y=142;$y -lt 164;$y++) {
+                for ($x=444;$x -lt 516;$x++) {
+                    $a=$grille.GetPixel($x,$y)
+                    $b=$opening.GetPixel($x,$y)
+                    if ([Math]::Abs($a.R-$b.R)+[Math]::Abs($a.G-$b.G)+[Math]::Abs($a.B-$b.B) -gt 27) { $changed++ }
+                    if ($b.R-$b.B -ge 17 -and $b.R -ge 70) { $timber++ }
+                }
+            }
+            if ($changed -lt 600 -or $timber -lt 550) { throw "Gate timber was not uncovered in the Windows window: $fate ($changed/$timber pixels)" }
+        } finally { $opening.Dispose() }
+    } finally { $grille.Dispose() }
+    Write-Output "WIN_DECK_GATE_OK: $fate uncovered timber at the same aperture ($changed/$timber pixels)"
     if ($trace -notmatch 'LIVE_FOOTSTEPS_OK: ordinary movement crossed the three floor materials') {
         throw "The exported game did not emit material footfalls on the real route: $fate"
     }

@@ -28,41 +28,56 @@ func fail(message: String) -> void:
 	quit(1)
 
 func verify_gate_states(scene) -> bool:
-	if not scene.has_method("room_gate") or not scene.has_method("door_hint"):
+	if not scene.has_method("room_gate") or not scene.has_method("door_hint") or not scene.has_method("deck_gate_view"):
 		return false
 	var original: Dictionary = scene.state
 	var fake := original.duplicate(true)
-	fake.room=0
-	fake.map.resize(2)
-	fake.map[0].doors=[-1,-1,-1,-1]
-	fake.map[0].cleared=false
-	fake.map[1].locked=true
+	fake.room=1
+	fake.map.resize(3)
+	fake.map[1].doors=[-1,-1,-1,-1]
+	fake.map[1].cleared=false
+	fake.map[2].locked=true
 	fake.keys=0
 	scene.state=fake
 	var near := [Vector2(480,135),Vector2(895,333),Vector2(480,535),Vector2(65,333)]
 	var valid := true
 	for d in 4:
-		fake.map[0].doors[d]=1
-		fake.map[1].doors=[-1,-1,-1,-1]
-		fake.map[1].doors[(d+2)%4]=0
+		fake.map[1].doors[d]=2
+		fake.map[2].doors=[-1,-1,-1,-1]
+		fake.map[2].doors[(d+2)%4]=1
 		fake.player={"x":near[d].x,"y":near[d].y}
 		for status in ["combat","locked","key_ready","open"]:
-			fake.map[0].cleared=status!="combat"
-			fake.map[1].locked=status!="open"
+			fake.map[1].cleared=status!="combat"
+			fake.map[2].locked=status!="open"
 			fake.keys=1 if status=="key_ready" else 0
 			var gate: Dictionary = scene.room_gate(d)
-			var edge: Array = scene.minimap_edges(fake.map,{0:Vector2.ZERO,1:near[d]},0,fake.keys)
+			var edge: Array = scene.minimap_edges(fake.map,{1:Vector2.ZERO,2:near[d]},1,fake.keys)
 			var hint: String = scene.door_hint()
+			var deck: Dictionary = scene.deck_gate_view(d)
+			valid = valid and not deck.is_empty() and deck.get("lip")==scene.GATE_LIPS[d]
+			valid = valid and deck.get("outward")==scene.GATE_OUT[d]
+			valid = valid and deck.get("span")== (100.0 if d%2==0 else 96.0)
+			valid = valid and deck.get("barred")== (status!="open") and deck.get("has_lock")== (status in ["locked","key_ready"])
+			valid = valid and deck.get("key_ready")== (status=="key_ready")
 			valid = valid and gate.get("status")==status and edge.size()==1 and edge[0].status==status
 			valid = valid and not scene.room_gate((d+1)%4).size()
 			valid = valid and (not hint.is_empty())==(status in ["locked","key_ready"])
 			if status=="locked": valid = valid and "Нужен ключ" in hint
 			if status=="key_ready": valid = valid and "сам" in hint
-		fake.map[0].doors[d]=-1
-	fake.map[0].doors[0]=1
-	fake.map[1].locked=true
+		fake.map[1].doors[d]=-1
+		valid = valid and scene.deck_gate_view(d).is_empty()
+	fake.map[1].doors[0]=2
+	fake.map[2].locked=true
 	fake.player={"x":480.0,"y":300.0}
 	valid=valid and scene.door_hint().is_empty()
+	fake.floor=2
+	valid = valid and scene.deck_gate_view(0).is_empty()
+	fake.floor=3
+	valid = valid and scene.deck_gate_view(0).is_empty()
+	fake.floor=1
+	fake.room=0
+	fake.map[0].doors[1]=2
+	valid = valid and scene.deck_gate_view(1).is_empty()
 	scene.state=original
 	return valid
 
