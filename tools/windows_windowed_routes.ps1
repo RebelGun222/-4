@@ -58,6 +58,10 @@ foreach ($case in @(
         }
         Write-Output "WIN_VICTORY_REPLAY_OK: $fate via $inputMode"
     }
+    if ($trace -notmatch "FURNACE_ESCAPE_LIVE_OK: $fate had a nearby dry exit while threatened") {
+        throw "No real Furnace escape warning shown: $fate"
+    }
+    Write-Output "WIN_FURNACE_ESCAPE_OK: $fate saw the exit direction in a native window"
     if ($trace -notmatch "SMITH_REPLY_OK: $fate" -or ($fate -eq 'return' -and $trace -notmatch 'DARYA_REPLY_OK:')) {
         throw "The exported window did not acknowledge the chosen name fate: $fate"
     }
@@ -102,7 +106,7 @@ foreach ($case in @(
     Write-Output "WIN_SALT_ENTRY_OK: $fate cleared the new salt formation in the exported game"
     Write-Output "WIN_STEPS_OK: $fate real movement emitted all three floor materials"
     Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
-    foreach ($tag in 'salt-formation-assay','salt-formation-drying','ash-vent-1','ash-vent-2','ash-entry','ash-entry-cleared','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-bell-warning","1A-$fate-bell-impact","1A-$fate-victory") {
+    foreach ($tag in 'salt-formation-assay','salt-formation-drying','ash-vent-1','ash-vent-2','ash-entry','ash-entry-cleared','workroom-forge','workroom-store','furnace-escape-cue','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-bell-warning","1A-$fate-bell-impact","1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
         try {
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}

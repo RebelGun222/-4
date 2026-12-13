@@ -48,6 +48,7 @@ func run() -> void:
 	if not scene.has_method("furnace_hall_heat") or scene.furnace_hall_heat()!=-1.0:
 		return fail("Final chamber panorama must be exclusive to the Furnace")
 
+	if not verify_exit_cue(scene,defaults,args[0]): return
 	for stage in ["warning","impact"]:
 		var data = JSON.parse_string(FileAccess.get_file_as_string(args[0].path_join(stage+".json")))
 		if not data is Dictionary: return fail("Missing Rust state "+stage)
@@ -113,6 +114,44 @@ func audio_state(defaults: Dictionary, directory: String, file: String) -> Dicti
 func deny(label: String) -> bool:
 	fail(label)
 	return false
+
+func verify_exit_cue(scene: Node, defaults: Dictionary, directory: String) -> bool:
+	if not scene.has_method("furnace_escape_target"):
+		return deny("Fissure warning does not yet offer a local escape cue")
+	for key in ["warning","vertical-warning","fork-warning"]:
+		var data := audio_state(defaults,directory,key)
+		if data.is_empty(): return deny("Missing exit-cue fixture "+key)
+		scene.state=data
+		var tested := 0
+		for x in range(54,907,13):
+			for y in range(124,547,11):
+				var hero := Vector2(x,y)
+				var danger: bool = data.arena_strike.segments.any(func(span): return scene.FinalArena.world_rect(span).has_point(hero))
+				scene.state.player={"x":x,"y":y}
+				var exit: Variant = scene.furnace_escape_target()
+				if not danger:
+					if exit!=null: return deny("Cue appears when already safe")
+					continue
+				tested+=1
+				if not exit is Vector2 or hero.distance_to(exit)>90.0 or hero==exit:
+					return deny("Blocked or needlessly far exit at %s (%s)" % [hero,key])
+				if exit.x<54.0 or exit.x>906.0 or exit.y<124.0 or exit.y>546.0:
+					return deny("Cue would send the hero against a wall")
+				if data.arena_strike.segments.any(func(span): return scene.FinalArena.world_rect(span).grow(6.0).has_point(exit)):
+					return deny("Cue leads toward another fissure or leaves no safe margin")
+		if tested<100: return deny("Not enough actual danger samples on "+key)
+		var raw = JSON.parse_string(FileAccess.get_file_as_string(directory.path_join(key+".json")))
+		scene.state.player=raw.player
+		if scene.furnace_escape_target()==null: return deny("Warning is missing at the live fixture position")
+		scene.paused=true
+		if scene.furnace_escape_target()!=null: return deny("Cue must stay hidden under pause")
+		scene.paused=false
+		scene.state.arena_strike.active=true
+		if scene.furnace_escape_target()!=null: return deny("A finished impact must not issue a new direction")
+		scene.state.arena_strike=null
+		if scene.furnace_escape_target()!=null: return deny("Cue leaked beyond the attack")
+	print("FURNACE_ESCAPE_GEOMETRY_OK: three live core fixtures, dry space, walls, and fork")
+	return true
 
 func verify_audio(scene: Node, defaults: Dictionary, directory: String) -> bool:
 	var warn := audio_state(defaults,directory,"warning")

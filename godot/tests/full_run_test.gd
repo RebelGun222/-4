@@ -175,6 +175,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var exits := {}
 	var took_brew := false
 	var saw_fracture := false
+	var saw_escape_cue := false
 	var saw_impact := false
 	var heard_ember: Array[String] = []
 	if check_trial and scene.get("ember_audio")==null:
@@ -549,6 +550,18 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					if fork.active and not fork_impact:
 						fork_impact = true
 						if capture_dir != "" and not await capture(capture_dir.path_join("fork-live-impact.png")): return false
+			if floor_number==3 and s.arena_strike!=null:
+				var warned: bool = not s.arena_strike.active and s.arena_strike.segments.any(func(span): return scene.FinalArena.world_rect(span).has_point(p))
+				var safe_exit: Variant = scene.furnace_escape_target()
+				if warned!=(safe_exit!=null):
+					push_error("Live escape cue disagrees with the Furnace warning")
+					return false
+				if warned and not saw_escape_cue:
+					if s.arena_strike.segments.any(func(span): return scene.FinalArena.world_rect(span).has_point(safe_exit)):
+						push_error("Live escape cue ends in a hot band")
+						return false
+					saw_escape_cue=true
+					if capture_dir!="" and not await capture(capture_dir.path_join("furnace-escape-cue.png")): return false
 			if floor_number == 3 and s.arena_strike != null and s.arena_strike.active: saw_impact = true
 			if floor_number == 3 and s.arena_strike != null and not s.arena_strike.active and not saw_fracture:
 				saw_fracture = true
@@ -896,6 +909,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		return false
 	print("FLOOR_BALANCE "+JSON.stringify({"seed":seed,"fate":label,"mode":s.mode,"floors":floors}))
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
+	if saw_escape_cue: print("FURNACE_ESCAPE_LIVE_OK: %s had a nearby dry exit while threatened" % label)
 	if check_trial and (heard_ember != ["ignite","paid"] or scene.ember_audio.playing):
 		push_error("Brazier cues repeated or leaked outside the trial room")
 		return false

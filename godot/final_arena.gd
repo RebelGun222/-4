@@ -9,6 +9,48 @@ static func world_rect(span: Dictionary) -> Rect2:
 static func salt_underfoot(lanes: Array, player: Vector2) -> bool:
 	return lanes.any(func(lane): return world_rect(lane).has_point(player))
 
+# Rust V::bound defines the playable edge, smaller than the painted floor.
+const WALK_MIN := Vector2(54.0,124.0)
+const WALK_MAX := Vector2(906.0,546.0)
+const EXIT_INSET := 9.0
+
+static func escape_target(strike: Variant, player: Vector2) -> Variant:
+	if strike == null or bool(strike.active): return null
+	var zones: Array[Rect2] = []
+	var threatened := false
+	for span in strike.segments:
+		var zone := world_rect(span)
+		zones.append(zone)
+		threatened = zone.has_point(player) or threatened
+	if not threatened: return null
+	# All active bands are axis-aligned, disjoint, and carved by the salt lanes.
+	# Project to each near edge, allowing a margin and testing the entire union.
+	var closest: Variant = null
+	var distance := INF
+	for zone in zones:
+		var box := zone.grow(EXIT_INSET)
+		var edges := [Vector2(player.x,box.position.y),Vector2(box.position.x,player.y),
+			Vector2(box.end.x,player.y),Vector2(player.x,box.end.y)]
+		for point: Vector2 in edges:
+			var gap := player.distance_squared_to(point)
+			if gap>=distance or point!=point.clamp(WALK_MIN,WALK_MAX): continue
+			if zones.any(func(rect): return rect.grow(EXIT_INSET-1.0).has_point(point)): continue
+			distance=gap
+			closest=point
+	return closest
+
+static func draw_escape_cue(canvas: CanvasItem, player: Vector2, target: Vector2) -> void:
+	var direction := player.direction_to(target)
+	var across := direction.orthogonal()
+	var center := player+direction*clampf(player.distance_to(target)+10.0,42.0,58.0)
+	center=center.clamp(FLOOR.position+Vector2(12,12),FLOOR.end-Vector2(12,12))
+	for stride: float in [-8.0,4.0]:
+		var tip := center+direction*stride
+		var tail := tip-direction*8.0
+		var chevron := PackedVector2Array([tail+across*7.0,tip,tail-across*7.0])
+		canvas.draw_polyline(chevron,Color("#172426"),6.0,true)
+		canvas.draw_polyline(chevron,Color("#e1e8cd"),2.8,true)
+
 static func shelter_strength(strike: Variant) -> float:
 	if strike == null: return 0.0
 	var life := clampf(float(strike.remaining)/maxf(float(strike.duration),0.001),0.0,1.0)

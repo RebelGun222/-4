@@ -1896,6 +1896,11 @@ func pier_bridge_view() -> Dictionary:
 	return {"direction":direction, "lowered":linked,
 		"passable":linked and bool(state.map[id].cleared) and not bool(state.map[other].locked)}
 
+func furnace_escape_target() -> Variant:
+	if paused or state.get("mode")!="run" or int(state.get("floor",0))!=3: return null
+	var strike = state.get("arena_strike")
+	return null if strike==null else FinalArena.escape_target(strike,v(state.player))
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
@@ -2027,6 +2032,9 @@ func draw_run() -> void:
 		if fx.clip not in ["dash","rune","heal"]: draw_effect(fx)
 	draw_wall(2)
 	draw_hostile_markers()
+	# A ground-positioned UI mark still has to read when the Furnace stands over it.
+	var safe_exit = furnace_escape_target()
+	if safe_exit!=null: FinalArena.draw_escape_cue(self,v(state.player),safe_exit)
 	for spark in hit_sparks:
 		var t: float = clampf((clock-float(spark.started))/0.22,0.0,1.0)
 		var center: Vector2 = spark.p + Vector2(0,-14)
