@@ -229,6 +229,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ash_entry_hp := -1.0
 	var ash_entry_time := 0.0
 	var ash_entry_cleared := false
+	var vent_phases := [{},{}]
 
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
@@ -246,6 +247,24 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				return false
 			counters += 1
 			if counters==1 and capture_dir!="" and not await capture(capture_dir.path_join("sluice-counter-hit.png")): return false
+		var vents = s.get("ash_vents")
+		var is_vent_room := floor_number==3 and current>0 and current%3==2 and int(room.kind)==0
+		if (vents!=null)!=is_vent_room:
+			push_error("Ash vents must only replace traps in ordinary Underfloor rooms")
+			return false
+		if is_vent_room:
+			if vents.size()!=2 or s.traps.size()!=2 or s.floor_trap!=vents[0] or (vents[0].phase=="active" and vents[1].phase=="active"):
+				push_error("Ash vent signs disagree with authoritative phase or overlap")
+				return false
+			if (current!=visited_room or floor_number!=visited_floor) and (vents[0].phase!="idle" or vents[1].phase!="idle"):
+				push_error("Ash vent room did not give a quiet arrival")
+				return false
+			for i in 2:
+				var phase := str(vents[i].phase)
+				if phase in ["warning","active"] and not vent_phases[i].has(phase):
+					vent_phases[i][phase]=true
+					print("ASH_VENT_LIVE: %s side=%d phase=%s" % [label,i+1,phase])
+					if capture_dir!="" and phase=="active" and not await capture(capture_dir.path_join("ash-vent-%d.png" % (i+1))): return false
 		if check_traps:
 			var trap = s.get("floor_trap")
 			if (trap == null) != s.traps.is_empty():
@@ -865,6 +884,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		ok = ok and counters > 0 and heard_sluice.slice(0,2)==["warning","rush"]
 		if ok: print("Live Sluice audio: wooden warning and water release in step with the charge")
 		if counters > 0: print("Live Sluice counter: ordinary attacks landed in recovery, run completed")
+	if vent_phases.all(func(phases): return phases.has("active") and phases.has("warning")):
+		print("ASH_VENT_BOTH_OK: %s saw each warning and each alternating release" % label)
 	if check_traps:
 		var saw_all := trap_phases.size() == 3 and trap_phases.values().all(func(phases): return phases.size() == 3)
 		ok = ok and saw_all

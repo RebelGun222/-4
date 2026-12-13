@@ -1865,8 +1865,11 @@ func draw_run() -> void:
 		draw_opening_hearth()
 	var trap_signal = state.get("floor_trap")
 	if trap_signal != null:
-		for t in state.traps:
-			FloorTrap.draw(self,v(t),int(state.floor),trap_signal)
+		var vents = state.get("ash_vents")
+		for i in state.traps.size():
+			var at := v(state.traps[i])
+			if vents != null: FloorTrap.draw_ash_vent(self,at,vents[i])
+			else: FloorTrap.draw(self,at,int(state.floor),trap_signal)
 	for cp in broken:
 		prop("crate_broken",cp,Vector2(66,66))
 	var actors: Array = world_props()

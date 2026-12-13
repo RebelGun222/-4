@@ -7,7 +7,7 @@ const EDGE := [Color("#958070"),Color("#a5a096"),Color("#8b6b60")]
 const BOLTS := [Vector2(-13,-9),Vector2(14,-9),Vector2(-13,9),Vector2(14,9)]
 const TEETH := [Vector2(-8,-3),Vector2(8,-3),Vector2(-8,8),Vector2(8,8)]
 
-static func draw(canvas: CanvasItem, center: Vector2, floor: int, signal_state: Dictionary) -> void:
+static func draw(canvas: CanvasItem, center: Vector2, floor: int, signal_state: Dictionary, is_vent := false) -> void:
 	var phase: String = signal_state.phase
 	var radius := float(signal_state.radius)
 	var progress := clampf(float(signal_state.progress),0.0,1.0)
@@ -38,6 +38,7 @@ static func draw(canvas: CanvasItem, center: Vector2, floor: int, signal_state: 
 	for bolt in BOLTS:
 		canvas.draw_circle(center+bolt,2.4,dark,true,-1.0,true)
 		canvas.draw_circle(center+bolt-Vector2(0.4,0.4),0.85,edge,true,-1.0,true)
+	if is_vent: return
 	for tooth in TEETH:
 		var root: Vector2 = center+tooth
 		canvas.draw_line(root-Vector2(3,0),root+Vector2(3,0),dark,2.3,true)
@@ -47,3 +48,21 @@ static func draw(canvas: CanvasItem, center: Vector2, floor: int, signal_state: 
 			canvas.draw_line(root+Vector2(-4,1),tip,Color("#edd3ac"),1.1,true)
 		elif warning:
 			canvas.draw_line(root-Vector2(2,0),root+Vector2(2,0),Color(amber,0.4+progress*0.52),1.4,true)
+
+
+static func draw_ash_vent(canvas: CanvasItem, center: Vector2, signal_state: Dictionary) -> void:
+	draw(canvas,center,3,signal_state,true)
+	var phase := str(signal_state.phase)
+	# The hot disc above is authoritative; the grille and steam stay within it.
+	var p := clampf(float(signal_state.progress),0.0,1.0)
+	var accent := Color("#817471")
+	if phase=="warning": accent=Color("#dfad7e")
+	if phase=="active": accent=Color("#efb381")
+	for x in [-8.0,0.0,8.0]:
+		canvas.draw_line(center+Vector2(x,-8),center+Vector2(x+2,8),Color("#211817"),3.8,true)
+		canvas.draw_line(center+Vector2(x-1,-7),center+Vector2(x+1,7),accent,1.05,true)
+	if phase=="active":
+		for i in 5:
+			var rise := fposmod(p*1.4+float(i)*0.21,1.0)
+			var at := center+Vector2(float(i-2)*4.0+(rise-0.5)*7.0,-4.0-rise*23.0)
+			canvas.draw_circle(at,3.6+rise*1.9,Color(0.84,0.67,0.54,0.58*(1.0-rise)),true,-1.0,true)

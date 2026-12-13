@@ -64,6 +64,7 @@ const TRAP_CYCLE:f32=2.2;
 const TRAP_WARNING:f32=0.9;
 const TRAP_ACTIVE:f32=1.3;
 const TRAP_RADIUS:f32=30.;
+const ASH_VENT_SPACING:f32=TRAP_CYCLE*0.5;
 
 #[derive(Serialize,PartialEq)]
 #[serde(rename_all="snake_case")]
@@ -280,6 +281,7 @@ pub struct Game {
     pub move_aim:V,
     pub arena_lanes:Vec<ArenaRect>,pub arena_strike:Option<ArenaStrike>,
     #[serde(skip)] arena_turn:u32,
+    #[serde(skip)] ash_vent_origin:Option<f32>,
     #[serde(skip)] ember_trial:EmberTrial,
     #[serde(skip)] ember_brew_prize:bool,
     #[serde(skip)] hearth_standoff:bool,
@@ -295,7 +297,7 @@ impl Default for Game {
             message:"Под деревней горит окно. Enter — спуститься.".into(),next_enemy_id:0,
             aim:V::new(1.,0.),swing:0.,boost:0.,dash:0.,name_fate:"found",book_open:false,darya_gave_brew:false,seed_text:String::new(),merchant_cost:8,
             attacking:false,attack_phase:0.,attack_aim:V::new(1.,0.),strike_origin:V::default(),strike_aim:V::new(1.,0.),release_id:0,pending_attack:false,move_aim:V::new(1.,0.),
-            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0,ember_trial:EmberTrial::Waiting,ember_brew_prize:false,hearth_standoff:true}
+            seed:0,rng:Rng(0),memories:vec![],door_delay:0.,arena_lanes:vec![],arena_strike:None,arena_turn:0,ash_vent_origin:None,ember_trial:EmberTrial::Waiting,ember_brew_prize:false,hearth_standoff:true}
     }
 }
 impl Game {
@@ -357,6 +359,8 @@ impl Game {
         let salt_entry = self.floor==2&&id==0&&kind==dungeon::COMBAT;
         let salt_room = SaltRoom::for_room(self.floor,id,&self.map[id]);
         let ash_entry = self.floor==3&&id==0&&kind==dungeon::COMBAT;
+        let ash_vents = self.floor==3&&id>0&&id%3==2&&kind==dungeon::COMBAT;
+        self.ash_vent_origin=ash_vents.then_some(self.time);
         let final_arena=kind==BOSS&&self.floor==3;
         self.arena_lanes=if final_arena {ARENA_LANES.to_vec()}else{vec![]};
         self.arena_strike=None;self.arena_turn=0;
@@ -370,6 +374,7 @@ impl Game {
             BOSS if final_arena=>"Печь на ногах. Светлые соляные дорожки не трескаются.",
             BOSS=>"Страж этажа.",
             _ if self.map[id].cleared=>"Зачищено. Пройди через открытую дверь.",
+            _ if ash_vents => "Дымовой зал. Выбросы по очереди. Середина свободна.",
             _ if ash_entry => "Печной лаз. Стрелки слева, ближние справа. У входа есть укрытие.",
             _ if salt_entry => "Развеска. Весовщицы бьют с двух сторон. Ящики прикроют от выстрела.",
             _ if detour==Some("canopy") => "Соляной навес. Стрелки держат правый край.",
@@ -424,7 +429,8 @@ impl Game {
                   else {V::new(165.+i as f32*630.,200.+jitter*160.)};
             self.crates.push(CrateObj{p,hp:18.});
         }
-        if !final_arena&&!(self.floor==2&&kind==BOSS)&&(id%3==2||kind==BOSS) {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
+        if ash_vents {self.traps=vec![V::new(335.,270.),V::new(625.,395.)];}
+        else if !final_arena&&!(self.floor==2&&kind==BOSS)&&(id%3==2||kind==BOSS) {self.traps=vec![V::new(330.,330.),V::new(630.,330.)];}
     }
     fn finish(&mut self,win:bool) {
         self.arena_strike=None;
@@ -459,8 +465,17 @@ impl Game {
         }
         false
     }
+    fn trap_signal_at(&self,index:usize)->FloorTrapSignal {
+        let t=self.ash_vent_origin.map_or(self.time,|start|
+            (self.time-start-index as f32*ASH_VENT_SPACING).max(0.));
+        FloorTrapSignal::at(t)
+    }
     pub fn floor_trap(&self)->Option<FloorTrapSignal> {
-        (!self.traps.is_empty()).then(||FloorTrapSignal::at(self.time))
+        (!self.traps.is_empty()).then(||self.trap_signal_at(0))
+    }
+    pub fn ash_vents(&self)->Option<[FloorTrapSignal;2]> {
+        (self.ash_vent_origin.is_some()&&self.traps.len()==2)
+            .then(||[self.trap_signal_at(0),self.trap_signal_at(1)])
     }
     fn cancel_attack(&mut self) {
         self.attack=0.;self.swing=0.;self.attacking=false;self.pending_attack=false;self.attack_phase=0.;
@@ -1030,8 +1045,9 @@ impl Game {
         let destroyed:Vec<V>=self.crates.iter().filter(|c|c.hp<=0.).map(|c|c.p).collect();
         self.crates.retain(|c|c.hp>0.);
         for p in destroyed {self.drop_item(0,p,1,None);}
-        if let Some(trap)=self.floor_trap() {
-            if trap.phase==FloorTrapPhase::Active&&self.traps.iter().any(|t|t.sub(self.player).len()<trap.radius) {take_hit(7.,DamageCause::FloorTrap);}
+        if self.traps.iter().enumerate().any(|(i,t)|t.sub(self.player).len()<TRAP_RADIUS&&
+            self.trap_signal_at(i).phase==FloorTrapPhase::Active) {
+            take_hit(7.,DamageCause::FloorTrap);
         }
         if hurt>0.&&self.invuln<=0. {
             self.hp-=hurt.min(12.);self.invuln=1.0;
@@ -2938,6 +2954,44 @@ mod floor_trap_tests {
         assert_eq!(phase(&g)["phase"],"idle");
         g.traps.clear();
         assert!(phase(&g).is_null());
+    }
+
+    #[test]
+    fn ash_vents_start_quiet_then_warn_and_strike_separately() {
+        let mut g=Game::default();
+        let (seed,room)= (0..128).find_map(|seed| dungeon::generate(seed,3).iter().enumerate()
+            .find(|(id,r)| id%3==2 && r.kind==dungeon::COMBAT).map(|(id,_)|(seed,id))).unwrap();
+        g.command(&format!("start:{seed:X}"));g.floor=3;g.new_floor();
+        g.time=37.05;
+        let at=V::new(480.,485.);
+        g.enter(room,at);
+        assert!(g.message.starts_with("Дымовой зал."),"ordinary ash traps need a distinct encounter");
+        assert_eq!(g.traps.len(),2);
+        assert!(g.traps.iter().all(|&p| (p.x-480.).abs()>60. &&
+            ROOM_ARRIVALS.iter().all(|&a|p.sub(a).len()>85.)));
+        let origin=g.time;
+        let get=|game:&Game,idx:usize| serde_json::to_value(crate::make_snapshot(game)).unwrap()["ash_vents"][idx]["phase"].clone();
+        assert_eq!(get(&g,0),"idle");assert_eq!(get(&g,1),"idle");
+        g.time=origin+1.1;
+        assert_eq!(get(&g,0),"warning");assert_eq!(get(&g,1),"idle");
+        g.time=origin+1.45;
+        assert_eq!(get(&g,0),"active");assert_eq!(get(&g,1),"idle");
+        for i in 0..2 {
+            g.time=origin+if i==0 {1.1}else{2.25};
+            assert_eq!(get(&g,i),"warning");g.player=g.traps[i];g.invuln=0.;
+            let hp=g.hp;g.step(0.01,0.,0.,0.,0.,false);assert_eq!(g.hp,hp);
+            g.time=origin+if i==0 {1.47}else{2.6};
+            let other=1-i;
+            assert_eq!(get(&g,i),"active");assert_ne!(get(&g,other),"active");
+            g.player=g.traps[other];g.step(0.01,0.,0.,0.,0.,false);assert_eq!(g.hp,hp);
+            g.player=g.traps[i];g.step(0.01,0.,0.,0.,0.,false);assert_eq!(g.hp,hp-7.);
+        }
+        for tick in 0..360 {
+            g.time=origin+tick as f32/60.;
+            assert!(!(get(&g,0)=="active" && get(&g,1)=="active"));
+        }
+        g.save_room();g.enter(room,at);
+        assert_eq!(get(&g,0),"idle");assert_eq!(get(&g,1),"idle");
     }
 
     #[test]

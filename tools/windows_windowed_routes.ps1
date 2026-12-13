@@ -77,13 +77,17 @@ foreach ($case in @(
     if ($trace -notmatch 'ASH_ENTRY_OK' -or $trace -notmatch 'ASH_ENTRY_RESULT') {
         throw "Missing first Underfloor fight check: $fate"
     }
+    if ($trace -notmatch "ASH_VENT_BOTH_OK: $fate saw each warning and each alternating release") {
+        throw "The exported game did not render two staggered vent phases: $fate"
+    }
+    Write-Output "WIN_ASH_VENTS_OK: $fate saw both independent warnings and discharges"
     if ($trace -notmatch 'ASH_VISTA_LIVE_OK') { throw "Missing Underfloor exterior on real entry: $fate" }
     Write-Output "WIN_ASH_VISTA_OK: $fate entered the new foundation exterior in a native window"
     Write-Output "WIN_ASH_ENTRY_OK: $fate cleared shooter cover and melee flank in the exported game"
     Write-Output "WIN_SALT_ENTRY_OK: $fate cleared the new salt formation in the exported game"
     Write-Output "WIN_STEPS_OK: $fate real movement emitted all three floor materials"
     Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
-    foreach ($tag in 'salt-formation-assay','salt-formation-drying','ash-entry','ash-entry-cleared','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-bell-warning","1A-$fate-bell-impact","1A-$fate-victory") {
+    foreach ($tag in 'salt-formation-assay','salt-formation-drying','ash-vent-1','ash-vent-2','ash-entry','ash-entry-cleared','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-bell-warning","1A-$fate-bell-impact","1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
         try {
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}
