@@ -262,11 +262,12 @@ try {
     Write-Output 'WIN_WINDOW_STAGE: ferry boat visible below the opening rail'
     $ring=Count-Cue '06-wait' $true
     if ($ring -lt 60) { throw "Hearth protection cue is not visible ($ring pixels)" }
-    Send-Key 0x42 # B
+    Send-Click 480 508 # world label at the safe hearth
     Save-Frame '07-name-book'
     Assert-Color '07-name-book' 806 228 @(21,33,38)
     Assert-Color '07-name-book' 608 306 @(23,35,39)
     Assert-Color '07-name-book' 608 379 @(23,35,39)
+    Write-Output 'WIN_HEARTH_CLICK_OK: real mouse opens the world label without firing'
     Write-Output 'WIN_NAME_ROUTE_PREVIEW_OK: both live Book choices show the route preview'
     Send-Key 0x1b
     Save-Frame '08-book-closed'

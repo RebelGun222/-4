@@ -14,14 +14,17 @@ func key(scene, code: Key) -> void:
 	event.pressed = true
 	scene._unhandled_key_input(event)
 
-func click(scene, local: Vector2) -> void:
+func pointer(scene, local: Vector2, pressed: bool, double_click := false) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.position = scene.get_global_transform_with_canvas() * local
-	event.pressed = true
+	event.pressed = pressed
+	event.double_click = double_click
 	scene._input(event)
-	event.pressed = false
-	scene._input(event)
+
+func click(scene, local: Vector2) -> void:
+	pointer(scene,local,true)
+	pointer(scene,local,false)
 
 func check(ok: bool, label: String) -> bool:
 	if not ok:
@@ -112,6 +115,27 @@ func run() -> void:
 	if not check(scene.debug_hitboxes, "F2 restores debug information"):
 		return
 	key(scene, KEY_F2)
+	var tag := Vector2(480,456)
+	pointer(scene,tag,true)
+	scene._physics_process(1.0/60.0)
+	if not check(not scene.state.book_open and not scene.state.attacking and scene.state.hearth_shelter!=null, "Pressing the hearth label must not start combat or open before release"): return
+	pointer(scene,tag,false)
+	if not check(scene.state.book_open and scene.state.hearth_shelter!=null, "Releasing at the hearth label must open the Book"): return
+	pointer(scene,tag,true,true)
+	pointer(scene,tag,false)
+	if not check(scene.state.book_open and scene.state.name_fate=="found", "A double click must not press the popup's defer button"): return
+	key(scene,KEY_ESCAPE)
+	pointer(scene,tag,true)
+	pointer(scene,tag+Vector2(149,0),false)
+	scene._physics_process(1.0/60.0)
+	if not check(not scene.state.book_open and not scene.state.attacking and scene.state.hearth_shelter!=null, "Dragging off the label cancels without an attack"): return
+	pointer(scene,tag,true)
+	key(scene,KEY_ESCAPE)
+	pointer(scene,tag,false)
+	key(scene,KEY_ESCAPE)
+	if not check(not scene.paused and not scene.state.book_open and scene.state.hearth_shelter!=null, "Pause cancels pending world action"): return
+	if not check("WASD" in scene.hearth_shelter_note() and "J" in scene.hearth_shelter_note(), "New players need to see movement and the keyboard attack before combat"): return
+
 	key(scene, KEY_B)
 	if not check(scene.state.book_open and scene.opening_prompt() == "", "Book opens and hides world prompt"):
 		return
@@ -138,5 +162,17 @@ func run() -> void:
 	click(mouse_scene,button.get_center())
 	if not check(mouse_scene.state.mode == "run" and not mouse_scene.fire_pending, "Start button must start without attacking"):
 		return
-	print("Opening: safe wait, name book, visible light, real attack and both start controls passed")
+	mouse_scene.set_physics_process(false)
+	click(mouse_scene,Vector2(480,225))
+	mouse_scene._physics_process(1.0/60.0)
+	if not check(mouse_scene.state.hearth_shelter==null and mouse_scene.state.near_name and mouse_scene.state.attacking, "Attack outside the label must end the shelter"): return
+	click(mouse_scene,tag)
+	if not check(not mouse_scene.state.book_open and mouse_scene.fire_pending, "During combat every click in the arena must stay an attack"): return
+	key(mouse_scene,KEY_B)
+	if not check(mouse_scene.state.book_open and not mouse_scene.fire_pending, "B is still available in combat beside the sheet"): return
+
+	mouse_scene.queue_free()
+	await process_frame
+	await create_timer(0.12).timeout
+	print("Opening: safe wait, clickable name book, cancelled gestures, visible light, real attack and both start controls passed")
 	quit(0)

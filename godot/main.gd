@@ -104,6 +104,9 @@ var map_code_panel: Control
 var map_code_field: LineEdit
 var map_code_error: Label
 const NAME_HEARTH := Vector2(480,400)
+const HEARTH_LABEL := Rect2(365,440,230,33)
+var hearth_press := false
+var book_opened_by_pointer := false
 const BOOK_PANEL := Rect2(126,113,708,390)
 const BOOK_BURN := Rect2(150,241,660,62)
 const BOOK_RETURN := Rect2(150,314,660,83)
@@ -236,7 +239,10 @@ func refresh() -> void:
 	if state.get("forge_speaker") != forge_reply_speaker or state.get("message") != forge_reply_message or state.get("floor")!=previous.get("floor") or state.get("room")!=previous.get("room"):
 		forge_reply_speaker=""
 		forge_reply_message=""
-	if not state.get("book_open"): book_press=""
+	if not state.get("book_open"):
+		book_press=""
+		book_opened_by_pointer=false
+	if hearth_press and not hearth_action_available(): hearth_press=false
 	if kiln_ledger_open and not kiln_ledger_near(): kiln_ledger_open=false
 	if state.get("mode")!="run": book_click_rect=Rect2()
 	if state.get("mode")!="run":
@@ -433,6 +439,7 @@ func read_movement() -> Vector2:
 func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
+	hearth_press=false
 	clear_keyboard_attack()
 	pause_pressed=PAUSE_NO_BUTTON
 	pause_selection=PauseAction.RESUME
@@ -489,6 +496,7 @@ func open_floor_chart() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		hearth_press=false
 		pause_pressed=PAUSE_NO_BUTTON
 		clear_keyboard_attack()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and floor_chart_open:
@@ -633,6 +641,16 @@ func book_action_at(point: Vector2) -> String:
 	if BOOK_DEFER.has_point(point): return "close_book"
 	return ""
 
+func open_name_book(from_pointer: bool) -> void:
+	hearth_press=false
+	clear_keyboard_attack()
+	fire_pending=false
+	suppress_fire=Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	book_click_rect=Rect2()
+	book_opened_by_pointer=from_pointer
+	core.command("book")
+	refresh()
+
 func apply_book_action(action: String) -> void:
 	clear_keyboard_attack()
 	core.command(action)
@@ -677,6 +695,7 @@ func clear_keyboard_attack() -> void:
 func _input(event: InputEvent) -> void:
 	if core == null: return
 	if event is InputEventKey and event.physical_keycode==KEY_F11:
+		hearth_press=false
 		clear_keyboard_attack()
 		pause_pressed=PAUSE_NO_BUTTON
 		if event.pressed and not event.echo: toggle_display_choice()
@@ -700,7 +719,10 @@ func _input(event: InputEvent) -> void:
 	if state.get("book_open"):
 		suppress_fire=event.pressed
 		var action := book_action_at(mouse)
-		if event.pressed:
+		if event.pressed and event.double_click and book_opened_by_pointer and HEARTH_LABEL.has_point(mouse):
+			# The world label overlaps the popup's postpone button.
+			book_press=""
+		elif event.pressed:
 			book_press=action
 		elif not action.is_empty() and action==book_press:
 			match action:
@@ -716,6 +738,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event.pressed:
 		suppress_fire=false
+		var clicked_hearth := hearth_press and HEARTH_LABEL.has_point(mouse) and hearth_action_available()
+		hearth_press=false
+		if clicked_hearth:
+			open_name_book(true)
+			get_viewport().set_input_as_handled()
 		return
 	var trailing_click: bool = event.double_click and book_click_rect.has_point(mouse)
 	book_click_rect=Rect2()
@@ -732,6 +759,11 @@ func _input(event: InputEvent) -> void:
 		elif menu_action_rect().has_point(mouse):
 			core.command("start" if state.get("mode")=="hub" else "hub")
 			refresh()
+		suppress_fire=true
+		get_viewport().set_input_as_handled()
+	elif hearth_action_available() and HEARTH_LABEL.has_point(mouse):
+		hearth_press=true
+		fire_pending=false
 		suppress_fire=true
 		get_viewport().set_input_as_handled()
 	elif MINIMAP_PANEL.has_point(mouse):
@@ -783,11 +815,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not paused and event.physical_keycode==KEY_B and state.get("near_name"):
-		clear_keyboard_attack()
-		fire_pending=false
-		book_click_rect=Rect2()
-		core.command("book")
-		refresh()
+		open_name_book(false)
 		return
 	if floor_chart_open:
 		if event.physical_keycode in [KEY_TAB,KEY_ESCAPE]: toggle_pause()
@@ -2128,7 +2156,7 @@ func hearth_shelter_note() -> String:
 	match str(state.get("name_fate","found")):
 		"burn": return "Имя сожжено: +20% урона. После боя — соляной обход сверху."
 		"return": return "Имя возвращено. После боя — короткий настил справа."
-	return "У очага тихо. B · прочитать лист. Выйди из света или ударь, когда будешь готов."
+	return "У очага безопасно. B · лист. WASD · выйти из света. ЛКМ / J · удар."
 
 func update_first_combat_tip() -> void:
 	if not is_watchhouse() or paused or state.get("book_open",false) or state.get("hearth_shelter")!=null or bool(room_data().get("cleared",true)) or clock<cover_hint_until:
@@ -2348,7 +2376,10 @@ func draw_hud() -> void:
 		if not note.is_empty():
 			txt(note,Vector2(32,606),18,PALE)
 	if is_watchhouse():
-		txt("WASD · идти      ЛКМ / J · удар      Space · рывок      Esc · пауза",Vector2(32,635),14,Color("#b2a292"))
+		var controls := "WASD · идти      ЛКМ / J · удар      Space · рывок      Esc · пауза"
+		if state.get("hearth_shelter")!=null and state.get("name_fate")=="found":
+			controls = "Space · рывок      Tab · карта      Esc · пауза"
+		txt(controls,Vector2(32,635),14,Color("#b2a292"))
 
 func menu_action_rect() -> Rect2:
 	match state.get("mode"):
@@ -2384,11 +2415,15 @@ func draw_hub() -> void:
 		txt("Код карты",Vector2(311,248),29,PALE)
 		txt("Та же карта, новая попытка.",Vector2(311,280),17,Color("#b5c2b9"))
 
+func hearth_action_available() -> bool:
+	return is_watchhouse() and not paused and not state.get("book_open",false) and state.get("near_name",false) and (state.get("hearth_shelter")!=null or bool(room_data().get("cleared",false)))
+
 func opening_prompt() -> String:
 	if not is_watchhouse():
 		return ""
 	if state.get("name_fate") != "found" or state.get("book_open",false) or paused:
 		return ""
+	if hearth_action_available(): return "B / ЛКМ  ·  Прочитать лист"
 	if state.get("near_name",false): return "B  ·  Прочитать лист"
 	if state.get("hearth_shelter") != null or bool(room_data().get("cleared",false)):
 		return "Лист у очага"
@@ -2422,11 +2457,13 @@ func draw_opening_marker() -> void:
 	var anchor := NAME_HEARTH+Vector2(0,48)
 	draw_arc(NAME_HEARTH+Vector2(0,7),32,0,TAU,32,Color(0.87,0.60,0.29,0.53),2.0,true)
 	draw_colored_polygon(PackedVector2Array([anchor+Vector2(0,-29),anchor+Vector2(7,-21),anchor+Vector2(0,-13),anchor+Vector2(-7,-21)]),GOLD)
-	var rect := Rect2(anchor+Vector2(-115,-8),Vector2(230,33))
-	draw_rect(rect,Color(0.09,0.07,0.08,0.96))
-	draw_rect(rect,GOLD,false,1)
+	var clickable := hearth_action_available()
+	var hovered := clickable and HEARTH_LABEL.has_point(get_local_mouse_position())
+	var fill := Color("#291f19") if hearth_press and hovered else (Color("#493623") if hovered else Color("#171214"))
+	draw_rect(HEARTH_LABEL,fill)
+	draw_rect(HEARTH_LABEL,GOLD if clickable else Color("#8e7764"),false,1)
 	var width := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
-	txt(caption,anchor+Vector2(-width*0.5,15),17,PALE)
+	txt(caption,anchor+Vector2(-width*0.5,15),17,GOLD if hovered else PALE)
 
 func draw_hostile_markers() -> void:
 	for shot in state.shots:
