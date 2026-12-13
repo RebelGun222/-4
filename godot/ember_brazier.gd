@@ -15,44 +15,46 @@ static func caption(offer: Dictionary) -> String:
 			return "Жаровня горит. Одолей обоих, чтобы открыть двери. Награда: "+prize+"."
 		_: return "Жаровня погасла. Испытание завершено."
 
-static func draw_bowl(canvas: CanvasItem, feet: Vector2, status: String, t: float) -> void:
-	var hot := status == "fighting"
-	var live := status != "done"
-	var rim := feet-Vector2(0,30)
-	var glow := Color(0.95,0.47,0.20,0.048 if hot else 0.013)
-	if live:
-		for i in range(6):
-			canvas.draw_circle(rim,58.0-float(i)*8.0,glow)
-	var shadow := PackedVector2Array()
-	for i in range(20):
-		var theta := TAU*i/20.0
-		shadow.append(feet+Vector2(cos(theta)*36.0,sin(theta)*9.0))
-	canvas.draw_colored_polygon(shadow,Color(0.025,0.023,0.032,0.65))
-	var foot_tint := Color("#423f3e")
-	for sign_value in [-1.0,1.0]:
-		var side := float(sign_value)
-		var base := feet+Vector2(side*23,0)
-		canvas.draw_line(base,feet+Vector2(side*13,-21),Color("#171a1c"),6.5,true)
-		canvas.draw_line(base-Vector2(side,1),feet+Vector2(side*13,-21),foot_tint,2.5,true)
-		canvas.draw_line(base-Vector2(side*4,0),base+Vector2(side*6,0),Color("#65584c"),2.0,true)
-	var bowl := PackedVector2Array([
-		rim+Vector2(-29,0),rim+Vector2(29,0),rim+Vector2(21,14),
-		rim+Vector2(10,19),rim+Vector2(-11,19),rim+Vector2(-22,13),
-	])
-	canvas.draw_colored_polygon(bowl,Color("#373639"))
-	canvas.draw_polyline(PackedVector2Array([bowl[1],bowl[2],bowl[3],bowl[4],bowl[5]]),Color("#67584f"),2.0,true)
-	var opening := PackedVector2Array()
-	for i in range(24):
+const COFFER: Texture2D = preload("res://assets/ash_coffer.webp")
+const BRAZIER: Texture2D = preload("res://assets/ash_brazier.webp")
+const COFFER_SIZE := Vector2(110,65)
+const BRAZIER_SIZE := Vector2(82,55)
+
+static func heat(status: String) -> float:
+	match status:
+		"waiting": return 0.23
+		"fighting": return 1.0
+	return 0.0
+
+static func draw_ground(canvas: CanvasItem, feet: Vector2, radius: Vector2, tint: Color) -> void:
+	var shape := PackedVector2Array()
+	for i in 24:
 		var theta := TAU*i/24.0
-		opening.append(rim+Vector2(cos(theta)*29.0,sin(theta)*8.0))
-	canvas.draw_colored_polygon(opening,Color("#211e22"))
-	opening.append(opening[0])
-	canvas.draw_polyline(opening,Color("#827361") if live else Color("#5d5a55"),2.0,true)
-	for i in range(12):
-		var center := rim+Vector2(float(i*17%44-22),float(i*11%9-4))
-		var color := Color("#dd7f43") if hot and i%3==0 else Color("#6e4b3d") if live else Color("#443e40")
-		canvas.draw_circle(center,1.9+0.35*float(i%3),color)
-	for i in range(8 if hot else 0):
-		var phase := fposmod(t*(0.79+0.06*float(i))+0.14*float(i),1.0)
+		shape.append(feet+Vector2(cos(theta),sin(theta))*radius)
+	canvas.draw_colored_polygon(shape,tint)
+
+static func draw_coffer(canvas: CanvasItem, feet: Vector2) -> void:
+	draw_ground(canvas,feet-Vector2(0,3),Vector2(56,10),Color(0.045,0.031,0.029,0.63))
+	canvas.draw_texture_rect(COFFER,Rect2(feet-Vector2(COFFER_SIZE.x*0.5,COFFER_SIZE.y),COFFER_SIZE),false)
+
+static func draw_bowl(canvas: CanvasItem, feet: Vector2, status: String, t: float) -> void:
+	var level := heat(status)
+	var rim := feet-Vector2(0,41)
+	var beat := 0.90+0.10*sin(t*7.3)+0.06*sin(t*11.7)
+	draw_ground(canvas,feet-Vector2(0,4),Vector2(43,10),Color(0.04,0.029,0.031,0.70))
+	if level>0.0:
+		for i in range(6):
+			draw_ground(canvas,feet,Vector2(64.0-i*8.0,21.0-i*2.5),Color(0.92,0.50,0.22,0.044*level*beat))
+	canvas.draw_texture_rect(BRAZIER,Rect2(feet-Vector2(BRAZIER_SIZE.x*0.5,BRAZIER_SIZE.y),BRAZIER_SIZE),false)
+	if level<=0.0: return
+	for i in range(4):
+		draw_ground(canvas,rim,Vector2(25.0-i*4.0,8.0-i*1.4),Color(0.92,0.46,0.18,0.14*level*beat))
+	for i in range(9 if status=="fighting" else 4):
+		var center := rim+Vector2(float(i*17%45-22),float(i*11%9-4))
+		var hot := (0.85+0.15*sin(t*8.0+i))*level
+		canvas.draw_circle(center,1.3+0.35*float(i%3),Color(1.0,0.62,0.29,0.85*hot))
+	if status!="fighting": return
+	for i in range(9):
+		var phase := fposmod(t*(0.74+0.06*float(i))+0.14*float(i),1.0)
 		var spark := rim+Vector2(float(i*17%33-16)+5.0*sin(phase*4.0+i),-phase*28.0)
-		canvas.draw_circle(spark,1.2,Color(0.95,0.65,0.29,(1.0-phase)*0.75))
+		canvas.draw_circle(spark,1.4,Color(0.95,0.68,0.36,(1.0-phase)*0.82))

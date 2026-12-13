@@ -1081,9 +1081,11 @@ func world_props() -> Array:
 	if room.is_empty(): return result
 	match int(room.kind):
 		1:
-			result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
 			var offer = state.get("ember_trial_offer")
-			if offer != null:
+			if offer == null:
+				result.append({"y":224.0,"type":"prop","name":"chest","p":Vector2(480,224),"size":Vector2(95,94)})
+			else:
+				result.append({"y":224.0,"type":"ash_coffer","p":Vector2(480,224)})
 				var feet := v(offer.p)
 				result.append({"y":feet.y,"type":"ember_brazier","p":feet,"status":offer.status})
 		2:
@@ -1746,6 +1748,7 @@ func draw_run() -> void:
 			"pickup": draw_pickup(actor.data)
 			"prop": prop_at_feet(str(actor.name),actor.p,actor.size)
 			"cache_slot": draw_cache_slot(actor.p,actor.choice)
+			"ash_coffer": EmberBrazier.draw_coffer(self,actor.p)
 			"ember_brazier":
 				EmberBrazier.draw_bowl(self,actor.p,str(actor.status),clock)
 				if actor.status == "waiting":

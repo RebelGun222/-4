@@ -552,6 +552,18 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				if trial == null:
 					push_error("Undercroft cache lacks the optional brazier")
 					return false
+				if not trial_started and trial.near:
+					var props: Array = scene.world_props()
+					var bins := props.filter(func(p): return p.type=="ash_coffer" and p.p==Vector2(480,224))
+					var fires := props.filter(func(p): return p.type=="ember_brazier" and p.p==scene.v(trial.p))
+					if bins.size()!=1 or fires.size()!=1:
+						push_error("Live Underfloor cache needs its own grounded coffer and heat-staged brazier")
+						return false
+					var level: Array = [scene.EmberBrazier.heat("done"),scene.EmberBrazier.heat("waiting"),scene.EmberBrazier.heat("fighting")]
+					if level[0]!=0.0 or level[1]<=0.0 or level[2]<=level[1]:
+						push_error("Brazier must be unlit after payout and brightest while fighting")
+						return false
+					print("ASH_CACHE_ART_OK: both props at the existing anchors; three readable heat states")
 				if not trial_started:
 					goal = scene.v(trial.p)
 					if trial.near:
