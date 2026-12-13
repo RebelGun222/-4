@@ -157,6 +157,7 @@ jobs:
             desktop-routes/*/exit-*.png
             desktop-routes/*/1A-*-victory.png
             desktop-routes/*/hud-*.png
+            desktop-routes/*/workroom-*.png
             desktop-routes/*/game.log
           if-no-files-found: warn
 

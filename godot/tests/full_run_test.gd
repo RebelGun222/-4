@@ -211,6 +211,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var trial_won := false
 	var fork_warning := false
 	var fork_impact := false
+	var workroom_visits := {}
 
 	for tick in TICK_LIMIT:
 		var s: Dictionary = scene.state
@@ -304,6 +305,14 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			visited_room = current
 			visited_floor = floor_number
 			print("%s %s F%d R%d kind=%d HP=%d loot=%d T%d" % [seed,label,floor_number,current,room.kind,s.hp,s.loot,s.weapon.tier])
+		if floor_number==1 and int(room.kind) in [1,2] and not workroom_visits.has(room.kind):
+			var want: String = "store" if room.kind==1 else "forge"
+			if scene.upper_deck_role()!=want:
+				push_error("Entering a first-floor workroom selected the wrong deck")
+				return false
+			workroom_visits[room.kind]=true
+			if capture_dir!="" and not await capture(capture_dir.path_join("workroom-"+want+".png")): return false
+			print("WORKROOM_OK: ",want," floor material on the ordinary route")
 		if scene.darya_is_present() != (floor_number == 1 and int(room.kind) == 2 and route == 2):
 			push_error("Darya appeared outside the returned-name forge")
 			return false

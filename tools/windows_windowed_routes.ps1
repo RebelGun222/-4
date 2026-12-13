@@ -42,7 +42,11 @@ foreach ($case in @(@{Fate='burn'; Route='1'},@{Fate='return'; Route='2'},@{Fate
     if ($fate -eq 'return' -and ($trace -notmatch 'COMBAT_HUD_OK: Darya' -or $trace -notmatch 'COMBAT_HUD_OK: Q keeps')) {
         throw "Darya's reward and the consumed-brew timer were not verified in the exported game"
     }
-    foreach ($tag in 'exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
+    if ($trace -notmatch 'WORKROOM_OK: forge' -or $trace -notmatch 'WORKROOM_OK: store') {
+        throw "Workroom textures were not selected on the ordinary route: $fate"
+    }
+    Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
+    foreach ($tag in 'workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
         try {
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}

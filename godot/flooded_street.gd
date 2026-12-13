@@ -8,6 +8,8 @@ const JUNCTION: Texture2D = preload("res://assets/flooded_junction.webp")
 const SLUICE: Texture2D = preload("res://assets/sluice_gate.webp")
 const SLUICE_BOUNDS := Rect2(0,-30,960,138)
 const DECK: Texture2D = preload("res://assets/flooded_deck.webp")
+const FORGE_OAK: Texture2D = preload("res://assets/forge_oak_deck.webp")
+const SALT_STORE: Texture2D = preload("res://assets/salt_store_deck.webp")
 const SALT_DECK: Texture2D = preload("res://assets/detour_salt_deck.webp")
 const WET_DECK: Texture2D = preload("res://assets/detour_wet_deck.webp")
 const FORGE: Texture2D = preload("res://assets/flooded_forge.webp")
@@ -116,6 +118,8 @@ static func deck_texture(role: String) -> Texture2D:
 	match role:
 		"canopy": return SALT_DECK
 		"yard": return WET_DECK
+		"forge": return FORGE_OAK
+		"store": return SALT_STORE
 	return DECK
 
 static func deck(canvas: CanvasItem, finish: Color, window_reflection: bool = true, role: String = "") -> void:

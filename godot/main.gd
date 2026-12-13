@@ -896,13 +896,13 @@ func flooded_forge_anchor() -> Variant:
 func draw_floor() -> void:
 	var floor_number: int = clampi(int(state.get("floor",1)),1,3)
 	var forge: Variant = flooded_forge_anchor()
-	var deck_role := detour_deck_role()
+	var deck_role := upper_deck_role()
 	draw_rect(Rect2(38,108,884,450),Color("#25232c"))
 	if uses_flooded_art():
-		var kind: int = int(room_data().get("kind",0))
 		var tone := Color("#d0d5d4")
 		if is_watchhouse(): tone = Color.WHITE
-		elif kind==2: tone = Color("#d6c6b5")
+		elif deck_role=="forge": tone=Color("#f1e6d1")
+		elif deck_role=="store": tone=Color("#cfd9d6")
 		var vista := detour_vista()
 		var sluice := not sluice_vista().is_empty()
 		if deck_role=="canopy": tone=Color("#9aa7b0")
@@ -917,7 +917,7 @@ func draw_floor() -> void:
 	draw_rect(Rect2(38,108,884,450),Color(0.07,0.05,0.11,0.10))
 	if forge != null:
 		FloodedStreet.forge_reflection(self,forge,float(state.get("time",0.0)))
-	elif floor_number==1 and deck_role.is_empty():
+	elif floor_number==1 and detour_deck_role().is_empty():
 		prop("skull",Vector2(870,497),Vector2(36,36))
 		prop("foliage",Vector2(99,179),Vector2(36,36))
 	elif floor_number==3:
@@ -1534,6 +1534,15 @@ func detour_deck_role() -> String:
 		return ""
 	var role := str(state.get("detour_room",""))
 	return role if role in ["canopy","yard"] else ""
+
+func upper_deck_role() -> String:
+	if state.get("mode")!="run" or int(state.get("floor",0))!=1: return ""
+	var detour := detour_deck_role()
+	if not detour.is_empty(): return detour
+	match int(room_data().get("kind",0)):
+		1: return "store"
+		2: return "forge"
+	return ""
 
 func detour_floor_dressing() -> Array:
 	match detour_deck_role():

@@ -67,6 +67,41 @@ func verify_deep_dressing(scene, initial: Dictionary) -> bool:
 	print("Each deep role has distinct perimeter dressing; combat alternates sides")
 	return true
 
+func verify_workroom_materials(scene) -> bool:
+	if not check(scene.has_method("upper_deck_role"),"Living workrooms need their own deck materials"): return false
+	var claims := {"forge":"forge_oak_deck.webp","store":"salt_store_deck.webp"}
+	for seed in ["1A","AB","131","DEAD"]:
+		scene.core.command("start:"+seed)
+		scene.refresh()
+		var baseline: Dictionary = scene.state.duplicate(true)
+		var snapshot: String = scene.core.snapshot()
+		var seen := {}
+		for idx in baseline.map.size():
+			scene.state = baseline.duplicate(true)
+			scene.state.room = idx
+			var kind := int(baseline.map[idx].kind)
+			var role: String = scene.upper_deck_role()
+			if kind==1 or kind==2:
+				var expected := "store" if kind==1 else "forge"
+				var art: Texture2D = scene.FloodedStreet.deck_texture(role)
+				if not check(role==expected and art.resource_path.ends_with(claims[expected]) and art.get_width()>=1024 and art.get_height()>=512,"Forge/store role or material is wrong"): return false
+				seen[role]=true
+			else:
+				if not check(role not in claims,"Workroom art must not appear on ordinary decks or the boss"): return false
+			scene.state.floor=2
+			if not check(scene.upper_deck_role().is_empty(),"Workroom art must not leak past floor one"): return false
+		if not check(seen.size()==2 and scene.core.snapshot()==snapshot,"Both workrooms must be reachable on the same unmodified map"): return false
+		for role in ["canopy","yard"]:
+			scene.state=baseline.duplicate(true)
+			scene.state.detour_room=role
+			if not check(scene.upper_deck_role()==role,"A real detour keeps its existing deck identity"): return false
+		scene.core.command("hub")
+		scene.refresh()
+	scene.core.command("start:1A")
+	scene.refresh()
+	print("Workroom materials: forge and salt store distinct on four seeds; detours and lower floors unaffected.")
+	return true
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
@@ -77,6 +112,7 @@ func run() -> void:
 	scene.refresh()
 	if not check(scene.has_method("floor_visual_id"), "Every run floor needs its own visual profile"):
 		return
+	if not verify_workroom_materials(scene): return
 	var initial: Dictionary = scene.state.duplicate(true)
 	if not await verify_deep_dressing(scene,initial): return
 	if not check(scene.has_method("sluice_vista"),"Sluice Guard needs a unique backdrop"): return
