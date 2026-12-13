@@ -243,16 +243,33 @@ static func forge_bench(canvas: CanvasItem, feet: Vector2, clock: float) -> void
 		var drift := Vector2(sin(life*7.0+float(j))*8.0,-life*25.0)
 		canvas.draw_circle(coals+drift,1.25,Color(1.0,0.60,0.24,sin(life*PI)*0.63))
 
-static func title_backdrop(canvas: CanvasItem) -> void:
+static func title_backdrop(canvas: CanvasItem, margin: float = 0.0) -> void:
 	# Cover without distorting the source or painting UI into the image.
 	var size := TITLE.get_size()
 	var factor := maxf(960.0/size.x,704.0/size.y)
 	var scaled := size*factor
-	canvas.draw_texture_rect(TITLE,Rect2(Vector2(960.0-scaled.x,-8.0),scaled),false)
-	for j in range(24):
-		var alpha := 0.93*pow(1.0-float(j)/24.0,1.22)
-		canvas.draw_rect(Rect2(float(j)*23.0,0,23,704),Color(0.022,0.058,0.073,alpha))
-	canvas.draw_rect(Rect2(0,560,960,144),Color(0.015,0.047,0.06,0.61))
+	if margin>=1.0:
+		var width := 960.0+2.0*margin
+		var cover := maxf(width/size.x,704.0/size.y)*size
+		canvas.draw_texture_rect(TITLE,Rect2(Vector2((960.0-cover.x)*0.5,-32.0+(704.0-cover.y)*0.5),cover),false)
+		canvas.draw_rect(Rect2(-margin,-32,width,704),Color(0.022,0.058,0.073,0.14))
+	else:
+		canvas.draw_texture_rect(TITLE,Rect2(Vector2(960.0-scaled.x,-8.0),scaled),false)
+	if margin>=1.0:
+		# Begin the text shade outside the old frame so there is no vertical cut.
+		var shade := Color("#061016")
+		canvas.draw_polygon(PackedVector2Array([Vector2(-margin,-32),Vector2(610,-32),
+			Vector2(610,672),Vector2(-margin,672)]),
+			PackedColorArray([Color(shade,0.91),Color(shade,0.0),Color(shade,0.0),Color(shade,0.91)]))
+		var foot := Color("#051016")
+		canvas.draw_polygon(PackedVector2Array([Vector2(-margin,543),Vector2(960.0+margin,543),
+			Vector2(960.0+margin,672),Vector2(-margin,672)]),
+			PackedColorArray([Color(foot,0.0),Color(foot,0.0),Color(foot,0.79),Color(foot,0.79)]))
+	else:
+		for j in range(24):
+			var alpha := 0.93*pow(1.0-float(j)/24.0,1.22)
+			canvas.draw_rect(Rect2(float(j)*23.0,0,23,704),Color(0.022,0.058,0.073,alpha))
+		canvas.draw_rect(Rect2(0,560,960,144),Color(0.015,0.047,0.06,0.61))
 
 static func draw_pier_bridge(canvas: CanvasItem, bridge: Dictionary) -> void:
 	if bridge.is_empty(): return

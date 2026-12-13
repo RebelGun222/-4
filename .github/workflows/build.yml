@@ -148,6 +148,9 @@ jobs:
       - name: Verify three full paths through the exported game in Windows
         shell: pwsh
         run: ./tools/windows_windowed_routes.ps1 -GameDir extracted -OutputDir "desktop-routes" -ExpectedCommit $env:GITHUB_SHA
+      - name: Check wide and compact Windows layout
+        shell: pwsh
+        run: ./tools/windows_windowed_wide.ps1 -GameDir extracted -OutputDir "desktop-wide" -ExpectedCommit $env:GITHUB_SHA
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -163,6 +166,8 @@ jobs:
             desktop-routes/*/ash-entry*.png
             desktop-routes/*/furnace-escape-cue.png
             desktop-routes/*/ember-trial-*.png
+            desktop-wide/*.png
+            desktop-wide/game.log
             desktop-routes/cover/*.png
             desktop-routes/*/game.log
           if-no-files-found: warn

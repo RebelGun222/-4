@@ -27,6 +27,7 @@ const DEEP_FOES := ["salt_breaker","salt_weigher","kiln_hound","ash_mourner"]
 const CoverWear = preload("res://cover_wear.gd")
 const PierSupplies = preload("res://pier_supplies.gd")
 const FloodedStreet = preload("res://flooded_street.gd")
+const WideWorld = preload("res://wide_world.gd")
 const GOLD := Color("#d9ad64")
 const PALE := Color("#e8dac0")
 const RED := Color("#b9474b")
@@ -192,6 +193,9 @@ var window_return_mode := Window.MODE_WINDOWED
 
 func _ready() -> void:
 	get_window().title = "Подпечье"
+	get_window().content_scale_aspect=Window.CONTENT_SCALE_ASPECT_KEEP_HEIGHT
+	get_window().size_changed.connect(fit_world_width)
+	fit_world_width()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if not Art.validate():
 		get_tree().quit(1)
@@ -291,6 +295,11 @@ func refresh() -> void:
 		cfg.set_value("meta","bank",last_bank)
 		cfg.set_value("meta","rank",last_rank)
 		cfg.save(save_path)
+	queue_redraw()
+
+func fit_world_width() -> void:
+	var wide := maxf(0.0,(get_viewport_rect().size.x-WideWorld.W)*0.5)
+	position.x=wide
 	queue_redraw()
 
 func read_display_choice() -> bool:
@@ -772,6 +781,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT: return
 	var mouse := get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
+	if position.x>0.5 and (mouse.x<0.0 or mouse.x>=WideWorld.W):
+		fire_pending=false
+		suppress_fire=event.pressed
+		hearth_press=false
+		pause_pressed=PAUSE_NO_BUTTON
+		book_press=""
+		result_pressed=""
+		get_viewport().set_input_as_handled()
+		return
 	if state.get("book_open"):
 		suppress_fire=event.pressed
 		var action := book_action_at(mouse)
@@ -2569,7 +2587,7 @@ func menu_action_rect() -> Rect2:
 		_: return MENU_ACTION
 
 func draw_hub() -> void:
-	FloodedStreet.title_backdrop(self)
+	FloodedStreet.title_backdrop(self,position.x)
 	draw_line(Vector2(67,154),Vector2(142,154),GOLD,2)
 	txt("ПОДПЕЧЬЕ",Vector2(62,228),70,PALE)
 	txt("Под деревней горит окно.",Vector2(67,311),24,PALE)
@@ -2589,7 +2607,7 @@ func draw_hub() -> void:
 	txt("WASD · идти      ЛКМ / J · удар      Space · рывок",Vector2(67,627),16,PALE)
 	txt("F11 · В окно" if is_fullscreen() else "F11 · Во весь экран",Vector2(67,653),14,PALE)
 	if map_code_panel.visible:
-		draw_rect(Rect2(0,-32,960,704),Color(0.023,0.045,0.058,0.69))
+		draw_rect(Rect2(-position.x,-32,960.0+2.0*position.x,704),Color(0.023,0.045,0.058,0.69))
 		draw_rect(MAP_PANEL,Color("#14252c"))
 		draw_rect(MAP_PANEL,Color("#7a8880"),false,1)
 		draw_line(Vector2(311,208),Vector2(375,208),GOLD,2)
@@ -2903,3 +2921,6 @@ func _draw() -> void:
 		if paused: draw_pause()
 	else:
 		draw_menu()
+	if state.mode!="hub":
+		WideWorld.draw(self,position.x,-position.y,int(state.get("floor",1)),
+			paused or state.get("book_open",false) or map_code_panel.visible)
