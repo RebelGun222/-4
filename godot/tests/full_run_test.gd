@@ -29,14 +29,17 @@ func key(scene, code: int) -> void:
 	event.pressed = true
 	scene._unhandled_key_input(event)
 
-func click(scene, local: Vector2) -> void:
+func pointer(scene, local: Vector2, pressed: bool, double_click := false) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.position = scene.get_global_transform_with_canvas()*local
-	event.pressed = true
+	event.pressed = pressed
+	event.double_click = double_click
 	scene._input(event)
-	event.pressed = false
-	scene._input(event)
+
+func click(scene, local: Vector2) -> void:
+	pointer(scene,local,true)
+	pointer(scene,local,false)
 
 func direction(map: Array, here: int, target: int, allow_locked: bool = false) -> int:
 	var queue: Array[Vector2i] = [Vector2i(here,-1)]
@@ -142,6 +145,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	scene.set_physics_process(false)
 	scene.core.command("start:"+seed)
 	scene.refresh()
+	var initial_map: Array = scene.state.map.duplicate(true)
 	if route != 0:
 		key(scene,KEY_B)
 		key(scene,KEY_1 if route == 1 else KEY_2)
@@ -951,7 +955,39 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		print("EPILOGUE_COPY_OK: %s kept the final result and offered exact code %s" % [label,s.seed_text])
 	if capture_dir != "" and s.mode == "win":
 		ok = await capture(capture_dir.path_join(seed+"-"+label+"-victory.png")) and ok
-	if ok:
+	if ok and check_ledger and route in [1,2]:
+		var via := "mouse" if route==2 else "keyboard"
+		if route==2:
+			var button: Vector2 = scene.EPILOGUE_RETRY.get_center()
+			pointer(scene,button,true)
+			if scene.state.mode!="win":
+				push_error("Replay must wait for pointer release")
+				return false
+			pointer(scene,button+Vector2(0,113),false)
+			if scene.state.mode!="win":
+				push_error("Dragging off Replay must cancel")
+				return false
+			var screen_point: Vector2 = scene.get_global_transform_with_canvas()*button
+			click(scene,button)
+			var trailing_point: Vector2 = scene.get_global_transform_with_canvas().affine_inverse()*screen_point
+			pointer(scene,trailing_point,true,true)
+			pointer(scene,trailing_point,false)
+		else:
+			key(scene,KEY_T)
+		var next: Dictionary = scene.state
+		if next.mode!="run" or next.seed_text!=s.seed_text or next.map!=initial_map or next.bank!=s.bank or next.rank!=s.rank:
+			push_error("Replay changed the map seed or carried progress incorrectly")
+			return false
+		if next.floor!=1 or next.room!=0 or next.name_fate!="found" or next.result_award!=0 or next.loot!=0 or next.active!=0 or next.hearth_shelter==null or scene.fire_pending or next.attacking:
+			push_error("Replay did not reset the attempt without a phantom attack")
+			return false
+		key(scene,KEY_B)
+		key(scene,KEY_1 if route==2 else KEY_2)
+		if scene.state.name_fate!=("burn" if route==2 else "return") or scene.state.book_open:
+			push_error("New run could not offer the opposite story choice")
+			return false
+		print("VICTORY_REPLAY_OK: %s via %s kept exact map and allowed the opposite choice" % [label,via])
+	elif ok:
 		if route == 2: key(scene,KEY_ENTER)
 		else: click(scene,scene.menu_action_rect().get_center())
 		ok = scene.state.mode == "hub" and scene.state.bank == s.bank and not scene.fire_pending

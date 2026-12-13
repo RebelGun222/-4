@@ -673,7 +673,7 @@ impl Game {
             if a=="start" {self.start(Self::random_seed());return}
             if let Some(s)=a.strip_prefix("start:") {if let Ok(seed)=u64::from_str_radix(s,16){self.start(seed);return}}
         }
-        if a=="retry"&&self.mode=="dead" {self.start(self.seed);return}
+        if a=="retry"&&(self.mode=="dead"||self.mode=="win") {self.start(self.seed);return}
         if a=="hub"&&(self.mode=="dead"||self.mode=="win") {self.mode="hub".into();return}
         if self.mode!="run" {return}
         if self.book_open {
@@ -2455,7 +2455,7 @@ mod retry_tests {
         }
     }
     #[test]
-    fn only_defeat_can_retry_original_map_and_clears_run_state_once() {
+    fn completed_attempt_can_retry_original_map_and_clears_run_state_once() {
         let mut g = Game::default();
         g.command("retry");
         assert_eq!(g.mode,"hub");
@@ -2480,9 +2480,25 @@ mod retry_tests {
         assert_eq!(first,g.enemies.iter().map(|e|(e.kind,e.p.x,e.p.y)).collect::<Vec<_>>());
         assert_eq!((g.bank,g.rank,g.loot,g.active),(31,2,0,0));
         assert_eq!((g.floor,g.room,g.name_fate,g.time),(1,0,"found",0.));
+        g.command("book");
+        g.command("burn");
+        g.loot=11;
+        g.active=1;
         g.finish(true);
+        assert_eq!((g.bank,g.result_award),(42,11));
         g.command("retry");
-        assert_eq!(g.mode,"win");
+        assert_eq!(g.mode,"run","Victory must start the same seed without returning to menu");
+        assert_eq!(g.seed_text,"000000000000FC1A");
+        assert_eq!(g.map,initial);
+        assert_eq!(first,g.enemies.iter().map(|e|(e.kind,e.p.x,e.p.y)).collect::<Vec<_>>());
+        assert_eq!((g.bank,g.rank,g.loot,g.active,g.result_award),(42,2,0,0,0));
+        assert_eq!((g.floor,g.room,g.name_fate,g.time,g.release_id),(1,0,"found",0.,0));
+        assert!(g.hearth_shelter().is_some());
+        g.command("retry");
+        assert_eq!((g.bank,g.result_award),(42,0),"Repeat within a live run must do nothing");
+        g.command("book");
+        g.command("return");
+        assert_eq!(g.name_fate,"return");
     }
 }
 

@@ -51,6 +51,13 @@ foreach ($case in @(
         throw "The epilogue did not verify the actual seed clipboard: $fate"
     }
     Write-Output "WIN_EPILOGUE_COPY_OK: $fate confirmed exact code in the Windows clipboard"
+    if ($case.Mode -eq 'ledger' -and $fate -ne 'found') {
+        $inputMode=if ($fate -eq 'return') { 'mouse' } else { 'keyboard' }
+        if ($trace -notmatch "VICTORY_REPLAY_OK: $fate via $inputMode kept exact map and allowed the opposite choice") {
+            throw "Missing same-map replay after the Windows finale: $fate / $inputMode"
+        }
+        Write-Output "WIN_VICTORY_REPLAY_OK: $fate via $inputMode"
+    }
     if ($trace -notmatch "SMITH_REPLY_OK: $fate" -or ($fate -eq 'return' -and $trace -notmatch 'DARYA_REPLY_OK:')) {
         throw "The exported window did not acknowledge the chosen name fate: $fate"
     }

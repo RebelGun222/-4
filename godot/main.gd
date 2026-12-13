@@ -95,13 +95,14 @@ var fire_pending := false
 var keyboard_attack_held := false
 var keyboard_attack_pending := false
 var suppress_fire := false
-const EPILOGUE_PANEL := Rect2(57,105,505,383)
+const EPILOGUE_PANEL := Rect2(57,105,505,432)
+const EPILOGUE_RETRY := Rect2(82,430,250,45)
 const EPILOGUE_COPY := Rect2(351,430,186,45)
-const MENU_ACTION := Rect2(82,430,250,45)
+const MENU_ACTION := Rect2(82,488,455,35)
 const DEFEAT_RETRY := Rect2(82,350,290,48)
 const DEFEAT_COPY := Rect2(465,313,171,30)
 var map_code_copied := false
-var result_copy_pressed := false
+var result_pressed := ""
 const DEFEAT_RETURN := Rect2(388,350,248,48)
 const HUB_ACTION := Rect2(67,434,328,58)
 const HUB_MAP_CODE := Rect2(67,500,222,37)
@@ -264,7 +265,7 @@ func refresh() -> void:
 		fire_pending=false
 	if previous.get("mode")!=state.get("mode"):
 		map_code_copied=false
-		result_copy_pressed=false
+		result_pressed=""
 	position.y = ROOM_OFFSET_Y if state.mode=="run" else 32.0
 	update_visuals(previous)
 	update_bell_audio(previous)
@@ -513,7 +514,7 @@ func open_floor_chart() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
-		result_copy_pressed=false
+		result_pressed=""
 		map_code_copied=false
 		hearth_press=false
 		pause_pressed=PAUSE_NO_BUTTON
@@ -686,6 +687,11 @@ func result_copy_rect() -> Rect2:
 		"win": return EPILOGUE_COPY
 		_: return Rect2()
 
+func result_action_at(point: Vector2) -> String:
+	if result_copy_rect().has_point(point): return "copy"
+	if state.get("mode")=="win" and EPILOGUE_RETRY.has_point(point): return "retry"
+	return ""
+
 func copy_current_map_code() -> void:
 	if not floor_chart_open and not state.get("mode") in ["dead","win"]: return
 	var code := str(state.get("seed_text",""))
@@ -737,7 +743,7 @@ func clear_keyboard_attack() -> void:
 func _input(event: InputEvent) -> void:
 	if core == null: return
 	if event is InputEventKey and event.physical_keycode==KEY_F11:
-		result_copy_pressed=false
+		result_pressed=""
 		hearth_press=false
 		clear_keyboard_attack()
 		pause_pressed=PAUSE_NO_BUTTON
@@ -781,9 +787,18 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event.pressed:
 		suppress_fire=false
-		if result_copy_pressed:
-			result_copy_pressed=false
-			if result_copy_rect().has_point(mouse): copy_current_map_code()
+		if not result_pressed.is_empty():
+			var action := result_pressed
+			result_pressed=""
+			if result_action_at(mouse)==action:
+				if action=="copy": copy_current_map_code()
+				elif action=="retry":
+					var old_button := get_global_transform_with_canvas()*EPILOGUE_RETRY
+					core.command("retry")
+					refresh()
+					# The arena has a different canvas offset. Keep a trailing
+					# double-click on the old button from chopping in the new run.
+					book_click_rect=get_global_transform_with_canvas().affine_inverse()*old_button
 			get_viewport().set_input_as_handled()
 			return
 		var clicked_hearth := hearth_press and HEARTH_LABEL.has_point(mouse) and hearth_action_available()
@@ -799,8 +814,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if state.get("mode")!="run":
-		if result_copy_rect().has_point(mouse):
-			result_copy_pressed=true
+		var result_action := result_action_at(mouse)
+		if not result_action.is_empty():
+			result_pressed=result_action
 		elif state.get("mode") == "hub" and HUB_MAP_CODE.has_point(mouse):
 			open_map_code()
 		elif state.get("mode") == "dead" and DEFEAT_RETRY.has_point(mouse):
@@ -904,7 +920,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_ENTER: action = "start" if state.get("mode") == "hub" else "hub"
 		KEY_T:
 			if state.get("mode") == "hub": open_map_code()
-			elif state.get("mode") == "dead": action = "retry"
+			elif state.get("mode") in ["dead","win"]: action = "retry"
 		KEY_R: action = "reload"
 		KEY_SPACE:
 			var direction := read_movement()
@@ -2595,8 +2611,9 @@ func draw_epilogue(ending: Dictionary) -> void:
 	var report := run_result_lines(state)
 	txt(report[0],Vector2(82,386),18,accent)
 	txt(report[1],Vector2(82,411),18,PALE)
-	draw_menu_button(menu_action_rect(),"Вернуться · Enter")
+	draw_menu_button(EPILOGUE_RETRY,"Повторить карту · T")
 	draw_code_copy(EPILOGUE_COPY)
+	draw_menu_button(menu_action_rect(),"В главное меню · Enter")
 
 func defeat_seed_line() -> String:
 	return "Код карты   %s" % str(state.get("seed_text",""))
