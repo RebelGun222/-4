@@ -207,3 +207,77 @@ static func title_backdrop(canvas: CanvasItem) -> void:
 		var alpha := 0.93*pow(1.0-float(j)/24.0,1.22)
 		canvas.draw_rect(Rect2(float(j)*23.0,0,23,704),Color(0.022,0.058,0.073,alpha))
 	canvas.draw_rect(Rect2(0,560,960,144),Color(0.015,0.047,0.06,0.61))
+
+static func draw_pier_bridge(canvas: CanvasItem, bridge: Dictionary) -> void:
+	if bridge.is_empty(): return
+	# Same hardware on both banks. Draw above the floor but below actors and rails.
+	# The flat lip meets the edge of the existing passage.
+	var bank := 922.0 if int(bridge.direction) == 1 else 38.0
+	var outward := 1.0 if int(bridge.direction) == 1 else -1.0
+	canvas.draw_set_transform(Vector2(bank,333),0.0,Vector2(outward,1))
+	var lowered: bool = bridge.lowered
+	var stain := Color("#19292d")
+	var iron := Color("#292c2a")
+	var rust := Color("#836342")
+	var mid := Color("#876c50")
+	var rim := Color("#c29b6a")
+	if lowered:
+		# Long wet boards carry through the edge of the camera; cross braces
+		# distinguish real wood from the flat directional marks on the deck.
+		canvas.draw_rect(Rect2(-34,-56,79,105),stain)
+		for i in 8:
+			var y := -52.0+float(i)*13.0
+			var length := 40.0+float(i%3)*3.0
+			canvas.draw_rect(Rect2(-33,y,length+33,12),mid.darkened(float((i*3)%5)*0.07))
+			canvas.draw_line(Vector2(-31,y+1),Vector2(length,y+1),rim.darkened(float(i%3)*0.13),1.0,true)
+			canvas.draw_line(Vector2(-13,y+3),Vector2(-10,y+9),stain,2.0,true)
+			canvas.draw_line(Vector2(28,y+8),Vector2(length,y+7),rust.darkened(0.24),1.0,true)
+		for y in [-48.0,47.0]:
+			canvas.draw_line(Vector2(-32,y),Vector2(45,y),iron,5.0,true)
+			canvas.draw_circle(Vector2(28,y),2.0,rim)
+	else:
+		# A narrow, tilted timber face with a raised point; black water remains
+		# visible beyond it. Do not paint a traversable-looking path here.
+		var leaf := PackedVector2Array([Vector2(2,-55),Vector2(17,-62),
+			Vector2(25,-52),Vector2(22,40),Vector2(4,57)])
+		canvas.draw_colored_polygon(leaf,Color("#544838"))
+		canvas.draw_polyline(PackedVector2Array([leaf[0],leaf[1],leaf[2],leaf[3],leaf[4]]),rim.darkened(0.32),2.0,true)
+		for i in 6:
+			var y := -42.0+float(i)*15.0
+			canvas.draw_line(Vector2(5,y+4),Vector2(22,y-6),stain,2.0,true)
+		canvas.draw_line(Vector2(14,-54),Vector2(17,43),iron,4.0,true)
+	for side in [-1.0,1.0]:
+		var y := 74.0*float(side)
+		var end := Vector2(32 if lowered else 19,54.0*float(side))
+		var pulley := Vector2(21,y)
+		canvas.draw_line(pulley,end,iron,4.0,true)
+		canvas.draw_line(pulley,end,rust,1.3,true)
+		canvas.draw_rect(Rect2(15,y-8,12,16),stain)
+		canvas.draw_circle(pulley,6.0,iron)
+		canvas.draw_arc(pulley,5.0,0.0,TAU,16,rust,1.2,true)
+		canvas.draw_circle(pulley,1.6,rim)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+static func draw_pier_hinge(canvas: CanvasItem, bridge: Dictionary) -> void:
+	var bank := 922.0 if int(bridge.direction) == 1 else 38.0
+	var outward := 1.0 if int(bridge.direction) == 1 else -1.0
+	canvas.draw_set_transform(Vector2(bank,333),0.0,Vector2(outward,1))
+	var shadow := Color("#242c2d")
+	var oak := Color("#5c5448")
+	var edge := Color("#a38a66")
+	# The hardware is shaped as rail ends, rather than a sideways house door.
+	for side in [-1.0,1.0]:
+		var y := 73.0*float(side)
+		canvas.draw_rect(Rect2(-13,y-22,26,44),shadow)
+		canvas.draw_rect(Rect2(-10,y-20,16,39),oak)
+		canvas.draw_line(Vector2(-9,y-19),Vector2(-9,y+18),edge,1.5,true)
+		for band in [-12.0,11.0]:
+			var by := y+float(band)
+			canvas.draw_rect(Rect2(-12,by-3,24,7),Color("#3b3b36"))
+			canvas.draw_circle(Vector2(-4,by),1.7,edge)
+	if not bridge.passable:
+		# A bar remains across the sill during combat, even after lowering.
+		canvas.draw_line(Vector2(-8,-62),Vector2(-8,63),shadow,13.0,true)
+		canvas.draw_line(Vector2(-11,-60),Vector2(-11,61),oak,5.0,true)
+		canvas.draw_line(Vector2(-13,-60),Vector2(-13,61),edge,1.0,true)
+	canvas.draw_set_transform(Vector2.ZERO)

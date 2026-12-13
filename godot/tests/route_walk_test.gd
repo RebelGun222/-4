@@ -11,6 +11,21 @@ func key(scene, code: int) -> void:
 	event.pressed = true
 	scene._unhandled_key_input(event)
 
+func bridge_matches(scene) -> bool:
+	if not scene.has_method("pier_bridge_view"):
+		push_error("Show the physical raised or lowered gangway at each bank")
+		return false
+	var s: Dictionary = scene.state
+	var view: Dictionary = scene.pier_bridge_view()
+	var id := int(s.room)
+	if id not in [0,3]:
+		return view.is_empty()
+	var direction := 1 if id == 0 else 3
+	var linked := int(s.map[id].doors[direction]) >= 0
+	return (int(view.get("direction",-1)) == direction
+		and bool(view.get("lowered",not linked)) == linked
+		and bool(view.get("passable",not (linked and s.map[id].cleared))) == (linked and s.map[id].cleared))
+
 func walk(scene, directions: Array, expected: Array) -> bool:
 	if not scene.has_method("detour_clue"):
 		push_error("The detour needs an optional environmental clue")
@@ -22,6 +37,7 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 			var s: Dictionary = scene.state
 			if s.mode != "run": break
 			if int(s.room) == expected[i]:
+				if not bridge_matches(scene): return false
 				if i==0 and (not tested_held_attack or scene.keyboard_attack_pending or scene.keyboard_attack_held):
 					push_error("A new room must clear keyboard input held at the preceding door")
 					return false
@@ -113,6 +129,7 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 					attack_key.pressed=true
 					scene._input(attack_key)
 					tested_held_attack=scene.keyboard_attack_held and scene.keyboard_attack_pending
+				if not bridge_matches(scene): return false
 				var expected_hint := "Справа открылся короткий настил." if s.name_fate=="return" else "Сверху открыт соляной обход."
 				if not scene.hud_note().begins_with(expected_hint):
 					push_error("Clearing the watchhouse must name the open route for each name fate")
@@ -180,6 +197,9 @@ func run() -> void:
 		if route!=KEY_NONE:
 			key(scene,KEY_B)
 			key(scene,route)
+		if not bridge_matches(scene):
+			quit(1)
+			return
 		if "открылся" in scene.hud_note() or "открыт" in scene.hud_note():
 			push_error("Do not claim a door is open while enemies remain")
 			quit(1)

@@ -1039,8 +1039,8 @@ func draw_floor() -> void:
 
 		for d in 4:
 			var label := route_label(d)
-			if label.is_empty() or label == "Настил поднят": continue
-			draw_route_threshold(d,label == "Соляной обход")
+			if label != "Соляной обход": continue
+			draw_salt_threshold(d)
 
 func route_label(direction: int) -> String:
 	var room := room_data()
@@ -1052,12 +1052,12 @@ func route_label(direction: int) -> String:
 		return "Короткий настил" if int(room.doors[direction]) >= 0 else "Настил поднят"
 	return ""
 
-func draw_route_threshold(direction: int, salt: bool) -> void:
+func draw_salt_threshold(direction: int) -> void:
 	var gate: Vector2 = [Vector2(480,124),Vector2(906,333),Vector2(480,546),Vector2(54,333)][direction]
 	var along: Vector2 = [Vector2.DOWN,Vector2.LEFT,Vector2.UP,Vector2.RIGHT][direction]
 	var across := Vector2(-along.y,along.x)
-	var base := Color("#4d615d") if salt else Color("#5e4838")
-	var edge := Color("#8aa4a0") if salt else Color("#bd8c58")
+	var base := Color("#4d615d")
+	var edge := Color("#8aa4a0")
 	for i in range(4):
 		var center := gate+along*(6.0+i*9.0)
 		draw_line(center-across*39,center+across*39,base.darkened(i*0.06),7.0)
@@ -1119,7 +1119,11 @@ func draw_wall(direction: int) -> void:
 			else:
 				LowerFloors.rail(self,depth,center+axis*offset,segment+1,thickness,angle)
 	if physical_door:
-		Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
+		var bridge := pier_bridge_view()
+		if int(bridge.get("direction",-1)) == direction:
+			FloodedStreet.draw_pier_hinge(self,bridge)
+		else:
+			Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
 
 func cover_visual_state(hp: float) -> int:
 	return CoverWear.stage(hp)
@@ -1170,7 +1174,7 @@ func draw_exits() -> void:
 		var next: int = int(room.doors[d])
 		var label := route_label(d)
 		if not label.is_empty():
-			var tag_center: Vector2 = [Vector2(480,72),Vector2(831,305),Vector2(480,497),Vector2(130,305)][d]
+			var tag_center: Vector2 = [Vector2(480,72),Vector2(831,264),Vector2(480,497),Vector2(130,264)][d]
 			var text_width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
 			var tone := Color("#d6e9e6") if d % 2 == 0 else (Color("#b9aaa0") if next < 0 else GOLD)
 			draw_rect(Rect2(tag_center-Vector2(text_width*0.5+7,11),Vector2(text_width+14,22)),Color("#181f24"))
@@ -1718,6 +1722,18 @@ func furnace_hall_heat() -> float:
 func mooring_for_room() -> Dictionary:
 	return FloodedStreet.mooring() if is_watchhouse() else {}
 
+func pier_bridge_view() -> Dictionary:
+	if not uses_flooded_art() or state.get("mode") != "run": return {}
+	var id := int(state.room)
+	if id != 0 and id != 3: return {}
+	var direction := 1 if id == 0 else 3
+	var opposite := 3 if id == 0 else 1
+	var other := 3 if id == 0 else 0
+	var linked: bool = (int(state.map[id].doors[direction]) == other
+		and int(state.map[other].doors[opposite]) == id)
+	return {"direction":direction, "lowered":linked,
+		"passable":linked and bool(state.map[id].cleared) and not bool(state.map[other].locked)}
+
 func draw_run() -> void:
 	if uses_flooded_art():
 		FloodedStreet.behind_deck(self,clock,pier_backdrop_for_room())
@@ -1730,6 +1746,7 @@ func draw_run() -> void:
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
 	draw_floor()
+	FloodedStreet.draw_pier_bridge(self,pier_bridge_view())
 	var floor_exit = state.get("floor_exit")
 	if floor_exit != null: FloorExit.draw_floor(self,v(floor_exit.p),float(floor_exit.radius),str(floor_exit.destination))
 	for dressing in deep_room_dressing()+detour_floor_dressing():
