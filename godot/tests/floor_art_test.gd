@@ -126,6 +126,32 @@ func verify_foundation_panorama(scene, initial: Dictionary) -> bool:
 	print("ASH_VISTA_OK: only the Underfloor entrance uses a texture kept outside the arena")
 	return true
 
+func verify_salt_belfry(scene, initial: Dictionary) -> bool:
+	if not check(scene.has_method("bell_vista") and Lower.new().has_method("bell_silt"),"The Salt Bell needs its own isolated arena and live strike response"):
+		return false
+	var original: String = scene.core.snapshot()
+	for depth in [1,2,3]:
+		for kind in [0,1,2,3]:
+			scene.state=initial.duplicate(true)
+			scene.state.floor=depth
+			scene.state.map[0].kind=kind
+			scene.state.map[0].cleared=true
+			var view: Dictionary = scene.bell_vista()
+			if not check((not view.is_empty())==(depth==2 and kind==3),"Belfry must be exclusive to the second-floor boss, even after victory"): return false
+			if view.is_empty(): continue
+			var bounds: Rect2 = view.bounds
+			var art: Texture2D = view.texture
+			if not check(bounds.size==Vector2(960,160) and not Lower.WALKABLE.intersects(bounds) and art.get_size()==Vector2(1152,192),"Belfry panorama must end at the rail"): return false
+			if not check(is_equal_approx(float(view.impact),0.0),"Cleared room may not have a persistent hit effect"): return false
+	var helper = Lower.new()
+	var flakes: Array = helper.call("bell_silt",0.75)
+	if not check(flakes.size()>=8 and flakes==helper.call("bell_silt",0.75) and flakes!=helper.call("bell_silt",0.25) and helper.call("bell_silt",0.0).is_empty(),"Salt responds deterministically to a real impact, not in idle"): return false
+	for flake in flakes:
+		var at: Vector2 = flake.p
+		if not check(at.y<76.0 and (at.x<410.0 or at.x>550.0) and not Lower.WALKABLE.has_point(at),"The effect leaked into the arena or door"): return false
+	scene.state=initial.duplicate(true)
+	return check(scene.core.snapshot()==original,"Belfry art must be read-only")
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
@@ -139,6 +165,7 @@ func run() -> void:
 	if not verify_workroom_materials(scene): return
 	var initial: Dictionary = scene.state.duplicate(true)
 	if not verify_foundation_panorama(scene,initial): return
+	if not verify_salt_belfry(scene,initial): return
 	if not await verify_deep_dressing(scene,initial): return
 	if not check(scene.has_method("sluice_vista"),"Sluice Guard needs a unique backdrop"): return
 	var boss_at: int = initial.map.find_custom(func(item): return int(item.kind)==3)

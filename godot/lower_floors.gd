@@ -6,6 +6,10 @@ const SALT: Texture2D = preload("res://assets/salt_floor.webp")
 const UNDER: Texture2D = preload("res://assets/underfloor.webp")
 const FOUNDATION: Texture2D = preload("res://assets/undercroft_foundation.webp")
 const FOUNDATION_BOUNDS := Rect2(0,-52,960,160)
+const BELL_BELFRY: Texture2D = preload("res://assets/salt_belfry.webp")
+const BELL_BOUNDS := Rect2(0,-52,960,160)
+const SALT_LEDGE := [Vector2(147,1),Vector2(351,18),Vector2(681,15),Vector2(808,0)]
+
 const WALKABLE := Rect2(38,108,884,450)
 const TAILRACES: Array[Rect2] = [Rect2(288,25,124,52),Rect2(606,23,164,54)]
 
@@ -76,12 +80,27 @@ static func draw_sluices(canvas: CanvasItem, time: float) -> void:
 		var alpha := 0.12+0.28*sin(phase*PI)
 		canvas.draw_line(Vector2(line.x,line.y),Vector2(line.z,line.w),Color(0.48,0.70,0.67,alpha),1.0,true)
 
+static func bell_silt(strength: float) -> Array:
+	var result: Array = []
+	var power := clampf(strength,0.0,1.0)
+	if power<=0.0: return result
+	var fall := 1.0-power
+	for i in SALT_LEDGE.size():
+		for j in 6:
+			var at: Vector2 = SALT_LEDGE[i]+Vector2((float(j*9)-22.0)*(0.65+0.5*fall),
+				7.0+float((j*11)%15)+fall*(18.0+float((j*3)%12)))
+			result.append({"p":at,"size":0.8+float(j%3)*0.43,"alpha":power*(0.21+float(j%4)*0.082)})
+	return result
+
 static func outside(canvas: CanvasItem, depth: int, time: float = 0.0, kiln_heat: float = -1.0, vista: Dictionary = {}) -> void:
 	var salt := depth == 2
 	var dark := Color("#0d191e") if salt else Color("#1b1719")
 	var far := Color("#263638") if salt else Color("#362b2d")
 	canvas.draw_rect(Rect2(0,-52,960,704),dark)
-	if salt:
+	var belfry := salt and not vista.is_empty()
+	if belfry:
+		canvas.draw_texture_rect(vista.texture,vista.bounds,false)
+	elif salt:
 		canvas.draw_texture_rect(SALT,Rect2(0,-73,960,181),false,Color("#4e6a71"))
 		for j in range(7):
 			var x := float(j*163-49)
@@ -103,7 +122,10 @@ static func outside(canvas: CanvasItem, depth: int, time: float = 0.0, kiln_heat
 	if kiln_heat<0.0:
 		for j in range(6):
 			canvas.draw_rect(Rect2(0,46+float(j)*8.0,960,8),Color(dark.r,dark.g,dark.b,float(j)*0.098))
-	if salt:
+	if belfry:
+		for flake in bell_silt(float(vista.impact)):
+			canvas.draw_circle(flake.p,float(flake.size),Color(0.76,0.80,0.73,float(flake.alpha)),true,-1.0,true)
+	elif salt:
 		draw_sluices(canvas,time)
 	for j in range(7):
 		var y := 569.0+float(j)*12.0

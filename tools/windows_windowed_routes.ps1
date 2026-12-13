@@ -54,6 +54,10 @@ foreach ($case in @(
     if ($trace -notmatch 'WORKROOM_OK: forge' -or $trace -notmatch 'WORKROOM_OK: store') {
         throw "Workroom textures were not selected on the ordinary route: $fate"
     }
+    if ($trace -notmatch 'BELL_BELFRY_OK: live strike shook salt behind the rail') {
+        throw "The Salt Belfry did not react to a live ring: $fate"
+    }
+    Write-Output "WIN_BELL_BELFRY_OK: $fate triggered a live strike against the new backdrop"
     if ($trace -notmatch 'GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold') {
         throw "No real pass through an open marked doorway: $fate"
     }
@@ -72,7 +76,7 @@ foreach ($case in @(
     Write-Output "WIN_SALT_ENTRY_OK: $fate cleared the new salt formation in the exported game"
     Write-Output "WIN_STEPS_OK: $fate real movement emitted all three floor materials"
     Write-Output "WIN_WORKROOM_OK: $fate selected both new workroom decks in the exported game"
-    foreach ($tag in 'ash-entry','ash-entry-cleared','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-victory") {
+    foreach ($tag in 'ash-entry','ash-entry-cleared','workroom-forge','workroom-store','exit-salt_cellars','exit-undercroft','exit-surface',"1A-$fate-bell-warning","1A-$fate-bell-impact","1A-$fate-victory") {
         $image=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
         try {
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}

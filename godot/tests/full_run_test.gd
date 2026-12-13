@@ -449,6 +449,11 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-sluice-"+charge.phase+".png")):
 						return false
 				var ring = enemy.get("ring")
+				if ring != null:
+					var belfry: Dictionary = scene.bell_vista()
+					if belfry.is_empty() or (float(belfry.impact)>0.0)!=bool(ring.active):
+						push_error("Salt belfry must react on impact only, including the echo")
+						return false
 				if ring != null and ring.get("echo_armed",false): saw_bell_armed=true
 				if ring != null and ring.get("echo",false):
 					if not saw_bell_armed or ring.inner!=0.0 or ring.outer!=86.0:
@@ -473,6 +478,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						return false
 				if ring != null and ring.active and not saw_bell_impact:
 					saw_bell_impact = true
+					print("BELL_BELFRY_OK: live strike shook salt behind the rail")
 					if capture_dir != "" and not await capture(capture_dir.path_join(seed+"-"+label+"-bell-impact.png")):
 						return false
 				if enemy.kind != 2 or enemy.melee == null or guard_windups.has(floor_number):

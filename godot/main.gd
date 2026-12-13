@@ -1754,6 +1754,19 @@ func draw_kiln_ledger_panel() -> void:
 		txt(line,Vector2(61,473+index*25),18,GOLD if index==2 else PALE)
 		index+=1
 
+func bell_vista() -> Dictionary:
+	if state.get("mode")!="run" or int(state.get("floor",0))!=2 or int(room_data().get("kind",-1))!=3:
+		return {}
+	var impact := 0.0
+	if not bool(room_data().get("cleared",true)):
+		for enemy in state.enemies:
+			if int(enemy.kind)!=2: continue
+			var ring = enemy.get("ring")
+			if ring!=null and bool(ring.get("active",false)):
+				impact = clampf(float(ring.remaining)/maxf(float(ring.duration),0.001),0.0,1.0)
+				break
+	return {"texture":LowerFloors.BELL_BELFRY,"bounds":LowerFloors.BELL_BOUNDS,"impact":impact}
+
 func undercroft_entry_vista() -> Dictionary:
 	if state.get("mode")!="run" or int(state.get("floor",0))!=3 or int(state.get("room",-1))!=0:
 		return {}
@@ -1792,7 +1805,8 @@ func draw_run() -> void:
 		FloodedStreet.draw_detour_vista(self,detour_vista(),clock)
 		if not sluice_vista().is_empty(): FloodedStreet.draw_sluice_vista(self,clock)
 	else:
-		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)),furnace_hall_heat(),undercroft_entry_vista())
+		var belfry := bell_vista()
+		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)),furnace_hall_heat(),undercroft_entry_vista() if belfry.is_empty() else belfry)
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.
