@@ -133,6 +133,14 @@ foreach ($case in @(
             if ($image.Width -ne 960 -or $image.Height -ne 704) {throw "Wrong window capture dimensions: $tag"}
         } finally { $image.Dispose() }
     }
+    foreach ($material in 'oak','salt','ash') {
+        if ($trace -notmatch "COVER_MATERIAL_OK: $fate $material ") {throw "Wrong timber in the native route: $fate / $material"}
+        $cover=[Drawing.Bitmap]::new((Join-Path $cap "cover-$material.png"))
+        try {
+            if ($cover.Width -ne 960 -or $cover.Height -ne 704) {throw "Wrong cover frame dimensions: $material"}
+        } finally { $cover.Dispose() }
+    }
+    Write-Output "WIN_COVER_MATERIALS_OK: $fate used wet oak, salt pine and scorched fir in the exported window"
     $ending=[Drawing.Bitmap]::new((Join-Path $cap "1A-$fate-victory.png"))
     try {
         $light=0
@@ -188,7 +196,7 @@ try {
     $process.Dispose()
 }
 $trace=Get-Content -Raw -LiteralPath $log
-if ($trace -notmatch 'COVER_WEAR_OK' -or $trace -match 'SCRIPT ERROR|Parse Error') {
+if ($trace -notmatch 'COVER_WEAR_OK' -or $trace -match 'SCRIPT ERROR|Parse Error|(?m)^ERROR:') {
     throw 'Missing live cover-hit behavior in the exported game'
 }
 $imgA=[Drawing.Bitmap]::new((Join-Path $cap '01-whole.png'))

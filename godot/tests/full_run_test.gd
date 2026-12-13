@@ -171,6 +171,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		return false
 	if capture_dir!="" and not await capture(capture_dir.path_join("deck-gate-barred.png")): return false
 	var saw_open_deck := false
+	var cover_floors := {}
 	var boss_kills := {}
 	var guard_windups := {}
 	var cleared_rooms := {}
@@ -252,6 +253,17 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		var floor_number := int(s.floor)
 		var current := int(s.room)
 		var room: Dictionary = s.map[current]
+		if not cover_floors.has(floor_number) and not s.crates.is_empty():
+			var point: Vector2 = scene.v(s.crates[0].p)+Vector2(0,10)
+			var model: Dictionary = scene.cover_material_view(point,floor_number)
+			var texture: Texture2D = model.texture
+			var name := ["oak","salt","ash"][floor_number-1] as String
+			if not texture.resource_path.ends_with("cover_"+name+".webp"):
+				push_error("Live cover has the wrong material for floor %d" % floor_number)
+				return false
+			cover_floors[floor_number]=true
+			print("COVER_MATERIAL_OK: ",label," ",name," in floor ",floor_number)
+			if capture_dir!="" and not await capture(capture_dir.path_join("cover-"+name+".png")): return false
 		if floor_number==1 and current==0 and room.cleared and not saw_open_deck:
 			var open_gate: Dictionary = scene.deck_gate_view(0)
 			if open_gate.is_empty() or open_gate.barred or open_gate.lip!=closed_gate.lip:
@@ -898,6 +910,9 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 				print("GATE_PASSAGE_OK: ordinary move crossed a signposted open threshold")
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
+	if cover_floors.size()!=3:
+		push_error("Run missed a cover material")
+		return false
 	if not saw_open_deck:
 		push_error("Run skipped the visible opening of the bypass")
 		return false

@@ -1294,6 +1294,9 @@ func draw_wall(direction: int) -> void:
 		else:
 			Art.wall_cap(self,column,center,gate_span,thickness,angle,tint)
 
+func cover_material_view(feet: Vector2, floor_number: int) -> Dictionary:
+	return CoverWear.view(feet,floor_number)
+
 func cover_visual_state(hp: float) -> int:
 	return CoverWear.stage(hp)
 
@@ -1995,7 +1998,7 @@ func draw_run() -> void:
 			if vents != null: FloorTrap.draw_ash_vent(self,at,vents[i])
 			else: FloorTrap.draw(self,at,int(state.floor),trap_signal)
 	for cp in broken:
-		prop("crate_broken",cp,Vector2(66,66))
+		CoverWear.draw_broken(self,cp+Vector2(0,10),int(state.floor))
 	var actors: Array = world_props()
 	var upper := upper_cache_trays()
 	for tray in upper:
