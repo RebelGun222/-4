@@ -91,6 +91,10 @@ func run() -> void:
 	scene._physics_process(0.033)
 	if scene.state.book_open or scene.state.name_fate!="burn" or scene.state.release_id!=before or scene.state.attacking:
 		return fail("Burn click/optional second click must not fire, and must pick burn")
+	if not scene.pier_bridge_view().has("fold"):
+		return fail("The Book has no projected bridge movement yet")
+	if not is_zero_approx(float(scene.pier_bridge_view().fold)):
+		return fail("Burn must not move the bridge")
 	if "+20%" not in scene.hearth_shelter_note() or "обход" not in scene.hearth_shelter_note():
 		return fail("Burn must be confirmed at the hearth with its reward and exit")
 	if not is_equal_approx(float(scene.state.current_damage),damage*1.2) or scene.state.map[0].doors[1]!=old_exit:
@@ -115,7 +119,31 @@ func run() -> void:
 		return fail("Return must confirm the shortcut at the hearth")
 	if scene.state.map[0].doors[1]!=3 or not is_equal_approx(float(scene.state.current_damage),damage):
 		return fail("Mouse return must lower the existing shortcut and apply no combat bonus")
-	if not args.is_empty() and not await capture(args[0].get_base_dir().path_join("hearth-return.png")): return fail("Hearth confirmation capture failed")
+	var bridge: Dictionary = scene.pier_bridge_view()
+	if not bridge.lowered or bridge.passable or not is_zero_approx(float(bridge.fold)):
+		return fail("A new shortcut must start visually raised without removing the combat lock")
+	if not args.is_empty() and not await capture(args[0].get_base_dir().path_join("bridge-raised.png")): return fail("Bridge start capture failed")
+	scene.refresh()
+	if not is_zero_approx(float(scene.pier_bridge_view().fold)):
+		return fail("Refreshing may not snap the projected bridge open")
+	for i in 9: scene._physics_process(0.05)
+	var folding := float(scene.pier_bridge_view().fold)
+	if folding<=0.17 or folding>=0.77:
+		return fail("The leaf must spend time between its two end positions")
+	if not args.is_empty() and not await capture(args[0].get_base_dir().path_join("bridge-moving.png")): return fail("Bridge in motion capture failed")
+	key(KEY_ESCAPE)
+	scene._physics_process(0.05)
+	if not scene.paused or scene.pier_bridge_view().fold!=folding:
+		return fail("Pause must freeze the bridge in place")
+	key(KEY_ESCAPE)
+	for i in 20: scene._physics_process(0.05)
+	if not is_equal_approx(float(scene.pier_bridge_view().fold),1.0) or scene.pier_bridge_view().passable:
+		return fail("The motion may not reopen or lock the passage by itself")
+	if int(scene.state.map[0].doors[1])!=3 or int(scene.state.map[3].doors[3])!=0 or scene.state.hearth_shelter==null:
+		return fail("The fold must not change route or start combat")
+	if not args.is_empty() and not await capture(args[0].get_base_dir().path_join("bridge-down.png")): return fail("Bridge finish capture failed")
+	print("BRIDGE_FOLD_OK: return projects raised, middle and flat; pause froze; topology stayed linked")
+
 	key(KEY_B)
 	if scene.state.book_open: return fail("Committed choice must not reopen")
 	mouse(scene,Vector2(480,225),true)

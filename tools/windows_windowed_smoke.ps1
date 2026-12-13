@@ -301,11 +301,21 @@ try {
     Save-Frame '08e-name-reopened'
     Assert-Color '08e-name-reopened' 806 228 @(21,33,38)
     Send-Click 460 392
+    Save-Frame '08f-bridge-travel'
     Send-Key 0x42 # A decided name cannot reopen the book
     Save-Frame '08f-name-returned'
     Assert-Color '08f-name-returned' 35 30 @(21,28,34)
     $afterChoice=Count-Cue '08f-name-returned' $true
     if ($afterChoice -lt $ring/2) { throw 'Name Book choice fired weapon while returning to hearth' }
+    Start-Sleep -Milliseconds 1200
+    Save-Frame '08g-bridge-flat'
+    $hingeBox=@(910,327,952,440)
+    $unfolding=Count-Changed '08d-name-defer' '08f-bridge-travel' $hingeBox
+    $settled=Count-Changed '08f-bridge-travel' '08g-bridge-flat' $hingeBox
+    if ($unfolding -lt 85 -or $settled -lt 85) {
+        throw "Bridge did not visibly move through three poses in the live Windows window ($unfolding/$settled)"
+    }
+    Write-Output "WIN_BRIDGE_FOLD_OK: real mouse return animated both steps ($unfolding/$settled pixels)"
     Write-Output 'WIN_WINDOW_STAGE: Name Book mouse defer and return; choice cannot reopen and does not fire'
     Send-Key 0x09 # Tab
     Save-Frame '08a-floor-chart-key'

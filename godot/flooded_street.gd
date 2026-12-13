@@ -237,39 +237,38 @@ static func draw_pier_bridge(canvas: CanvasItem, bridge: Dictionary) -> void:
 	var outward := 1.0 if int(bridge.direction) == 1 else -1.0
 	canvas.draw_set_transform(Vector2(bank,333),0.0,Vector2(outward,1))
 	var lowered: bool = bridge.lowered
+	var fold := clampf(float(bridge.get("fold",1.0 if lowered else 0.0)),0.0,1.0)
 	var stain := Color("#19292d")
 	var iron := Color("#292c2a")
 	var rust := Color("#836342")
 	var mid := Color("#876c50")
 	var rim := Color("#c29b6a")
-	if lowered:
-		# Long wet boards carry through the edge of the camera; cross braces
-		# distinguish real wood from the flat directional marks on the deck.
-		canvas.draw_rect(Rect2(-34,-56,79,105),stain)
-		for i in 8:
-			var y := -52.0+float(i)*13.0
-			var length := 40.0+float(i%3)*3.0
-			canvas.draw_rect(Rect2(-33,y,length+33,12),mid.darkened(float((i*3)%5)*0.07))
-			canvas.draw_line(Vector2(-31,y+1),Vector2(length,y+1),rim.darkened(float(i%3)*0.13),1.0,true)
-			canvas.draw_line(Vector2(-13,y+3),Vector2(-10,y+9),stain,2.0,true)
-			canvas.draw_line(Vector2(28,y+8),Vector2(length,y+7),rust.darkened(0.24),1.0,true)
-		for y in [-48.0,47.0]:
-			canvas.draw_line(Vector2(-32,y),Vector2(45,y),iron,5.0,true)
-			canvas.draw_circle(Vector2(28,y),2.0,rim)
-	else:
-		# A narrow, tilted timber face with a raised point; black water remains
-		# visible beyond it. Do not paint a traversable-looking path here.
-		var leaf := PackedVector2Array([Vector2(2,-55),Vector2(17,-62),
-			Vector2(25,-52),Vector2(22,40),Vector2(4,57)])
-		canvas.draw_colored_polygon(leaf,Color("#544838"))
-		canvas.draw_polyline(PackedVector2Array([leaf[0],leaf[1],leaf[2],leaf[3],leaf[4]]),rim.darkened(0.32),2.0,true)
-		for i in 6:
-			var y := -42.0+float(i)*15.0
-			canvas.draw_line(Vector2(5,y+4),Vector2(22,y-6),stain,2.0,true)
-		canvas.draw_line(Vector2(14,-54),Vector2(17,43),iron,4.0,true)
+	# One projected face at every angle, including the two endpoints.
+	# Keeping the same plank geometry avoids a skin/shape pop on contact.
+	var outline := PackedVector2Array([
+		Vector2(2,-55).lerp(Vector2(-34,-52),fold),
+		Vector2(18,-60).lerp(Vector2(44,-52),fold),
+		Vector2(22,49).lerp(Vector2(44,51),fold),
+		Vector2(4,56).lerp(Vector2(-34,51),fold)])
+	canvas.draw_colored_polygon(outline,stain)
+	for i in range(8):
+		var a := float(i)/8.0
+		var b := (float(i)+0.90)/8.0
+		var first := outline[0].lerp(outline[3],a)
+		var last := outline[1].lerp(outline[2],a)
+		var corner := outline[1].lerp(outline[2],b)
+		canvas.draw_colored_polygon(PackedVector2Array([first,last,corner,
+			outline[0].lerp(outline[3],b)]),mid.darkened(0.31*(1.0-fold)+float((i*3)%5)*0.045))
+		canvas.draw_line(first,last,rim.darkened(0.37*(1.0-fold)),1.1,true)
+		canvas.draw_line(first.lerp(last,0.68),last.lerp(corner,0.58),rust.darkened(0.33),1.1,true)
+	var seam := outline.duplicate()
+	seam.append(outline[0])
+	canvas.draw_polyline(seam,iron,2.0,true)
+	canvas.draw_line(outline[0].lerp(outline[3],0.045),outline[1].lerp(outline[2],0.045),iron,3.5,true)
+	canvas.draw_line(outline[0].lerp(outline[3],0.95),outline[1].lerp(outline[2],0.95),iron,3.5,true)
 	for side in [-1.0,1.0]:
 		var y := 74.0*float(side)
-		var end := Vector2(32 if lowered else 19,54.0*float(side))
+		var end := Vector2(lerpf(19.0,32.0,fold),lerpf(56.0,54.0,fold)*float(side))
 		var pulley := Vector2(21,y)
 		canvas.draw_line(pulley,end,iron,4.0,true)
 		canvas.draw_line(pulley,end,rust,1.3,true)

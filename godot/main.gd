@@ -69,6 +69,7 @@ var ember_receipt_until := -1.0
 var ember_receipt := ""
 var first_combat_tip := ""
 var first_combat_tip_until := -1.0
+var pier_fold_started := -1.0
 var first_combat_seen := {}
 var kiln_ledger_open := false
 var forge_reply_speaker := ""
@@ -112,6 +113,7 @@ var map_code_field: LineEdit
 var map_code_error: Label
 const NAME_HEARTH := Vector2(480,400)
 const HEARTH_CANDLES := NAME_HEARTH+Vector2(48,5)
+const PIER_FOLD_SECONDS := 1.02
 const HEARTH_LABEL := Rect2(365,440,230,33)
 var hearth_press := false
 var book_opened_by_pointer := false
@@ -238,6 +240,7 @@ func refresh() -> void:
 		return
 	var previous: Dictionary = state
 	state = parsed
+	update_pier_fold(previous)
 	if state.get("mode")!="run" or previous.get("mode")!="run" or state.get("floor")!=previous.get("floor") or state.get("room")!=previous.get("room"):
 		clear_keyboard_attack()
 	var last_trial = previous.get("ember_trial_offer")
@@ -1887,16 +1890,28 @@ func furnace_hall_heat() -> float:
 func mooring_for_room() -> Dictionary:
 	return FloodedStreet.mooring() if is_watchhouse() else {}
 
+func pier_shortcut_linked(snapshot: Dictionary) -> bool:
+	var rooms: Array = snapshot.get("map",[])
+	return rooms.size()>3 and int(rooms[0].doors[1])==3 and int(rooms[3].doors[3])==0
+
+func update_pier_fold(previous: Dictionary) -> void:
+	if not is_watchhouse() or previous.get("mode")!="run" or int(previous.get("floor",0))!=1 or int(previous.get("room",-1))!=0:
+		pier_fold_started=-1.0
+		return
+	if state.get("name_fate")=="return" and previous.get("name_fate")=="found" and not pier_shortcut_linked(previous) and pier_shortcut_linked(state):
+		pier_fold_started=clock
+
 func pier_bridge_view() -> Dictionary:
 	if not uses_flooded_art() or state.get("mode") != "run": return {}
 	var id := int(state.room)
 	if id != 0 and id != 3: return {}
 	var direction := 1 if id == 0 else 3
-	var opposite := 3 if id == 0 else 1
 	var other := 3 if id == 0 else 0
-	var linked: bool = (int(state.map[id].doors[direction]) == other
-		and int(state.map[other].doors[opposite]) == id)
-	return {"direction":direction, "lowered":linked,
+	var linked := pier_shortcut_linked(state)
+	var fold := 1.0 if linked else 0.0
+	if linked and id==0 and pier_fold_started>=0.0:
+		fold=smoothstep(0.0,1.0,clampf((clock-pier_fold_started)/PIER_FOLD_SECONDS,0.0,1.0))
+	return {"direction":direction,"lowered":linked,"fold":fold,
 		"passable":linked and bool(state.map[id].cleared) and not bool(state.map[other].locked)}
 
 func furnace_escape_target() -> Variant:
