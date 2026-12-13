@@ -46,11 +46,18 @@ public static class GameWindow {
     }
   }
   public static void PressVirtualKey(uint vk) {
-    uint mapped=MapVirtualKey(vk,4); // MAPVK_VK_TO_VSC_EX: preserve the E0 prefix.
+    // Dedicated arrows have the E0 prefix; VK mapping may choose the numpad.
+    uint mapped;
+    switch (vk) {
+      case 0x25: mapped=0xe04b; break;
+      case 0x26: mapped=0xe048; break;
+      case 0x27: mapped=0xe04d; break;
+      case 0x28: mapped=0xe050; break;
+      default: mapped=MapVirtualKey(vk,4); break; // MAPVK_VK_TO_VSC_EX
+    }
     ushort scan=(ushort)(mapped & 0xff);
     if (scan==0) throw new ArgumentException("No physical scan code");
     uint prefix=(mapped >> 8) & 0xff;
-    if ((vk>=0x25 && vk<=0x28) && prefix!=0xe0) throw new ArgumentException("Arrow did not map to an extended scan code");
     uint flags=8u | (prefix==0xe0 ? 1u : 0u); // SCANCODE | optional EXTENDEDKEY
     var a = new Input { type=1, data=new InputUnion{key=new Key{scan=scan,flags=flags}} };
     var b = new Input { type=1, data=new InputUnion{key=new Key{scan=scan,flags=flags|2u}} };
