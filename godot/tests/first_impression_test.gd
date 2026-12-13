@@ -39,6 +39,13 @@ func sample(path: String) -> bool:
 	var target := args[flag+1]
 	return root.get_texture().get_image().save_png(target.path_join(path)) == OK
 
+const WATCH_PATH := "res://assets/drowned_watchtower.webp"
+const WATER_PATH := "res://assets/flooded_water.webp"
+const JUNCTION_PATH := "res://assets/flooded_junction.webp"
+
+func backdrop(scene) -> String:
+	return scene.pier_backdrop_for_room().resource_path
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	if not scene.has_method("read_display_choice") or not scene.has_method("save_display_choice"):
@@ -60,11 +67,15 @@ func run() -> void:
 		return
 	if not check(scene.has_method("mooring_for_room"), "The ferryman's mooring layer is missing"): return
 	if not check(scene.mooring_for_room().is_empty(), "The front mooring belongs to the run, not the title"): return
+	if not check(backdrop(scene) == WATER_PATH, "Unchanged title backdrop selection"): return
 	if not check(await sample("new-hub.png"), "Failed to capture hub"):
 		return
 	key(scene, KEY_ENTER)
 	if not check(scene.state.mode == "run" and scene.is_watchhouse() and scene.uses_flooded_art() and scene.opening_prompt().begins_with("B") and "У очага" in scene.hud_note(), "The first room shows the watchhouse and B before combat"):
 		return
+	if not check(backdrop(scene) == WATCH_PATH, "First hearth must have a distinct watchtower silhouette"): return
+	var plate: Texture2D = scene.pier_backdrop_for_room()
+	if not check(plate.get_size() == Vector2(960,160), "Watchtower must be a ready-to-render panorama, not full-screen art"): return
 	var boat: Dictionary = scene.mooring_for_room()
 	var hull: Rect2 = boat.get("hull",Rect2())
 	var tie: Vector2 = boat.get("tie",Vector2.ZERO)
@@ -75,8 +86,12 @@ func run() -> void:
 			"Boat must have a fine transparent sprite, not a new floor"): return
 	scene.state.room=1
 	if not check(scene.mooring_for_room().is_empty(), "Boat leaked from hearth to salt detour"): return
+	if not check(backdrop(scene) == WATER_PATH, "Must not replace the detour vista"): return
+	scene.state.room=3
+	if not check(backdrop(scene) == JUNCTION_PATH, "Must not replace the junction vista"): return
 	scene.state.room=0
 	scene.state.floor=2
+	if not check(backdrop(scene) == WATER_PATH, "Must not select tower art underground"): return
 	if not check(scene.mooring_for_room().is_empty(), "Boat leaked to salt cellars"): return
 	scene.state.floor=1
 	if not check(scene.has_method("hearth_shelter_note") and "свет" in scene.hearth_shelter_note(), "The player needs a visible first-hearth grace hint"): return
@@ -110,6 +125,7 @@ func run() -> void:
 	click(scene,Vector2(480,225))
 	scene._physics_process(1.0/60.0)
 	if not check(scene.hearth_shelter_note().is_empty() and scene.state.attacking, "Ordinary mouse attack leaves the standoff and attacks"): return
+	if not check(backdrop(scene) == WATCH_PATH, "Must retain landmark after the fight starts"): return
 	if not check(await sample("new-combat.png"), "Failed to capture active first battle"): return
 	scene.queue_free()
 	await process_frame

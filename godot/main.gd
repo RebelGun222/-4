@@ -1546,6 +1546,8 @@ func draw_smith(feet: Vector2) -> void:
 	txt(caption,feet+Vector2(-text_width*0.5,-SMITH_HEIGHT-9),16,GOLD)
 
 func pier_backdrop_for_room() -> Texture2D:
+	if is_watchhouse():
+		return FloodedStreet.WATCHTOWER
 	if state.get("mode") == "run" and int(state.get("floor",0)) == 1 and int(state.get("room",-1)) == 3:
 		return FloodedStreet.JUNCTION
 	return FloodedStreet.WATER

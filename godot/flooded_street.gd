@@ -4,6 +4,8 @@ const WATER: Texture2D = preload("res://assets/flooded_water.webp")
 const DETOUR: Texture2D = preload("res://assets/detour_landmarks.webp")
 const DETOUR_FRAME := Rect2(0,-52,960,160)
 const DETOUR_CELL := Vector2(1152,192)
+const WATCHTOWER: Texture2D = preload("res://assets/drowned_watchtower.webp")
+const WATCHTOWER_FRAME := Rect2(0,-52,960,160)
 const JUNCTION: Texture2D = preload("res://assets/flooded_junction.webp")
 const SLUICE: Texture2D = preload("res://assets/sluice_gate.webp")
 const SLUICE_BOUNDS := Rect2(0,-30,960,138)
@@ -24,7 +26,10 @@ const COAL_OFFSET := Vector2(83,46)
 static func behind_deck(canvas: CanvasItem, clock: float, vista: Texture2D = WATER) -> void:
 	# Shoreline and village are beyond the collision borders. No FX inside danger lanes.
 	canvas.draw_texture_rect(WATER,Rect2(0,-52,960,704),false)
-	if vista == JUNCTION:
+	if vista == WATCHTOWER:
+		# End at the north rail: building and water are never traversable.
+		canvas.draw_texture_rect(vista,WATCHTOWER_FRAME,false)
+	elif vista == JUNCTION:
 		# The entire projection is above the solid north rail. Nothing moves on the deck.
 		canvas.draw_texture_rect_region(vista,Rect2(0,-52,960,132),Rect2(0,390,1536,263))
 		for j in range(9):
