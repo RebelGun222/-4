@@ -372,7 +372,7 @@ func load_display_choice() -> void:
 	if "--force-windowed" in OS.get_cmdline_user_args():
 		get_window().mode=Window.MODE_WINDOWED
 		return
-	var first_launch:=OS.has_feature("standalone") and not FileAccess.file_exists(display_preferences_path)
+	var first_launch:=OS.has_feature("template") and not FileAccess.file_exists(display_preferences_path)
 	if (first_launch or read_display_choice()) and not is_fullscreen():
 		window_return_size=get_window().size
 		get_window().mode=Window.MODE_FULLSCREEN
