@@ -12,6 +12,7 @@ var check_story := false
 var check_ledger := false
 var check_trial := false
 var check_trial_brew := false
+var check_trial_pickup := false
 var check_fork := false
 var check_counter := false
 var check_bell_echo := false
@@ -237,6 +238,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var ledger_left := false
 	var trial_started := false
 	var trial_won := false
+	var trial_pickup_checked := false
 	var trial_prev_active := 0
 	var fork_warning := false
 	var fork_impact := false
@@ -924,6 +926,48 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						return false
 					goal = EDGE[expected_exit]
 			motion = p.direction_to(goal)
+		if check_trial_pickup and trial_started and not trial_won and int(room.kind)==1 and floor_number==3 and not room.cleared and not trial_pickup_checked:
+			var weapons_here: Array = s.pickups.filter(func(item): return item.kind==1)
+			if weapons_here.is_empty():
+				push_error("A real trial must leave its original cache weapon available")
+				return false
+			var weapon_at: Vector2 = scene.v(weapons_here[0].p)
+			var windup: bool = s.enemies.any(func(enemy): return enemy.get("windup")!=null or enemy.get("melee")!=null)
+			if s.pickup_target==null or not windup:
+				motion=p.direction_to(weapon_at) if p.distance_to(weapon_at)>40.0 else Vector2.ZERO
+				fire=false
+			else:
+				if capture_dir!="" and not await capture(capture_dir.path_join("trial-pickup-warning.png")): return false
+				if not scene.has_method("pickup_combat_footer") or scene.pickup_combat_footer().get("note")!=scene.hud_note():
+					push_error("The live brazier warning loses its doors and reward text when the cache weapon is within E range")
+					return false
+				var mixed: Dictionary = scene.pickup_combat_footer()
+				if not "Жаровня горит" in mixed.note or not "двери" in mixed.note.to_lower() or not mixed.weapon.begins_with("E ·") or mixed.comparison.is_empty():
+					push_error("Mixed combat footer needs the original warning and the weapon action")
+					return false
+				if scene.font.get_string_size(mixed.note,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x>886.0 or scene.font.get_string_size(mixed.weapon,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>340.0:
+					push_error("Concurrent rows must fit the logical footer")
+					return false
+				if capture_dir!="":
+					var target = scene.state.pickup_target
+					scene.state.pickup_target=null
+					scene.queue_redraw()
+					var reference: bool=await capture(capture_dir.path_join("trial-pickup-control.png"))
+					scene.state.pickup_target=target
+					scene.queue_redraw()
+					if not reference: return false
+				var old: Dictionary=s.weapon
+				var incoming: Dictionary=s.pickups[int(s.pickup_target)].weapon
+				key(scene,KEY_E)
+				if scene.state.weapon!=incoming or scene.state.enemies.size()!=s.enemies.size():
+					push_error("The condensed card must still allow the actual E swap in combat")
+					return false
+				key(scene,KEY_E)
+				if scene.state.weapon!=old:
+					push_error("The confirmed swap should be reversible without resetting the threat")
+					return false
+				trial_pickup_checked=true
+				print("TRIAL_PICKUP_HUD_OK: coexisted with live warning, reversible E, unchanged enemies")
 		scene.clock += DT
 		if trial_started and not trial_won and floor_number==3 and int(room.kind)==1:
 			trial_prev_active=int(scene.state.active)
@@ -1042,7 +1086,7 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 		if fork_warning and fork_impact:
 			print("Live Furnace: transitioned, warned both bands, resolved impact and won")
 	if check_trial:
-		ok = ok and trial_started and trial_won
+		ok = ok and trial_started and trial_won and (not check_trial_pickup or trial_pickup_checked)
 		if trial_won:
 			print("Optional brazier: warned, fought two enemies, paid the selected prize and continued to victory")
 	ok=ok and sluice_room_seen and not sluice_stairs.is_empty()
@@ -1167,9 +1211,10 @@ func run() -> void:
 		check_fork = true
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
 		return
-	if args.size() >= 3 and args[2] in ["trial","trial_brew"]:
+	if args.size() >= 3 and args[2] in ["trial","trial_brew","trial_pickup","trial_pickup_shards"]:
 		check_trial = true
-		check_trial_brew = args[2]=="trial_brew"
+		check_trial_brew = args[2] in ["trial_brew","trial_pickup"]
+		check_trial_pickup = args[2] in ["trial_pickup","trial_pickup_shards"]
 		quit(0 if await test_run(seeds[0],2,capture_dir) else 1)
 		return
 	if args.size() >= 3 and args[2] == "story":

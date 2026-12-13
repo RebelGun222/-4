@@ -17,7 +17,8 @@ foreach ($case in @(
     @{Fate='burn'; Route='1'; Mode='ledger'; Folder='burn'},
     @{Fate='return'; Route='2'; Mode='ledger'; Folder='return'},
     @{Fate='found'; Route='0'; Mode='ledger'; Folder='found'},
-    @{Fate='return'; Route='2'; Mode='trial_brew'; Folder='brazier-brew'}
+    @{Fate='return'; Route='2'; Mode='trial_brew'; Folder='brazier-brew'},
+    @{Fate='return'; Route='2'; Mode='trial_pickup'; Folder='brazier-pickup'}
 )) {
     $fate=$case.Fate
     $cap=Join-Path $out $case.Folder
@@ -188,7 +189,7 @@ foreach ($case in @(
         if ($light -lt 140) { throw "Missing the cabin window in the new surface ending: $fate ($light pixels)" }
     } finally { $ending.Dispose() }
     Write-Output "WIN_SURFACE_OK: $fate showed the lit cabin beyond the result panel"
-    if ($case.Mode -eq 'trial_brew') {
+    if ($case.Mode -in @('trial_brew','trial_pickup')) {
         if ($trace -notmatch 'GATE_KEY_OK: entered the marked cache and spent exactly one key') {
             throw 'An indicated key must open the cache and spend exactly once on entry'
         }
@@ -203,6 +204,46 @@ foreach ($case in @(
             } finally { $battle.Dispose() }
         }
         Write-Output 'WIN_EMBER_PRIZE_OK: brew choice paid four shards and one brew, then reached the finale'
+        if ($case.Mode -eq 'trial_pickup') {
+            if ($trace -notmatch 'TRIAL_PICKUP_HUD_OK: coexisted with live warning, reversible E, unchanged enemies') {
+                throw 'The combined footer and live weapon swap were not exercised in the exported fight'
+            }
+            $mixed=[Drawing.Bitmap]::new((Join-Path $cap 'trial-pickup-warning.png'))
+            try {
+                $reference=[Drawing.Bitmap]::new((Join-Path $cap 'trial-pickup-control.png'))
+                try {
+                    $inFight=0
+                    $warningPixels=0
+                    $warningDelta=0
+                    $bottom=0
+                    for ($y=149;$y -lt 610;$y+=2) {
+                        for ($x=38;$x -lt 923;$x+=2) {
+                            if ($x -ge 456 -and $x -lt 506 -and $y -ge 259 -and $y -lt 310) {continue}
+                            $a=$mixed.GetPixel($x,$y); $b=$reference.GetPixel($x,$y)
+                            if ([Math]::Abs($a.R-$b.R)+[Math]::Abs($a.G-$b.G)+[Math]::Abs($a.B-$b.B) -gt 12) { $inFight++ }
+                        }
+                    }
+                    for ($y=637;$y -lt 665;$y++) {
+                        for ($x=32;$x -lt 896;$x++) {
+                            $a=$mixed.GetPixel($x,$y); $b=$reference.GetPixel($x,$y)
+                            if ($b.R -gt 155 -and $b.G -gt 145) { $warningPixels++ }
+                            if ([Math]::Abs($a.R-$b.R)+[Math]::Abs($a.G-$b.G)+[Math]::Abs($a.B-$b.B) -gt 12) { $warningDelta++ }
+                        }
+                    }
+                    for ($y=674;$y -lt 700;$y++) {
+                        for ($x=38;$x -lt 646;$x++) {
+                            $a=$mixed.GetPixel($x,$y)
+                            if ($a.R -gt 145 -and $a.G -gt 110 -and $a.R-$a.B -gt 42) { $bottom++ }
+                        }
+                    }
+                    if ($inFight -gt 20 -or $warningPixels -lt 500 -or $warningDelta -gt 20 -or $bottom -lt 200) {
+                        throw "The overlay changed the battle or erased the warning/comparison ($inFight/$warningPixels/$warningDelta/$bottom)"
+                    }
+                    Write-Output "WIN_TRIAL_PICKUP_HUD_OK: real warning pixels remained at the same positions and a separate E row was visible ($inFight/$warningPixels/$warningDelta/$bottom)"
+                } finally { $reference.Dispose() }
+            } finally { $mixed.Dispose() }
+        }
+
     } else {
         Write-Output "WIN_ROUTE_OK: $fate reached the expected finale via all three labeled exits in a native window"
     }

@@ -1,0 +1,6 @@
+# Keep the arena message visible beside a weapon pickup
+
+1. Reproduce the real state on seed 1A: enter the lower cache normally, start the brazier with the cache weapon untouched, walk within E range, and wait for a live enemy warning. Capture the old frame before asserting. Floor markers and the footer message are separate acceptance checks.
+2. While the trial is fighting, retain its existing doors/reward message on the top footer row even when E is available. Use a single lower row for hotkey, name/tier and effective damage delta; outside the trial keep the full existing weapon comparison. Keep the floor, weapon pickup logic, boss UI, health and enemy behavior untouched.
+3. Test the mixed footer and verify the actual weapon still swaps over E. Compare the playing field with the pickup target shown and hidden on the same display state. Check both choices of reward, both window widths, and complete the normal route. Native Windows should test the new overlay in the exported game; all twenty unchanged scenarios, Rust suite and normal Windows physical controls must still pass.
+4. Evidence scope: this is the optional arena's missing contextual warning. Do not equate it with every past claim of a hidden telegraph or with release clearance.

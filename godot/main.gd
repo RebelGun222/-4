@@ -1590,6 +1590,19 @@ func draw_pickup(item: Dictionary) -> void:
 	else:
 		icon(names[kind],p+Vector2(0,-7+bob),28)
 
+func pickup_combat_footer() -> Dictionary:
+	# The trial is a live fight in a normally cleared cache; the weapon can
+	# still be swapped, but its full comparison must not replace the warning.
+	var trial = state.get("ember_trial_offer")
+	var index = state.get("pickup_target")
+	if trial==null or trial.status!="fighting" or index==null: return {}
+	var w: Dictionary=state.pickups[int(index)].weapon
+	var quoted = state.get("pickup_damage")
+	return {"note":EmberBrazier.caption(trial),
+		"weapon":"E · %s · T%d" % [w.name,int(w.tier)],
+		"comparison":("Урон сейчас %.1f → %.1f" % [float(state.current_damage),float(quoted)] if quoted!=null
+			else "Интервал %.2f с" % float(w.cooldown))}
+
 func draw_weapon_card(item: Dictionary) -> void:
 	var w: Dictionary = item.weapon
 	var old: Dictionary = state.weapon
@@ -2653,7 +2666,13 @@ func draw_hud() -> void:
 	draw_minimap()
 	draw_final_boss_hud()
 	if state.pickup_target!=null and not ember_receipt_active():
-		draw_weapon_card(state.pickups[int(state.pickup_target)])
+		var mix := pickup_combat_footer()
+		if mix.is_empty():
+			draw_weapon_card(state.pickups[int(state.pickup_target)])
+		else:
+			txt(mix.note,Vector2(32,606),18,PALE)
+			txt(mix.weapon,Vector2(40,637),16,GOLD)
+			txt(mix.comparison,Vector2(389,637),15,PALE)
 		return
 	var talk := forge_dialogue_card()
 	if not talk.is_empty():

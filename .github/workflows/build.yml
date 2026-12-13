@@ -93,6 +93,8 @@ jobs:
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - ledger
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - trial
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - trial_brew
+          "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - trial_pickup
+          "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - trial_pickup_shards
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - fork
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - traps
           "$engine" --headless --path godot --script res://tests/full_run_test.gd -- 1A - counter
@@ -166,6 +168,7 @@ jobs:
             desktop-routes/*/ash-entry*.png
             desktop-routes/*/furnace-escape-cue.png
             desktop-routes/*/ember-trial-*.png
+            desktop-routes/*/trial-pickup-*.png
             desktop-wide/*.png
             desktop-wide/game.log
             desktop-routes/cover/*.png
