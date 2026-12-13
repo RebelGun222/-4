@@ -15,12 +15,16 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 	if not scene.has_method("detour_clue"):
 		push_error("The detour needs an optional environmental clue")
 		return false
+	var tested_held_attack := false
 	for i in directions.size():
 		var reached := false
 		for tick in 5400:
 			var s: Dictionary = scene.state
 			if s.mode != "run": break
 			if int(s.room) == expected[i]:
+				if i==0 and (not tested_held_attack or scene.keyboard_attack_pending or scene.keyboard_attack_held):
+					push_error("A new room must clear keyboard input held at the preceding door")
+					return false
 				var id := int(s.room)
 				if not scene.has_method("pier_backdrop_for_room"):
 					push_error("The junction needs a unique backdrop reached from both routes")
@@ -103,6 +107,12 @@ func walk(scene, directions: Array, expected: Array) -> bool:
 				break
 			var p: Vector2 = scene.v(s.player)
 			if i==0 and int(s.room)==0 and bool(s.map[0].cleared):
+				if not tested_held_attack:
+					var attack_key := InputEventKey.new()
+					attack_key.physical_keycode=KEY_J
+					attack_key.pressed=true
+					scene._input(attack_key)
+					tested_held_attack=scene.keyboard_attack_held and scene.keyboard_attack_pending
 				var expected_hint := "Справа открылся короткий настил." if s.name_fate=="return" else "Сверху открыт соляной обход."
 				if not scene.hud_note().begins_with(expected_hint):
 					push_error("Clearing the watchhouse must name the open route for each name fate")

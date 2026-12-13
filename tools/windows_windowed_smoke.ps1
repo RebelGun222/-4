@@ -375,6 +375,15 @@ try {
     Assert-Color '12d-defeat-retry' 35 30 @(21,28,34)
     if ((Count-Cue '12d-defeat-retry' $true) -lt $ring/2) { throw 'Retry did not reset the hearth or fired through the menu' }
     Write-Output 'WIN_WINDOW_STAGE: live defeat report and click retry, returned to the unengaged hearth'
+    Send-Key 0x1b
+    Send-Key 0x4A # J in pause must not trigger an attack on resume.
+    Send-Key 0x1b
+    Save-Frame '12da-j-still-safe'
+    if ((Count-Cue '12da-j-still-safe' $true) -lt $ring/2) { throw 'Paused J fired when leaving pause' }
+    Send-Key 0x4A # A fresh J tap now takes the safe circle away.
+    Save-Frame '12db-j-combat'
+    if ((Count-Cue '12db-j-combat' $true) -ge $ring/2) { throw 'Actual keyboard J did not start combat' }
+    Write-Output 'WIN_KEYBOARD_COMBAT_OK: J attacked after Retry; pause did not queue it; mouse passed earlier'
     Assert-Color '12d-defeat-retry' 750 79 @(214,179,117)
     Send-Key 0x20 # Space uses dash once, outside the book and pause
     Save-Frame '12e-dash-cooling'

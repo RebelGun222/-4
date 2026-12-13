@@ -88,6 +88,8 @@ var paused := false
 var controls_open := false
 var floor_chart_open := false
 var fire_pending := false
+var keyboard_attack_held := false
+var keyboard_attack_pending := false
 var suppress_fire := false
 const EPILOGUE_PANEL := Rect2(57,105,505,383)
 const MENU_ACTION := Rect2(82,430,250,45)
@@ -126,7 +128,7 @@ const CONTROLS_KEY_X := 256.0
 const CONTROLS_DESC_X := 410.0
 const CONTROLS_ROWS := [
 	["WASD / стрелки","Идти"],
-	["ЛКМ","Атака в сторону курсора"],
+	["ЛКМ / J","Атака: курсор / последний шаг"],
 	["Space","Рывок"],
 	["E","Подобрать оружие / усилить удар"],
 	["G","Кузница: темп · Жаровня: отвар"],
@@ -219,6 +221,8 @@ func refresh() -> void:
 		return
 	var previous: Dictionary = state
 	state = parsed
+	if state.get("mode")!="run" or previous.get("mode")!="run" or state.get("floor")!=previous.get("floor") or state.get("room")!=previous.get("room"):
+		clear_keyboard_attack()
 	var last_trial = previous.get("ember_trial_offer")
 	var this_trial = state.get("ember_trial_offer")
 	if this_trial == null:
@@ -424,6 +428,7 @@ func read_movement() -> Vector2:
 func toggle_pause() -> void:
 	if state.get("mode")!="run": return
 	paused=not paused
+	clear_keyboard_attack()
 	pause_pressed=PAUSE_NO_BUTTON
 	pause_selection=PauseAction.RESUME
 	controls_open=false
@@ -464,6 +469,7 @@ func set_controls_open(value: bool) -> void:
 	if state.get("mode")!="run" or state.get("book_open",false): return
 	if value and not paused: toggle_pause()
 	controls_open=value
+	clear_keyboard_attack()
 	pause_pressed=PAUSE_NO_BUTTON
 	pause_selection=PauseAction.CONTROLS
 	confirm_quit=false
@@ -477,7 +483,9 @@ func open_floor_chart() -> void:
 	floor_chart_open=true
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT: pause_pressed=PAUSE_NO_BUTTON
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		pause_pressed=PAUSE_NO_BUTTON
+		clear_keyboard_attack()
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and floor_chart_open:
 		floor_chart_open=false
 		suppress_fire=true
@@ -621,6 +629,7 @@ func book_action_at(point: Vector2) -> String:
 	return ""
 
 func apply_book_action(action: String) -> void:
+	clear_keyboard_attack()
 	core.command(action)
 	book_press=""
 	fire_pending=false
@@ -656,9 +665,14 @@ func pause_pointer(event: InputEventMouseButton, point: Vector2) -> void:
 		_: activate_pause_action(button)
 	queue_redraw()
 
+func clear_keyboard_attack() -> void:
+	keyboard_attack_held=false
+	keyboard_attack_pending=false
+
 func _input(event: InputEvent) -> void:
 	if core == null: return
 	if event is InputEventKey and event.physical_keycode==KEY_F11:
+		clear_keyboard_attack()
 		pause_pressed=PAUSE_NO_BUTTON
 		if event.pressed and not event.echo: toggle_display_choice()
 		get_viewport().set_input_as_handled()
@@ -667,6 +681,14 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
 			if not event.echo: close_map_code()
 			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.physical_keycode==KEY_J:
+		if not event.pressed:
+			keyboard_attack_held=false
+		elif not event.echo and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed and state.get("mode")=="run" and not paused and not state.get("book_open",false):
+			keyboard_attack_held=true
+			keyboard_attack_pending=true
+		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT: return
 	var mouse := get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
@@ -732,9 +754,16 @@ func _physics_process(delta: float) -> void:
 			else: push_error("Smoke test did not advance in the first combat room")
 			get_tree().quit(0 if ok else 1)
 		return
-	var firing := not suppress_fire and (fire_pending or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var motion := read_movement()
+	var mouse := not suppress_fire and (fire_pending or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+	var keyboard := keyboard_attack_held or keyboard_attack_pending
+	var aim := get_local_mouse_position()
+	if keyboard and not mouse:
+		var facing := motion.normalized() if motion.length_squared()>0.01 else v(state.get("move_aim",{"x":1.0,"y":0.0}))
+		aim=v(state.player)+facing*2000.0
 	fire_pending=false
-	core.step(delta,read_movement(),get_local_mouse_position(),firing)
+	keyboard_attack_pending=false
+	core.step(delta,motion,aim,mouse or keyboard)
 	refresh()
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -749,6 +778,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not paused and event.physical_keycode==KEY_B and state.get("near_name"):
+		clear_keyboard_attack()
 		fire_pending=false
 		book_click_rect=Rect2()
 		core.command("book")
@@ -2073,7 +2103,7 @@ func watchhouse_note() -> String:
 	if not combat.is_empty(): return combat
 	if int(state.get("release_id",0))==0 and not opening_prompt().is_empty():
 		return "У очага лежит лист. Прочитай его или отбейся."
-	return "ЛКМ · удар по курсору. Space · рывок из-под удара."
+	return "ЛКМ · удар по курсору. J · удар по ходу. Space · рывок."
 
 func ember_receipt_active() -> bool:
 	return clock<ember_receipt_until and not ember_receipt.is_empty()
@@ -2213,7 +2243,7 @@ func draw_hud() -> void:
 	if not note.is_empty():
 		txt(note,Vector2(32,606),18,PALE)
 	if is_watchhouse():
-		txt("WASD · идти      ЛКМ · бить      Space · рывок      Esc · пауза",Vector2(32,635),14,Color("#b2a292"))
+		txt("WASD · идти      ЛКМ / J · удар      Space · рывок      Esc · пауза",Vector2(32,635),14,Color("#b2a292"))
 
 func menu_action_rect() -> Rect2:
 	match state.get("mode"):
@@ -2239,7 +2269,7 @@ func draw_hub() -> void:
 	txt("T",Vector2(266,524),15,Color("#b5c2b9"))
 	txt("Осколки  %d     Ранг  %d" % [int(state.bank),int(state.rank)],Vector2(67,572),17,Color("#c5ae91"))
 	draw_line(Vector2(67,592),Vector2(394,592),Color("#75583e"),1)
-	txt("WASD · идти      ЛКМ · бить      Space · рывок",Vector2(67,627),16,PALE)
+	txt("WASD · идти      ЛКМ / J · удар      Space · рывок",Vector2(67,627),16,PALE)
 	txt("F11 · В окно" if is_fullscreen() else "F11 · Во весь экран",Vector2(67,653),14,PALE)
 	if map_code_panel.visible:
 		draw_rect(Rect2(0,-32,960,704),Color(0.023,0.045,0.058,0.69))
