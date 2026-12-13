@@ -4,6 +4,8 @@ const FloodedArt = preload("res://flooded_street.gd")
 const FurnaceHall = preload("res://furnace_hall.gd")
 const SALT: Texture2D = preload("res://assets/salt_floor.webp")
 const UNDER: Texture2D = preload("res://assets/underfloor.webp")
+const FOUNDATION: Texture2D = preload("res://assets/undercroft_foundation.webp")
+const FOUNDATION_BOUNDS := Rect2(0,-52,960,160)
 const WALKABLE := Rect2(38,108,884,450)
 const TAILRACES: Array[Rect2] = [Rect2(288,25,124,52),Rect2(606,23,164,54)]
 
@@ -74,7 +76,7 @@ static func draw_sluices(canvas: CanvasItem, time: float) -> void:
 		var alpha := 0.12+0.28*sin(phase*PI)
 		canvas.draw_line(Vector2(line.x,line.y),Vector2(line.z,line.w),Color(0.48,0.70,0.67,alpha),1.0,true)
 
-static func outside(canvas: CanvasItem, depth: int, time: float = 0.0, kiln_heat: float = -1.0) -> void:
+static func outside(canvas: CanvasItem, depth: int, time: float = 0.0, kiln_heat: float = -1.0, vista: Dictionary = {}) -> void:
 	var salt := depth == 2
 	var dark := Color("#0d191e") if salt else Color("#1b1719")
 	var far := Color("#263638") if salt else Color("#362b2d")
@@ -90,6 +92,8 @@ static func outside(canvas: CanvasItem, depth: int, time: float = 0.0, kiln_heat
 			canvas.draw_line(body[2],body[3],Color(0.48,0.63,0.66,0.18),2,true)
 	elif depth==3 and kiln_heat>=0.0:
 		FurnaceHall.draw(canvas,time,kiln_heat)
+	elif depth==3 and not vista.is_empty():
+		canvas.draw_texture_rect(vista.texture,vista.bounds,false)
 	else:
 		# Use the illustrated upside-down village, cropped at the high bank.
 		# Do not show first-floor water: the undercroft ends at the lower wall.

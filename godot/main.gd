@@ -1615,6 +1615,13 @@ func draw_kiln_ledger_panel() -> void:
 		txt(line,Vector2(61,473+index*25),18,GOLD if index==2 else PALE)
 		index+=1
 
+func undercroft_entry_vista() -> Dictionary:
+	if state.get("mode")!="run" or int(state.get("floor",0))!=3 or int(state.get("room",-1))!=0:
+		return {}
+	if int(room_data().get("kind",-1))!=0:
+		return {}
+	return {"texture":LowerFloors.FOUNDATION,"bounds":LowerFloors.FOUNDATION_BOUNDS}
+
 func in_furnace_hall() -> bool:
 	return state.get("mode")=="run" and int(state.get("floor",0))==3 and int(room_data().get("kind",0))==3
 
@@ -1634,7 +1641,7 @@ func draw_run() -> void:
 		FloodedStreet.draw_detour_vista(self,detour_vista(),clock)
 		if not sluice_vista().is_empty(): FloodedStreet.draw_sluice_vista(self,clock)
 	else:
-		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)),furnace_hall_heat())
+		LowerFloors.outside(self,int(state.get("floor",2)),float(state.get("time",0.0)),furnace_hall_heat(),undercroft_entry_vista())
 	# 0 floor, 1 background walls/doors, 2 flat ground objects,
 	# 3 all world sprites sorted by their contact point, 4 foreground walls,
 	# 5 combat effects and labels, 6 HUD.

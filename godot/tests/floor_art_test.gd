@@ -102,6 +102,30 @@ func verify_workroom_materials(scene) -> bool:
 	print("Workroom materials: forge and salt store distinct on four seeds; detours and lower floors unaffected.")
 	return true
 
+func verify_foundation_panorama(scene, initial: Dictionary) -> bool:
+	if not check(scene.has_method("undercroft_entry_vista"),"First Underfloor fight needs its own exterior panorama"): return false
+	var authoritative: String = scene.core.snapshot()
+	for depth in [1,2,3]:
+		for role in [0,1,2,3]:
+			for room in [0,1]:
+				for cleared in [false,true]:
+					scene.state=initial.duplicate(true)
+					scene.state.floor=depth
+					scene.state.room=room
+					scene.state.map[room].kind=role
+					scene.state.map[room].cleared=cleared
+					var vista: Dictionary = scene.undercroft_entry_vista()
+					if not check((not vista.is_empty())==(depth==3 and room==0 and role==0),"Foundation must stay at Underfloor entry before and after battle"): return false
+					if vista.is_empty(): continue
+					var box: Rect2 = vista.bounds
+					var paint: Texture2D = vista.texture
+					if not check(box.position==Vector2(0,-52) and box.size==Vector2(960,160) and not Lower.WALKABLE.intersects(box),"Foundation may not touch the playable floor"): return false
+					if not check(paint.resource_path.ends_with("undercroft_foundation.webp") and paint.get_size()==Vector2(960,160),"Foundation requires its own compact painting"): return false
+	scene.state=initial.duplicate(true)
+	if not check(scene.core.snapshot()==authoritative,"The foundation artwork changed game state"): return false
+	print("ASH_VISTA_OK: only the Underfloor entrance uses a texture kept outside the arena")
+	return true
+
 func run() -> void:
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
@@ -114,6 +138,7 @@ func run() -> void:
 		return
 	if not verify_workroom_materials(scene): return
 	var initial: Dictionary = scene.state.duplicate(true)
+	if not verify_foundation_panorama(scene,initial): return
 	if not await verify_deep_dressing(scene,initial): return
 	if not check(scene.has_method("sluice_vista"),"Sluice Guard needs a unique backdrop"): return
 	var boss_at: int = initial.map.find_custom(func(item): return int(item.kind)==3)

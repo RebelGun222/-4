@@ -329,6 +329,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 			elif salt_entry_hp>=0.0 and room.cleared and not salt_entry_cleared:
 				salt_entry_cleared=true
 				print("SALT_ENTRY_RESULT %s %s entry=%.1f leave=%.1f seconds=%.2f" % [seed,label,salt_entry_hp,float(s.hp),float(s.time)-salt_entry_time])
+		var foundation: Dictionary = scene.undercroft_entry_vista()
+		if foundation.is_empty() == (floor_number==3 and current==0 and int(room.kind)==0):
+			push_error("The Underfloor foundation must stay at its real room including cleared re-entries")
+			return false
 		if floor_number==3 and current==0:
 			if ash_entry_hp<0.0 and not room.cleared:
 				var shooters: Array = s.enemies.filter(func(e): return int(e.kind)==1)
@@ -345,11 +349,13 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					push_error("Missing Underfloor entry cue")
 					return false
 				print("ASH_ENTRY_OK: left shooters share cover, melee press the right")
+				print("ASH_VISTA_LIVE_OK: panorama selected on arrival")
 				ash_entry_hp=float(s.hp)
 				ash_entry_time=float(s.time)
 				if capture_dir!="" and not await capture(capture_dir.path_join("ash-entry.png")): return false
 			elif ash_entry_hp>=0.0 and room.cleared and not ash_entry_cleared:
 				ash_entry_cleared=true
+				if capture_dir!="" and not await capture(capture_dir.path_join("ash-entry-cleared.png")): return false
 				print("ASH_ENTRY_RESULT %s %s entry=%.1f leave=%.1f seconds=%.2f" % [seed,label,ash_entry_hp,float(s.hp),float(s.time)-ash_entry_time])
 		if floor_number==1 and int(room.kind) in [1,2] and not workroom_visits.has(room.kind):
 			var want: String = "store" if room.kind==1 else "forge"
