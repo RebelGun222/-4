@@ -4,6 +4,7 @@ const Art = preload("res://art.gd")
 const LowerFloors = preload("res://lower_floors.gd")
 const DeepDressing = preload("res://deep_dressing.gd")
 const EmberBrazier = preload("res://ember_brazier.gd")
+const EmberAudio = preload("res://ember_audio.gd")
 const FloorTrap = preload("res://floor_trap.gd")
 const FloorExit = preload("res://floor_exit.gd")
 const FinalArena = preload("res://final_arena.gd")
@@ -143,6 +144,7 @@ var bell_warning: AudioStreamWAV
 var bell_strike: AudioStreamWAV
 var sluice_audio: SluiceAudio
 var furnace_audio: FurnaceAudio
+var ember_audio: EmberAudio
 var floor_ambience: FloorAmbience
 # Headless gameplay fixtures have no audio audience. Mixer tests opt in.
 var enable_floor_audio_in_headless := false
@@ -179,6 +181,8 @@ func _ready() -> void:
 	add_child(sluice_audio)
 	furnace_audio=FurnaceAudio.new()
 	add_child(furnace_audio)
+	ember_audio=EmberAudio.new()
+	add_child(ember_audio)
 	floor_audio_enabled = DisplayServer.get_name() != "headless" or enable_floor_audio_in_headless
 	floor_ambience = FloorAmbience.new()
 	add_child(floor_ambience)
@@ -231,6 +235,7 @@ func refresh() -> void:
 	update_bell_audio(previous)
 	update_sluice_audio(previous)
 	update_furnace_audio(previous)
+	ember_audio.sync(previous,state,paused)
 	update_hit_audio(previous)
 	var material := footstep_surface(v(state.player)) if state.get("mode")=="run" else ""
 	footsteps.sync(previous,state,material,paused or bool(state.get("book_open",false)))
@@ -346,6 +351,7 @@ func apply_effects_gain() -> void:
 	bell_audio.volume_linear = gain
 	sluice_audio.set_effects_gain(gain)
 	furnace_audio.set_effects_gain(gain)
+	ember_audio.set_effects_gain(gain)
 	hit_audio.set_mix_gain(gain)
 	footsteps.set_mix_gain(gain)
 
@@ -417,6 +423,7 @@ func toggle_pause() -> void:
 	bell_audio.stream_paused = paused
 	sluice_audio.stream_paused = paused
 	furnace_audio.stream_paused = paused
+	ember_audio.stream_paused = paused
 	hit_audio.suspend(paused)
 	if paused: footsteps.reset()
 	apply_ambient_pause()
@@ -473,6 +480,7 @@ func _notification(what: int) -> void:
 		bell_audio.stream_paused = true
 		sluice_audio.stream_paused = true
 		furnace_audio.stream_paused = true
+		ember_audio.stream_paused = true
 		hit_audio.suspend(true)
 		footsteps.reset()
 		apply_ambient_pause()
@@ -491,6 +499,7 @@ func quit_after_audio() -> void:
 	bell_audio.stop()
 	sluice_audio.stop()
 	furnace_audio.stop()
+	ember_audio.stop()
 	hit_audio.reset()
 	footsteps.reset()
 	# Let the mixer release the last playback before the engine closes.

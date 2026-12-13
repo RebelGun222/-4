@@ -20,7 +20,7 @@ func key(code: Key) -> void:
 		root.push_input(ev,true)
 
 func effects_gain(scene, expected: float) -> bool:
-	return is_equal_approx(scene.bell_audio.volume_linear,expected) and is_equal_approx(scene.hit_audio.player.volume_linear,db_to_linear(-9.0)*expected)
+	return is_equal_approx(scene.bell_audio.volume_linear,expected) and is_equal_approx(scene.hit_audio.player.volume_linear,db_to_linear(-9.0)*expected) and is_equal_approx(scene.ember_audio.volume_linear,db_to_linear(-9.0)*expected)
 
 func master_gain(expected: float) -> bool:
 	var bus := AudioServer.get_bus_index("Master")

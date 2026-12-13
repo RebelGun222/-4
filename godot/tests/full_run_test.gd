@@ -170,6 +170,12 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var took_brew := false
 	var saw_fracture := false
 	var saw_impact := false
+	var heard_ember: Array[String] = []
+	if check_trial and scene.get("ember_audio")==null:
+		push_error("Live brazier has no iron and ember feedback")
+		return false
+	if check_trial:
+		scene.ember_audio.cued.connect(func(cue: String): heard_ember.append(cue))
 	var heard_bell: Array[String] = []
 	scene.bell_cue.connect(func(cue: String): heard_bell.append(cue))
 	var step_types := {}
@@ -556,8 +562,8 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						key(scene,KEY_ESCAPE)
 						key(scene,KEY_F)
 						key(scene,KEY_G)
-						if not scene.state.enemies.is_empty():
-							push_error("Pause must block both brazier options")
+						if not scene.state.enemies.is_empty() or not heard_ember.is_empty():
+							push_error("Pause must block both brazier options and their cues")
 							return false
 						key(scene,KEY_ESCAPE)
 						if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-offer.png")): return false
@@ -567,6 +573,13 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 						if scene.state.enemies.size() != 2 or scene.state.map[current].cleared or picked.status != "fighting" or picked.brew_prize != check_trial_brew or picked.reward != (4 if check_trial_brew else 8) or scene.state.active != s.active or scene.state.loot != s.loot:
 							push_error("Brazier locks one prize with no payment in advance, starts two enemies and blocks exits")
 							return false
+						if heard_ember != ["ignite"] or scene.ember_audio.stream != scene.ember_audio.ignition or not scene.ember_audio.playing:
+							push_error("Locking calls exactly one live ignition cue")
+							return false
+						key(scene,KEY_ESCAPE)
+						if not scene.ember_audio.stream_paused: return false
+						key(scene,KEY_ESCAPE)
+						if scene.ember_audio.stream_paused or heard_ember != ["ignite"]: return false
 						trial_started = true
 						trial_prev_active = int(scene.state.active)
 						if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-fight.png")): return false
@@ -588,6 +601,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 					var old_loot := int(s.loot)
 					key(scene,KEY_G)
 					if scene.state.active!=old_active or scene.state.loot!=old_loot or not scene.state.enemies.is_empty(): return false
+					if heard_ember != ["ignite","paid"] or scene.ember_audio.stream != scene.ember_audio.payment or not scene.ember_audio.playing:
+						push_error("The selected prize produces exactly one distinct live payout cue")
+						return false
+					print("EMBER_FOLEY_OK: ignite + paid, no replay")
 					print("EMBER_PRIZE_OK: ", "brew and four shards" if check_trial_brew else "eight shards")
 					trial_won = true
 					if capture_dir != "" and not await capture(capture_dir.path_join("ember-trial-done.png")): return false
@@ -768,6 +785,10 @@ func test_run(seed: String, route: int, capture_dir: String) -> bool:
 	var s: Dictionary = scene.state
 	print("%s %s: mode=%s floor=%d room=%d HP=%d T%d bank=%d t=%.1f bosses=%s shops=%s upgrades=%s doors=%s fracture=%s" % [seed,label,s.mode,s.floor,s.room,s.hp,s.weapon.tier,s.bank,s.time,boss_kills.keys(),shop_visits.keys(),upgrading.keys(),exits.keys(),saw_fracture])
 	print("  cleared-room revisits=%d brews used=%d guard windups=%s bell=%s/%s" % [revisits,brews_used,guard_windups.keys(),saw_bell_warning,saw_bell_impact])
+	if check_trial and (heard_ember != ["ignite","paid"] or scene.ember_audio.playing):
+		push_error("Brazier cues repeated or leaked outside the trial room")
+		return false
+
 	var ok: bool = revisits > 0 and s.mode == "win" and boss_kills.size() == 3 and guard_windups.size() == 2 and sluice_phases.size() == 3 and salt_tells.size() == 2 and ash_tells.size() == 2 and saw_bell_warning and saw_bell_impact and heard_bell.size() >= 2 and heard_bell.slice(0,2) == ["warning","strike"] and shop_visits.size() == 3 and upgrading.size() == 2 and exits.size() == 4 and saw_fracture and saw_impact and (route != 2 or (took_brew and brews_used > 0))
 	if target_kind >= 0:
 		print("RANGED_RESULT seed=%s kind=%d pickup=%s switched=%s bosses=%s reloads=%d mode=%s hp=%.1f" % [seed,target_kind,got_weapon,switched_back,ranged_bosses.keys(),reloads,s.mode,s.hp])

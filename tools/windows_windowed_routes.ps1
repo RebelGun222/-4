@@ -84,6 +84,7 @@ foreach ($case in @(
     } finally { $ending.Dispose() }
     Write-Output "WIN_SURFACE_OK: $fate showed the lit cabin beyond the result panel"
     if ($case.Mode -eq 'trial_brew') {
+        if ($trace -notmatch 'EMBER_FOLEY_OK: ignite \+ paid, no replay') { throw 'Brazier needs one start and one payout stream, not a replay' }
         if ($trace -notmatch 'EMBER_PRIZE_OK: brew and four shards') { throw 'The brew choice did not pay the promised prize' }
         foreach ($tag in 'ember-trial-offer','ember-trial-fight','ember-trial-done') {
             $battle=[Drawing.Bitmap]::new((Join-Path $cap "$tag.png"))
